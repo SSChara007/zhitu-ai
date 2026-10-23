@@ -970,7 +970,6 @@ def register(app, deps=None):
             "kb_admin.html",
             kb=kb_admin.lib_meta(),
             kb_api_base="/kb/api",
-            from_opc=False,
         )
 
     @app.route("/kb/api/<lib>/<action>", methods=["GET", "POST"])

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """职途 AI —— 大学生求职面试与简历优化 Agent（Flask 入口）。
 
-数据合规设计（符合大赛要求）：
+数据合规设计（隐私边界见 README「Privacy & Compliance」）：
 - 所有用户数据只保存在服务器内存（会话 dict）与临时目录（瞬时文件，处理完即删除），
   不落盘、不持久化、不收集身份信息。
 - 仅发起对硅基流动（SiliconFlow）DeepSeek 模型的语义分析调用，结果即为生成内容回传。
@@ -132,7 +132,7 @@ def _default_tmp_dir() -> str:
 
 
 # ---------- E5-① 首页「每日一格」：每日一条求职小贴士（自包含，不读磁盘） ----------
-# 素材内置在源码里（exe 解包后首资源目录不含 opc_reports；knowledge_base 于 2026-09-22 起已打进 exe）。
+# 素材内置在源码里（knowledge_base 于 2026-09-22 起已打进 exe）。
 # 「当日新闻感」设计：7 条素材按「星期几」锚定（周一=第0条…周日=第6条），
 # 主题随星期固定（今天星期二 → 今日主题=关键词对齐），并用「从锚点日算起的连续期号 VOL.N」
 # 让期号每天都在递增（昨天 VOL.21、今天 VOL.22）—— 真实日期 + 真实星期 + 连号期数，
@@ -331,7 +331,7 @@ def _open_browser(port: int = 5000):
 # 导致步骤条 done 永远读空（回溯跳转失效）。deps 全部取自已执行的当前模块作用域，
 # 保证 inject_globals 与路由处理器引用同一份会话存储（import app 与 python app.py
 # 两条路径均一致）。
-# OPC 控制台（/dev/opc/**）保留 OPC_ENABLED=1 门控语义；知识库 /kb 对普通用户放开。
+# 知识库 /kb 对普通用户放开。
 _APP_DEPS = {
     "_SESSIONS": _SESSIONS,
     "_SESSIONS_LOCK": _SESSIONS_LOCK,  # 会话锁：与 _SESSIONS 同源注入，保证所有模块持同一把锁

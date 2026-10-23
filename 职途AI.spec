@@ -21,7 +21,7 @@ a = Analysis(
            # 抛「incorrect header check」致 PDF 解析失败。显式加进 datas 强制落盘为真实 gzip。
            (_pdfminer_cmap_dir(), 'pdfminer/cmap')],
     # reportlab：PDF 引擎，需显式收集其 platypus/reportlab 子包（PyInstaller 偶发漏掉）。
-    hiddenimports=['reportlab.graphics', 'reportlab.platypus', 'reportlab.pdfbase._cid', 'reportlab.pdfbase.cidfonts', 'reportlab.pdfbase.ttfonts'],
+    hiddenimports=['reportlab.graphics', 'reportlab.platypus', 'reportlab.pdfbase.cidfonts', 'reportlab.pdfbase.ttfonts'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

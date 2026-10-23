@@ -1,16 +1,16 @@
 # 职途 AI —— 大学生求职面试与简历优化 Agent
 
-> AI+教育 创新应用技能大赛 · 大学生 AI 创新创业组 · OPC 创新创业 AI Agent
+> 面向大学生的求职面试与简历优化 Agent · 本地单机运行 · MIT 开源
 
 一个面向大学生的求职面试与简历优化助手：上传简历 → AI 诊断 → 粘贴 JD → 匹配分析 → 模拟面试 → 评估报告 → 简历优化 → 导出。
 
-**合规说明**：所有数据仅在你的电脑本机处理（内存 + 临时文件，处理完即删除），不发生云端持久化；仅调用硅基流动 DeepSeek 做语义分析；AI 生成内容仅供参考，页面全程展示人工复核提示。
+**合规说明**：数据不做云端持久化——本工具不运营服务器、无账号体系，输入内容存放在内存与临时文件中，处理完立即删除。但请注意：**简历、JD 与面试作答的正文会以明文发送给你所配置的 AI 服务（默认硅基流动 DeepSeek）做语义分析，未做脱敏处理**。AI 生成内容仅供参考，页面全程展示人工复核提示。
 
 ## v2.1 特性速览（相对 v2.0）
 
 - **📰 首页「求职头条」轮播**：自包含 7 条求职技巧快讯，垂直交叉淡入 + 圆点导航 + 悬停暂停，今日内容锚定首位；零数据源、零网络请求（合规）。
 - **🧭 「我的求职进度」时间线页（`/progress`）**：5 步流程完成态打勾 ✓ 可一键回看结果，未完成步骤给出下一步引导按钮；只读会话、不重复调用大模型。
-- **🎲 示例一键速填**：上传/JD 页「填入示例简历（示例 JD）」按钮，评委零准备 10 秒跑通全流程。
+- **🎲 示例一键速填**：上传/JD 页「填入示例简历（示例 JD）」按钮，10 秒内即可跑通完整流程，无需准备演示素材。
 - **📚 知识库可视化（`/kb`）**：普通用户可增删改/检索知识库三库（简历硬伤 / JD 关键词 / 高频面试题），随改随生效。
 - **🌌 深空科技感主题**：霓虹青/紫深空渐变底 + 呼吸网格 + 光晕星点飘落 + 玻璃拟态卡片 + 按钮流光；全程 `prefers-reduced-motion` 可降级。
 - 顶部步骤条可回溯（完成步 ✓ 可点回看）；诊断/匹配页改动画评分条 + 关键词 chip；上传页支持 docx。
@@ -20,23 +20,11 @@
 - 全程为**分步交互流程**（上传→诊断→匹配→面试→优化），每一步 AI 分析独立出结果。
 - **单步响应 ≤ 15 秒**（实测 72~17s，多数 5~12s），分步交互流程体验流畅。
 - 页面每个提交按钮均有「AI 正在分析中…」加载反馈，等待过程有明确提示。
-- AI 生成内容全程展示「仅供参考，请人工复核」提示；数据仅本地处理、不持久化。
+- AI 生成内容全程展示「仅供参考，请人工复核」提示；数据不持久化（无账号、无服务器存储），但简历/JD 正文会发送给所配置的 AI 服务做分析。
 
 ## 快速启动
 
-### 方式 A：一键脚本（推荐，Windows）
-
-项目根目录提供**源码一键启动脚本**：`一键启动_开发者控制台.bat`。首次运行会提示输入硅基流动 API Key（`sk-` 开头，控制台 https://cloud.siliconflow.cn/ 获取），之后自动携带；若环境变量 `SILICONFLOW_API_KEY` 已设置则不再询问：
-
-| 脚本 | 用途 | 启动后打开 |
-|---|---|---|
-| `一键启动_开发者控制台.bat` | 填 Key + `OPC_ENABLED=1` → `python app.py` → 延迟 3 秒自动打开开发者控制台 | `http://127.0.0.1:5000/dev/opc` |
-
-> **普通求职者使用**（不需要 OPC 控制台）：直接用「方式 B 命令行」或双击发布物 `dist/职途AI.exe`。开发者控制台脚本是源码运营入口，不打包进 exe。
-
-> **安全合规边界**：`/dev/opc` 开发者控制台与 OPC 流水线**仅限本地源码运行，不打包进最终 exe**（`OPC_ENABLED` 开关控制注册，exe 产物不含该路由）。最终发布物 `dist/职途AI.exe` 只含求职者功能，用户端拿不到内部运营入口。
-
-### 方式 B：命令行（Mac/Linux / 手动）
+### 启动方式：命令行（Mac/Linux / 手动）
 
 ```bash
 # 1. 安装依赖
@@ -88,8 +76,6 @@ python app.py
 5. 进入模拟面试 → 展示问题分类 → 现场填 2-3 题回答 → 提交 → 展示评估报告三栏
 6. 一键优化 → 展示改写后的经历段落 → 下载 txt（强调【】占位需人工核对）
 
-第 3 段 · 应用成效与反思（2 min）：OPC 特征（一人+Agent 替代基础辅导团队）、数据本地化的合规设计、演示 30 秒内出结果、后续迭代方向（多轮追问、历史记录）。
-
 ## 演示示例文件（examples/）
 
 项目自带**六套**可直接试用的样例，演示时无需准备真实简历。每套是「简历 + JD」一对，按不同演示目的组合使用：
@@ -120,7 +106,7 @@ python app.py
 
 > 三套用例对应三种演示场景：**常规演示**（走通流程）、**诊断对比**（体现发现问题能力）、**转行诊断**（体现个性化建议）。演示视频可按顺序各取一段。
 
-**v2.1 演示加速**：上传页 / JD 页有「🎲 填入示例简历（演示用）」按钮，点击即填入内置示例，评委/现场演示零准备即可开跑；演示中可随时到 `/progress` 展示 5 步完成进度。
+**演示加速**：上传页 / JD 页提供「🎲 填入示例简历（演示用）」按钮，点击即填入内置示例，无需准备素材即可跑通流程；过程中可随时到 `/progress` 查看 5 步完成进度。
 
 ## 打包为单文件 exe（可选交付）
 
@@ -135,7 +121,6 @@ python -m PyInstaller --noconfirm 职途AI.spec
 
 - spec 的 `datas` 已含 `templates/ static/ examples/ knowledge_base/`（知识库 3 个 JSON 仅 11KB，打包后经 `config.resource_path` 定位到 `_MEIPASS` 正常生效）。
 - exe 含思考流打字机（`/api/analyze` 轮询 + 前端队列播放）、全部 `services/`、`/kb` 知识库页面。
-- **开发者控制台（`/dev/opc`）默认不入 exe**（`OPC_ENABLED` 门控）：要运营 OPC 用源码 + `一键启动_开发者控制台.bat`。
 - 图标由 `make_icon.py` 生成（多尺寸 ICO，深蓝渐变 + 「职」字 + 上升箭头），需要重生成时 `pip install pillow && python make_icon.py`。
 
 > 历史命令（spec 方式之前的命令行打包）见 git 历史；不再推荐，spec 已固化全部配置。
@@ -147,7 +132,7 @@ python -m PyInstaller --noconfirm 职途AI.spec
 
 > 注意：首次打包较慢（3-8 分钟）；exe 为 `--windowed`（无控制台），若启动报错需用 `--console` 重打包看日志。
 
-### Windows 下拷贝 exe 给队友 / 评委演示
+### Windows 下分发 exe 给其他人试用
 
 **只需拷贝 `dist/职途AI.exe` 这一个文件**（约 71MB），无需安装 Python、无需拷贝源码或 examples 目录——所有资源已打进单文件内。
 
@@ -167,17 +152,15 @@ python -m PyInstaller --noconfirm 职途AI.spec
 
 ```
 app.py            # Flask 入口 + 装配 + 内存会话 + context_processor + 端口自检
-routes_main.py    # 主流程 5 步路由（index/resume/jd/interview/optimize/progress/reset/api_key）
+routes_main.py    # 主流程 5 步路由 + /kb 知识库（index/resume/jd/interview/optimize/progress/reset/api_key）
 routes_analyze.py # 异步思考流：POST /api/analyze + GET /api/analyze/<task_id> 轮询 + 后台 handler
-routes_dev.py     # /kb 知识库（普通用户）+ /dev/opc 开发者控制台（OPC_ENABLED 门控，不入 exe）
 config.py         # 环境变量读取（API Key / 模型）
 llm.py            # 硅基流动统一封装：超时/重试/错误归一化/JSON兜底解析
 thinking.py       # 异步任务状态机（new_task/complete_task/cleanup_expired）
 kb.py             # 知识库注入（诊断/匹配/面试前查库拼提示词）
 resume_parser.py  # PDF → 文本 → 清洗
-opc_pipeline.py / opc_sources.py   # OPC 情报流水线（仅源码开发控制台，不进 exe）
-services/         # extract / diagnosis / matching / interview / optimize / kb_admin / cache_util / opc
-templates/        # Jinja2 页面（含 progress 时间线 / kb_admin / dev_opc）
+services/         # extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
+templates/        # Jinja2 页面（含 progress 时间线 / kb_admin）
 static/css/       # 样式（深空科技感主题，CSS 变量驱动）
 tests/            # 单测（tests/unit/*）+ e2e/冒烟脚本
 examples/         # 6 套演示样例（简历+JD 成对）+ test_upload.pdf
@@ -186,4 +169,4 @@ knowledge_base/   # 知识库三库 JSON（打包进 exe）
 
 ## 技术边界（明确不做）
 
-不做账号系统、语音输入输出、自动投递岗位、招聘网站爬取；数据不落盘、不上传云存储；前端零 JS 框架依赖（服务端渲染，最稳）。
+不做账号系统、语音输入输出、自动投递岗位、招聘网站爬取；数据不落盘、不做云端存储（简历/JD 正文仍会发送给所配置的 AI 服务做分析）；前端零 JS 框架依赖（服务端渲染，最稳）。

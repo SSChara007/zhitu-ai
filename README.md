@@ -1,11 +1,11 @@
 # ZhiTu AI (职途 AI)
 
-> **An AI career assistant for students & early-career job seekers** — upload a resume, get an instant diagnostic, match it against a job description, rehearse a mock interview with live AI follow-up questions, receive a scored evaluation, and export an optimized resume. Runs **entirely on your own machine** — no cloud persistence, no personal data leaves your computer.
+> **An AI career assistant for students & early-career job seekers** — upload a resume, get an instant diagnostic, match it against a job description, rehearse a mock interview with live AI follow-up questions, receive a scored evaluation, and export an optimized resume. Runs **locally as a single-user app** — no account, no server-side storage, nothing persisted — but it is **not offline**: the text of your resume, the job description and your interview answers are sent to the LLM provider you configure. See [Privacy & Compliance](#privacy--compliance).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.0-green.svg)](https://flask.palletsprojects.com/)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Platform](https://img.shields.io/badge/Platform-Windows%20(primary)%20%7C%20macOS%2FLinux%20(untested)-lightgrey)
 
 `README.zh-CN.md` is the original Chinese edition. This is the English/English-primary edition.
 
@@ -40,13 +40,11 @@ Many students and early-career job seekers struggle with three expensive, high-f
 
 ZhiTu AI packages a **personal career-coaching agent** into a single local application: upload a resume, and the agent analyzes it; paste a job description, and it tells you exactly what's missing; rehearse an interview where the AI asks follow-up questions based on your actual answers; then walk away with a scored evaluation and an optimized resume.
 
-**Local-first by design** — every byte of input is processed in-memory or in temporary files that are deleted immediately. Nothing is persisted, no account is needed, and no personal data ever leaves your machine. Only anonymized resume/JD content is sent to the LLM provider for semantic analysis.
+**Local-first, not offline.** Files are parsed on your machine and inputs live in memory or in temporary files that are deleted immediately; no account is needed and nothing is written to a database. The text of your resume, the job description and your interview answers **are sent to the configured LLM provider** for semantic analysis — they are **not anonymized or redacted**, so treat that as third-party processing governed by the provider's own policy. ZhiTu AI operates no servers and keeps no record of you.
 
 ---
 
 ## Feature Screenshots
-
-<!-- Screenshots are inserted here. Replace each placeholder with your own image. -->
 
 <table>
   <tr>
@@ -81,8 +79,6 @@ ZhiTu AI packages a **personal career-coaching agent** into a single local appli
   </tr>
 </table>
 
-> **Note to contributors:** add your own screenshots under `docs/screenshots/`, then update the paths above. Until then, replace the `<img>` tags once captured.
-
 ---
 
 ## Core Workflow
@@ -101,7 +97,7 @@ Upload Resume  →  Structured Parsing  →  Resume Diagnosis
 | **Structured Parsing** | AI extracts education / experience / projects / skills; the user can edit the result manually. |
 | **Resume Diagnosis** | A scored list of weaknesses (quantification, layout, keywords, phrasing) — each with an exact quote from the resume and an actionable fix. |
 | **JD Matching** | Paste a job description; get a match score, missing keywords, and direction for improvement. |
-| **Mock Interview** | Generates 5–8 personalized questions (behavioral / technical / stress). The AI asks **one live follow-up** per answer, then advances. |
+| **Mock Interview** | Generates 5–8 personalized questions (behavioral / technical / stress). The AI asks **one live follow-up** per question, then advances. |
 | **Evaluation** | Per-question feedback, expression, logic gaps, and professional advice, plus an overall score. |
 | **Optimization** | One-click rewrite of key sections, exportable as `.txt` / `.docx` / `.pdf`. |
 
@@ -126,7 +122,7 @@ Upload Resume  →  Structured Parsing  →  Resume Diagnosis
 | **LLM client** | `openai` SDK (version-tolerant) |
 | **PDF parsing** | `pdfplumber` |
 | **DOCX parsing** | `python-docx` |
-| **PDF generation** | `reportlab` (+ system CJK fonts) |
+| **PDF generation** | `reportlab` (+ system CJK fonts; Chinese PDF output needs SimSun/YaHei on Windows or Droid/Noto on Linux — macOS/Linux paths are untested and fall back to Helvetica without them) |
 | **Packaging** | PyInstaller (single-file `--windowed` executable) |
 | **Testing** | `unittest` (unit + concurrency + e2e) |
 | **Concurrency** | `threading` with reentrant locks + read-side snapshot isolation |
@@ -144,9 +140,8 @@ ZhiTu AI is a **monolithic Flask application** with a clean internal separation 
                                  │  HTTP (server-rendered HTML + JSON API)
                  ┌───────────────▼────────────────────────────────────┐
    Flask app  ──▶│  Routes layer (app.py)                             │
-                 │   ├─ routes_main.py   5-step flow + progress       │
-                 │   ├─ routes_analyze.py async typewriter flow       │
-                 │   └─ routes_dev.py    /kb + OPC dev console        │
+                 │   ├─ routes_main.py   5-step flow · /kb · progress │
+                 │   └─ routes_analyze.py   async typewriter flow     │
                  └───────────────┬────────────────────────────────────┘
                                  │  deps injection (single shared state)
                  ┌───────────────▼────────────────────────────────────┐
@@ -229,7 +224,7 @@ Use the bundled sample data under `examples/` — no real resume needed:
 1. Home → **Upload Resume** → paste `examples/sample_resume.txt`.
 2. **Diagnose** → see the scored findings.
 3. **Paste JD** → paste `examples/sample_jd.txt` → see the match score.
-4. **Mock Interview** → answer 2–3 questions → see the evaluation report.
+4. **Mock Interview** → answer or skip all questions → see the evaluation report (the report button appears only after every question has been handled).
 5. **Optimize** → export.
 
 There are six paired sample sets covering: tech back-end, operations/marketing, flawed-vs-excellent comparison, and a career-switch case.
@@ -252,7 +247,6 @@ All configuration is environment-driven (or stored in your local user profile fo
 | `SESSION_TTL_SECONDS` | `1800` | In-memory session expiration (seconds). |
 | `LLM_TIMEOUT_SECONDS` | `60` | Per-LLM-call timeout. |
 | `LLM_MAX_RETRIES` | `4` | Retry count on transient failures. |
-| `OPC_ENABLED` | *(off)* | Registers the `/dev/opc` developer console (dev-only, not shipped in the exe). |
 | `ZT_HEADLESS` | *(off)* | Suppresses popups / browser auto-open (used by tests). |
 
 **Where the API key lives:** if not provided via environment, the key is stored in `%USERPROFILE%\.zhitu_ai\config.json` (Windows) or `~/.zhitu_ai/config.json` (macOS/Linux). It never leaves the machine and is never written into source code. Delete that file to clear the key.
@@ -261,7 +255,7 @@ All configuration is environment-driven (or stored in your local user profile fo
 
 ## Testing
 
-Tests use Python's built-in `unittest` and need no live LLM (all model calls are mocked). Each test file is runnable directly:
+The unit suite under `tests/unit/` uses Python's built-in `unittest` and needs no live LLM — every model call is mocked. Each unit test file is runnable directly:
 
 ```bash
 # Run the full unit suite (all files in tests/unit/)
@@ -271,6 +265,9 @@ for f in tests/unit/test_*.py; do python "$f"; done
 python tests/unit/test_concurrency.py
 python tests/unit/test_interview_state.py
 ```
+
+The `tests/e2e_*.py`, `tests/real_e2e.py` and `tests/launch_smoke.py` scripts are different: they start a real server
+and call a real provider, so they need a valid API key and **will consume tokens**.
 
 The suite covers:
 - **`test_concurrency.py`** — multithreaded stress tests using `threading.Barrier` to collide on the session / task / cache locks and verify snapshot reads. Guards against the `RuntimeError` and lost-update races.
@@ -295,7 +292,6 @@ Output: `dist/职途AI.exe` (~71 MB), with a custom icon, template/static/exampl
 
 **Packaging notes:**
 - The exe runs `--windowed` (no console). If it fails to start, rebuild with `console=True` to capture logs.
-- The `/dev/opc` developer console is **never** included in the exe (guarded by `OPC_ENABLED`).
 - First build is slow (3–8 minutes).
 
 ---
@@ -304,18 +300,15 @@ Output: `dist/职途AI.exe` (~71 MB), with a custom icon, template/static/exampl
 
 ```
 app.py                # Flask entry, DI assembly, in-memory sessions, context processor, port self-check
-routes_main.py        # 5-step flow: index / resume / jd / interview / optimize / progress / reset / api_key
+routes_main.py        # 5-step flow + /kb: index / resume / jd / interview / optimize / progress / reset / api_key
 routes_analyze.py     # Async thinking flow: POST /api/analyze + polling GET + background handlers
-routes_dev.py         # /kb knowledge base (all users) + /dev/opc dev console (OPC_ENABLED, not in exe)
 config.py             # Env-driven configuration (API key / model / timeouts)
 llm.py                # Unified SiliconFlow client: timeout / retry / error normalization / JSON fallback
 thinking.py           # Async task state machine (+ watchdog + TTL cleanup)
 kb.py                 # Knowledge-base injection into prompts
 resume_parser.py      # PDF/DOCX → text → cleaning → size guards
-opc_pipeline.py       # OPC intelligence pipeline (source-mode dev console only, not in exe)
-opc_sources.py        # OPC feed sources
-services/             # extract · diagnosis · matching · interview · optimize · build_resume · export · cache_util · kb_admin · opc
-templates/            # Jinja2 pages (progress timeline · kb_admin · dev_opc)
+services/             # extract · diagnosis · matching · interview · optimize · build_resume · export · cache_util · kb_admin
+templates/            # Jinja2 pages (progress timeline · kb_admin)
 static/css/           # Deep-space theme styling (CSS variables driven)
 tests/                # Unit (tests/unit/*) + e2e / smoke scripts
 examples/             # 6 paired sample resume+JD sets + test PDF
@@ -326,9 +319,9 @@ knowledge_base/       # Three JSON corpora (shipped in the exe)
 
 ## Privacy & Compliance
 
-- **Local-first:** all user data lives only in server memory and temporary files (deleted immediately after processing). Nothing is written to disk persistently except the locally-stored API key in your user profile.
-- **No cloud egress** except the LLM semantic-analysis call to the configured provider.
-- **No telemetry, no account, no identity collection.** A single in-memory session id ties the current browser session together; nothing is tied to the real user across sessions.
+- **Local-first, not offline:** all user data lives only in server memory and in temporary files that are deleted immediately after processing. Nothing is written to disk persistently except (a) the API key you store in your user profile and (b) the knowledge-base JSON under `knowledge_base/`, if you edit it on the `/kb` page.
+- **One outbound data flow:** the text of your resume, JD and interview answers is sent to the LLM provider you configure (default: SiliconFlow) so it can perform the analysis. It is **not anonymized** — if that is not acceptable, point `SILICONFLOW_BASE_URL` at a self-hosted OpenAI-compatible endpoint and keep the data inside your own network.
+- **No telemetry, no account, no identity collection.** A single in-memory session id ties the current browser session together; nothing is tied to the real user across sessions, and no analytics or error-reporting calls leave the process.
 - Every page renders **"AI-generated content is for reference only; please review manually"** — the product is designed for human oversight of AI output.
 
 ---
@@ -365,5 +358,5 @@ Run the tests with `python tests/unit/test_<name>.py` before submitting.
 ---
 
 <div align="center">
-  <sub>Built for the AI×Education Innovation Challenge · Local-first · Human-verified AI</sub>
+  <sub>Open source (MIT) · Runs locally · Human-verified AI</sub>
 </div>

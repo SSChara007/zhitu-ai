@@ -4,7 +4,7 @@
 对 knowledge_base/*.json 做全 CRUD + 上移/下移排序 + 字段级校验，就地写回磁盘。
 
 铁律：
-- 本模块只被 /dev/opc/kb 相关路由调用（OPC_ENABLED=1 门控），不打包进 exe。
+- 本模块只被 /kb 用户页及其 API 调用（OPC 控制台已从代码库移除）。
 - kb.py 每次从磁盘 _load_json 读，故写回立即生效，kb.py / services/* 零改动。
 - 三个 JSON 的顶层 version/description 键一律保留，只增改 data 数组里的条目。
 - 测试/开发环境可用 DRY_RUN=1 只校验不落盘。

@@ -2,9 +2,9 @@
 {% block title %}知识库管理{% endblock %}
 {% block content %}
 <div class="card" style="max-width:960px">
-  <h2>📚 知识库管理 {% if from_opc %}<span class="kb-sub">（开发者控制台专用 · 就地写回 knowledge_base/*.json）</span>{% else %}<span class="kb-sub">（求职知识库 · 就地写回 knowledge_base/*.json）</span>{% endif %}</h2>
+  <h2>📚 知识库管理 <span class="kb-sub">（求职知识库 · 就地写回 knowledge_base/*.json）</span></h2>
   <p class="hint">三库均在 <code>knowledge_base/</code> 下的 JSON 中维护；<code>kb.py</code> 每次读取磁盘，因此这里保存后立即生效，无需重启、无需改动检索代码。
-    {% if from_opc %}<a href="{{ url_for('dev_opc_page') }}">← 返回控制台</a>{% else %}<a href="{{ url_for('index') }}">← 返回首页</a>{% endif %}</p>
+    <a href="{{ url_for('index') }}">← 返回首页</a></p>
 
   <div class="kb-tabs" id="kbTabs">
     {% for key in kb.order %}
@@ -64,7 +64,7 @@
 // 知识库管理：三库 tab + 列表 CRUD + 上移/下移 + 内联编辑浮层 + 检索命中预览。原生 JS，零外部框架。
 (function () {
   var KB = {{ kb|tojson }};
-  var KB_API = "{{ kb_api_base }}";  // 双入口复用：OPC 版=/dev/opc/kb/api，普通版=/kb/api
+  var KB_API = "{{ kb_api_base }}";  // 知识库 API 前缀（/kb/api）
   var currentLib = KB.order[0];
   var SNAPSHOT = {};   // 保存当前在屏幕上显示的条目列表，用于“检索时保留状态”等场景
   var fieldsCache = {}; // lib -> 字段 schema
