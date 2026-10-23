@@ -1,0 +1,98 @@
+# =====================================================================
+#  ZhiTu AI — Python/Flask project
+# =====================================================================
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.eggs/
+.eggs/
+
+# ---------- 虚拟环境 / 依赖 ----------
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+pip-wheel-metadata/
+
+# ---------- 测试 / 覆盖率 / 静态分析 ----------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.cache/
+coverage.xml
+*.cover
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+pytest_cache/
+
+# ---------- IDE / 编辑器 ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ---------- 环境变量 / 密钥（不入库） ----------
+.env
+.env.*
+!.env.example
+config.json
+config.local.json
+*.local
+
+# ---------- 运行时用户数据 / 缓存 ----------
+# 本机 API Key 由 config.py 写入 %USERPROFILE%\.zhitu_ai\，不入库
+.zhitu_ai/
+
+# OPC 每日运行缓存报告（运行时生成，不入库）
+opc_reports/
+
+# 临时目录 / 日志 / 截图（.shot/ 运行产物）
+tmp/
+temp/
+*.log
+.shot/
+
+# ---------- 打包产物 / exe / 压缩包（体积大，不入库） ----------
+dist/
+build/
+*.spec.bak
+*.exe
+*.zip
+*.7z
+*.tar.gz
+
+# exe 备份（重打前手动改名，不入库）
+dist/_旧_*.exe
+
+# ---------- 文档生成产物 ----------
+# 开源精简：docs/ 仅保留 screenshots/（README 截图）；比赛/内部文档一律不入库
+docs/*
+!docs/screenshots/
+
+# ---------- 内部文件（已从开源仓库移除，杜绝误加回） ----------
+TASKS.md
+PROJECT_STATUS.md
+SOP.md
+交付确认书*.md
+一键启动_*.bat
+opc_reports/
+opc_pipeline.py
+opc_sources.py
+routes_dev.py
+services/opc.py
+templates/dev_opc*.html

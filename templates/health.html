@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}连通性检查{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>✅ AI 服务连通性检查</h2>
+  <p>已成功调用硅基流动 DeepSeek 模型，模型回复：</p>
+  <div class="resume-text">{{ result }}</div>
+  <a href="{{ url_for('index') }}" class="btn">开始使用 →</a>
+</div>
+{% endblock %}

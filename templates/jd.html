@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}粘贴岗位 JD{% endblock %}
+{% block content %}
+{{ steps_bar(current=3) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>步骤 3 · 目标岗位 JD</h2>
+  <p class="hint">上传岗位 JD 文件（PDF / Word .docx）或从招聘网站复制职位描述（岗位职责 + 任职要求）粘贴到下方，AI 会对比你的简历给出匹配度分析。文件仅在你的电脑本机解析，处理完立即删除、不落盘。</p>
+
+  <form action="{{ url_for('jd_match') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="match">
+    <label for="jd_file">① 上传 JD 文件（PDF / Word .docx）</label>
+    <input type="file" id="jd_file" name="file" accept=".pdf,.docx">
+    <div class="hint">或：</div>
+    <label for="jd">② 直接粘贴岗位 JD 文本</label>
+    <textarea id="jd" name="jd" placeholder="粘贴岗位职责和任职要求……">{{ jd }}</textarea>
+    <div class="hint" style="margin:6px 0 0">
+      <button type="button" class="btn-link" id="fillSampleJd">🎲 填入示例 JD（演示用）</button>
+    </div>
+    <button type="submit" class="btn" data-loading="AI 正在分析岗位匹配度…">分析匹配度 →</button>
+  </form>
+
+  <script>
+  /* D1 演示效率：一键填入示例 JD，让评委零准备跑通全流程（纯前端、自包含）。 */
+  (function () {
+    var btn = document.getElementById('fillSampleJd');
+    var ta = document.getElementById('jd');
+    if (!btn || !ta) return;
+    var SAMPLE = "岗位名称：Python 开发实习生\n" +
+      "岗位职责：\n" +
+      "1. 参与后端接口开发与维护，使用 Python + Flask/FastAPI 编写 RESTful API；\n" +
+      "2. 负责数据采集、清洗与处理，对接第三方数据源；\n" +
+      "3. 编写单元测试与接口文档，参与代码评审。\n" +
+      "任职要求：\n" +
+      "- 熟悉 Python，了解 Flask/FastAPI 等 Web 框架；\n" +
+      "- 掌握 HTTP 协议与 MySQL/PostgreSQL 数据库基础；\n" +
+      "- 有 Git 协作经验，了解 Linux 基本操作；\n" +
+      "- 计算机相关专业本科在读，每周可实习 4 天以上者优先。";
+    btn.addEventListener('click', function () { ta.value = SAMPLE; ta.focus(); });
+  })();
+  </script>
+
+  <p class="hint" style="margin-top:16px">示例岗位：<em>Python 开发实习生——职责：参与后端接口开发、数据采集与处理；要求：熟悉 Python、了解 Flask/FastAPI、有 HTTP 与数据库基础。</em></p>
+</div>
+{% endblock %}

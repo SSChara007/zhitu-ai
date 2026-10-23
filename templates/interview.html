@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}模拟面试{% endblock %}
+{% block content %}
+{{ steps_bar(current=4) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>模拟面试</h2>
+  <p class="hint">基于你的简历和目标岗位 JD 生成。一次一题作答，答完进入下一题；不会的题点「我不会回答」直接跳过。全部答完统一生成评估报告。报告页每题下方都能「深度训练」——说出你对这道题的困惑，AI 帮你把这类题弄懂。已完成的题目，可随时到报告页回看与复盘。</p>
+
+  {% if done %}
+    {# 所有题答完：引导生成评估报告（data-async → 思考流 → 跳转报告页） #}
+    <div class="notice-inline">🎉 所有题目都已作答。点击下方按钮生成你的评估报告。</div>
+    <form action="{{ url_for('interview_submit') }}" method="post" data-async="true" data-action="evaluate">
+      <button type="submit" class="btn success" data-loading="AI 正在评估你的全部回答…">生成评估报告 →</button>
+    </form>
+  {% else %}
+    {# 进度 #}
+    <div class="q-progress">第 {{ idx + 1 }} / {{ total }} 题</div>
+
+    {# 对话历史（当前题） #}
+    <div class="chat-log">
+      {# 题干（首条，面试官） #}
+      <div class="chat-item interviewer">
+        <div class="chat-bubble">{{ current.q }}</div>
+        <div class="chat-meta">
+          <span class="badge blue">{{ current.category }}</span>
+          {% if current.focus %} · 考察：{{ current.focus }}{% endif %}
+        </div>
+      </div>
+      {# 已有多轮（追问 + 回答交替） #}
+      {% for t in current.turns %}
+        {% if t.role == 'assistant' %}
+          <div class="chat-item interviewer"><div class="chat-bubble">{{ t.text }}</div></div>
+        {% else %}
+          <div class="chat-item candidate"><div class="chat-bubble candidate-bubble">{{ t.text }}</div></div>
+        {% endif %}
+      {% endfor %}
+      {% if not current.turns %}
+        <div class="hint">在下方输入你的回答，然后点「提交回答」。</div>
+      {% endif %}
+    </div>
+
+    {# 回答输入 + 操作（三态）：①待答追问 ②未收尾可作答 ③本题已收尾 —— 均由 exchange 的
+       followup_prompt / followup_answered 推导，与后端状态机严格一致。 #}
+    {% if current.followup_prompt and not current.followup_answered %}
+      {# ① 待答追问：AI 已追问，等待用户对追问作答；提交 → 下一题；也可「没有追问」直接跳过 #}
+      <form action="{{ url_for('interview_followup_answer') }}" method="post" class="answer-form" id="followupForm">
+        <label for="answer">针对面试官的追问，写下你的补充回答</label>
+        <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="补充具体细节 / 数据 / 结果 / 决策依据……"></textarea>
+        <div class="qa-actions">
+          <button type="submit" class="btn" id="submitFollowup">提交回答，去下一题 →</button>
+          <button type="submit" class="btn secondary" name="skip" value="1">不写了，直接下一题 →</button>
+        </div>
+      </form>
+    {% elif current.followup_answered %}
+      {# ③ 本题已收尾（已答追问 / 无追问回落 / 跳过）：显示「下一题」入口 #}
+      <div class="notice-inline" style="margin-bottom:10px">✅ 本题已完成，进入下一题。</div>
+      <form action="{{ url_for('interview_next') }}" method="post" class="answer-form" id="nextForm">
+        <div class="qa-actions">
+          <button type="submit" class="btn" id="nextQuestion">下一题 →</button>
+        </div>
+      </form>
+    {% else %}
+      {# ② 未收尾可作答：首次回答或旧会话恢复；提交后触发单次 AI 追问（后端防死循环） #}
+      <form action="{{ url_for('interview_answer') }}" method="post" class="answer-form" id="answerForm">
+        <label for="answer">你的回答</label>
+        <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="用 STAR 结构作答：情境 → 任务 → 行动 → 结果……"></textarea>
+        <div class="qa-actions">
+          <button type="submit" class="btn" id="submitAnswer">提交回答</button>
+          <button type="submit" class="btn secondary" name="skip" value="1">我不会回答，直接下一题 →</button>
+        </div>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+/* 逐题作答：提交回答 / 下一题均为同步提交（无 LLM，直接刷新展示新状态）；
+   评估走 data-async 思考流（base.html 全局拦截）。答案保存在面试对话里，
+   全部答完后统一生成评估报告；报告页可对每题深度训练。 */
+</script>
+{% endblock %}

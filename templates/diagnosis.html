@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}简历诊断{% endblock %}
+{% block content %}
+{{ steps_bar(current=2) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <div class="score-box">
+    <div class="score-ring">{{ diagnosis.score }}</div>
+    <div>
+      <h2>简历综合评分</h2>
+      <p>{{ diagnosis.summary }}</p>
+    </div>
+  </div>
+  <div class="score-bar"><i style="--sw: {{ diagnosis.score }}%"></i></div>
+
+  <h3>问题清单（{{ diagnosis.issues | length }} 条）</h3>
+  <table>
+    <tr>
+      <th style="width:80px">类别</th>
+      <th>问题</th>
+      <th>简历原文引用</th>
+      <th style="width:40%">改进建议</th>
+    </tr>
+    {% for issue in diagnosis.issues %}
+    <tr>
+      <td><span class="badge {% if issue.category == '缺量化' %}blue{% elif issue.category == '排版' %}amber{% else %}red{% endif %}">{{ issue.category }}</span></td>
+      <td>{{ issue.issue }}</td>
+      <td><em style="color:#64748b">“{{ issue.quote }}”</em></td>
+      <td>{{ issue.advice }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <p class="hint">以上内容由 AI 生成，仅供参考，请结合自身实际情况人工复核。</p>
+
+  <div class="btn-group">
+    <a href="{{ url_for('jd_page') }}" class="btn success">下一步：粘贴岗位 JD →</a>
+    <a href="{{ url_for('resume_page') }}" class="btn secondary">换一份简历</a>
+  </div>
+</div>
+<div class="timing">本次诊断耗时 {{ elapsed }} 秒</div>
+{% endblock %}

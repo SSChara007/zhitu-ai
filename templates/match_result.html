@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}岗位匹配分析{% endblock %}
+{% block content %}
+{{ steps_bar(current=3) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <div class="score-box">
+    <div class="score-ring">{{ match.score }}</div>
+    <div>
+      <h2>匹配度：{{ match.rating }}</h2>
+      <p>{{ match.score_reason }}</p>
+    </div>
+  </div>
+  <div class="score-bar"><i style="--sw: {{ match.score }}%"></i></div>
+
+  <h3>✅ 已匹配的优势</h3>
+  <div class="chip-row">
+    {% for kw in match.matched_keywords %}<span class="badge green">{{ kw }}</span>{% else %}<span class="hint">暂无明显已匹配项。</span>{% endfor %}
+  </div>
+
+  <h3>❌ 缺失的关键词 / 能力（JD 要求但你简历里没体现）</h3>
+  <table>
+    <tr><th style="width:50%">缺失关键词</th><th>可以这样补充</th></tr>
+    {% for kw in match.missing_keywords %}
+    <tr>
+      <td><span class="badge red">{{ kw }}</span></td>
+      <td>{{ match.improvements[loop.index0] if loop.index0 < match.improvements|length else '（建议结合真实经历补充该关键词的对应经历/技能）' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h3>🚀 改进方向</h3>
+  <ul class="result-list">
+    {% for im in match.improvements %}<li>{{ im }}</li>{% endfor %}
+  </ul>
+
+  <p class="hint">以上由 AI 生成，仅供参考，请人工复核。缺失关键词的补充建议基于你的真实经历方向，切勿伪造。</p>
+
+  <div class="btn-group" style="flex-direction:column;align-items:flex-start">
+    <span class="jd-hint-highlight">🎤 接下来，AI 将扮演面试官，围绕你的简历和岗位 JD，在 <strong>6 个问题</strong>上对你进行模拟问答。</span>
+    <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
+      <button type="submit" class="btn success" data-loading="AI 正在为你准备面试题目…">我准备好了，开始吧 →</button>
+    </form>
+    <a href="{{ url_for('jd_page') }}" class="btn secondary">换一个 JD</a>
+  </div>
+</div>
+<div class="timing">本次匹配分析耗时 {{ elapsed }} 秒</div>
+{% endblock %}

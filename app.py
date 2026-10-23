@@ -1,0 +1,376 @@
+# -*- coding: utf-8 -*-
+"""职途 AI —— 大学生求职面试与简历优化 Agent（Flask 入口）。
+
+数据合规设计（符合大赛要求）：
+- 所有用户数据只保存在服务器内存（会话 dict）与临时目录（瞬时文件，处理完即删除），
+  不落盘、不持久化、不收集身份信息。
+- 仅发起对硅基流动（SiliconFlow）DeepSeek 模型的语义分析调用，结果即为生成内容回传。
+- 页面全局展示“AI 生成内容仅供参考，请人工复核”警示。
+
+本文件为「入口 + 装配」层（瘦身版）：
+- 路由 handler 已拆分到 routes_main.py（主流程，含知识库 /kb 用户端）/
+  routes_analyze.py（异步思考流）。
+- 拆零原则保持行为不变：view function 名与 URL 路径一字未改，
+  模块只在 app 构造完成后在「模块顶层」调用 register(app) 装配。
+  因自动化测试均 `import app as app_module` 再 `.app.test_client()`，
+  装配必须发生在 import 阶段（而非仅 __main__），否则测试拿不到路由。
+"""
+
+import os
+import secrets
+import socket
+import threading
+import time
+import uuid
+from datetime import date  # E5-① 每日一格素材轮换（取模轮换按日更新）
+
+from flask import (
+    Flask,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session as flask_session,
+    url_for,
+)
+
+import config
+import thinking
+
+# ---------- 内存会话存储（key: session_id -> dict） ----------
+# 只在进程内存中，应用重启即清空；带 TTL 过期清理，防止内存无限增长。
+_SESSIONS: dict[str, dict] = {}
+
+# 会话锁：保护 _SESSIONS 的增删/遍历（前台请求线程 + 后台分析线程并发访问）。
+# 用 RLock 允许 _get_session 内部嵌套；critical section 仅 µs 级内存操作，
+# LLM/网络等耗时调用绝不持锁。锁随 _SESSIONS 一起经 _APP_DEPS 注入 routes_*，
+# 保证所有模块操作的是同一把锁（锁不共享 = 等于没锁）。
+_SESSIONS_LOCK = threading.RLock()
+
+# 当前服务监听端口（启动时由 _pick_port 决定，供页脚/提示展示）
+app_port = 5000
+
+
+def _new_session() -> dict:
+    return {"_created_at": time.time(), "data": {}}
+
+
+def _get_session() -> dict:
+    """取当前会话数据。不存在则新建（锁内 get-or-create，避免并发首次访问覆盖）。"""
+    sid = flask_session.get("sid")
+    if not sid:
+        sid = secrets.token_hex(8)
+        flask_session["sid"] = sid
+    with _SESSIONS_LOCK:
+        rec = _SESSIONS.get(sid)
+        if rec is None:
+            rec = _new_session()
+            _SESSIONS[sid] = rec
+        return rec["data"]
+
+
+def _cleanup_expired():
+    """惰性清理过期会话（30 分钟无活动即回收）。锁内遍历 + 逐删，避免与
+    并发 get-or-create 争抢 _SESSIONS（R5：迭代期间被改尺寸报 RuntimeError）。"""
+    now = time.time()
+    with _SESSIONS_LOCK:
+        expired = [
+            sid
+            for sid, rec in _SESSIONS.items()
+            if now - rec["_created_at"] > config.SESSION_TTL_SECONDS
+        ]
+        for sid in expired:
+            _SESSIONS.pop(sid, None)
+
+
+def _flash_redirect(msg: str, endpoint: str, *, category: str = "error", **kwargs):
+    """flash 一个提示并重定向。category 是 flash 的分类（error/ok），不入 URL 查询串。"""
+    flash(msg, category)
+    return redirect(url_for(endpoint, **kwargs))
+
+
+# ---------- 工具函数 ----------
+def _gen_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+def _store_tmp(path: str, data_key: str):
+    """把路径记录到会话里以便后续删除；实际删除在视图处理后统一做。"""
+    return path
+
+
+# ---------- 应用初始化 ----------
+# 构造时直接指定 static/template 目录：
+#  - 源码运行：resource_path 解析到项目目录
+#  - PyInstaller 打包运行：解析到 _MEIPASS 解包目录
+# 这样 Flask 初始化时即注册好内置 static 路由，指向正确位置，无需二次覆盖。
+app = Flask(
+    __name__,
+    static_folder=config.resource_path("static"),
+    template_folder=config.resource_path("templates"),
+)
+app.secret_key = secrets.token_hex(16)  # 临时密钥，每次启动随机
+
+
+@app.after_request
+def no_cache(resp):
+    """全局禁止浏览器缓存：每次打开都是最新页面（配合版本号 v2.1.0923）。"""
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
+
+
+# ---------- 辅助 ----------
+def _default_tmp_dir() -> str:
+    import tempfile
+
+    return tempfile.gettempdir()
+
+
+# ---------- E5-① 首页「每日一格」：每日一条求职小贴士（自包含，不读磁盘） ----------
+# 素材内置在源码里（exe 解包后首资源目录不含 opc_reports；knowledge_base 于 2026-09-22 起已打进 exe）。
+# 「当日新闻感」设计：7 条素材按「星期几」锚定（周一=第0条…周日=第6条），
+# 主题随星期固定（今天星期二 → 今日主题=关键词对齐），并用「从锚点日算起的连续期号 VOL.N」
+# 让期号每天都在递增（昨天 VOL.21、今天 VOL.22）—— 真实日期 + 真实星期 + 连号期数，
+# 三者全是真的，撑起「每日新闻」观感，零外部依赖、可打进 exe。
+_DAILY_TIPS = [
+    {"title": "量化成果", "theme": "简历开门红", "text": "把「负责了项目」改成「主导了 X、触达 Y、带来 Z」，数字比形容词更有说服力。",
+     "cta": "去把简历量化一下", "cta_endpoint": "resume_page"},
+    {"title": "关键词对齐", "theme": "岗位瞄准", "text": "把目标 JD 里出现 3 次以上的词，写进你的技能/项目描述——但必须真实。",
+     "cta": "贴上我的 JD", "cta_endpoint": "jd_page"},
+    {"title": "一页简历", "theme": "排版瘦身", "text": "HR 平均 30 秒看一份简历。一页以内、时间倒序、重点前置。",
+     "cta": "检查我的简历排版", "cta_endpoint": "resume_page"},
+    {"title": "行为面 STAR", "theme": "面试叙事", "text": "面试讲故事用 STAR：情境(S)→任务(T)→行动(A)→结果(R)，先给结论再展开。",
+     "cta": "来一场模拟面试", "cta_endpoint": "interview_start"},
+    {"title": "自我评价", "theme": "自我推销", "text": "「学习能力强」谁都写。改成 2-3 条带证据的结论，才有区分度。",
+     "cta": "补强我的自我评价", "cta_endpoint": "resume_page"},
+    {"title": "时间线一致", "theme": "逻辑校验", "text": "经历一律倒序、时间格式统一（2025.06-2025.09），别让面试官抓到时间漏洞。",
+     "cta": "检查我的时间线", "cta_endpoint": "resume_page"},
+    {"title": "模拟面试", "theme": "面试演练", "text": "面试前用职途 AI 模拟一题，把自己的回答念出来回放，比背稿有用。",
+     "cta": "今天就练一题", "cta_endpoint": "interview_start"},
+]
+
+# 期号锚点：取整份改造首次提交基线日（2026-09-22 前的一版）。VOL = 今天距锚点的天数 + 1，
+# 使期号每天都在递增（昨天 VOL.21 → 今天 VOL.22），与主题取模轮换无关、纯按日期单调增长。
+_VOL_ANCHOR = date(2026, 9, 1)
+_WEEKDAY_CN = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+
+
+def _daily_tip() -> dict:
+    """按今天日期挑一条小贴士，附「日报感」报头：真实日期、星期、连续期号、当日主题。
+
+    实现要点：
+    - 主题按「星期几」锚定：weekday()（周一=0…周日=6）正好对应 _DAILY_TIPS 下标 0-6，
+      于是「今天是星期二 → 今日主题=关键词对齐」成为成立的可验证事实（而非随机）。
+    - 展示期号 VOL 用日期差连续递增（昨天 VOL.21，今天 VOL.22），让人一眼确认「每天都更新」。
+    - 均自包含、不读磁盘、可打进 exe。
+    """
+    today = date.today()
+    wd = today.weekday()  # 周一=0 … 周日=6
+    tip = dict(_DAILY_TIPS[wd])
+    tip["weekday"] = _WEEKDAY_CN[wd]
+    tip["date_str"] = f"{today.year}年{today.month}月{today.day}日"
+    tip["vol"] = max(1, today.toordinal() - _VOL_ANCHOR.toordinal() + 1)
+    tip["index"] = wd + 1
+    tip["total"] = len(_DAILY_TIPS)
+    return tip
+
+
+def _daily_tips_rotated() -> list:
+    """头条轮播序列：把 7 条素材「今日锚定那条排首位」，其余按原序轮播。
+
+    让首页顶部像新闻快讯那样逐条循环展示全部技巧；第 1 条即今天的主题，
+    保留「日期 + 星期 + VOL」与当日主题的真实感，同时可滚动浏览全部内容。
+    返回带报头信息的完整 dict 列表（每项含 theme/title/text/cta/cta_endpoint/index/total）。
+    """
+    today = date.today()
+    wd = today.weekday()
+    items = []
+    total = len(_DAILY_TIPS)
+    for i in range(total):
+        src = _DAILY_TIPS[(wd + i) % total]  # 从今日下标起循环
+        item = dict(src)
+        item["index"] = (wd + i) % total + 1
+        item["total"] = total
+        items.append(item)
+    return items
+
+
+@app.context_processor
+def inject_globals():
+    """注入全局模板变量：合规警示 + 顶部步骤条状态（供 steps_bar 宏回溯跳转用）。"""
+    data = _get_session()
+    # 各步骤"已完成"判定（会话中已有对应结果，不重新调用大模型）
+    done = {
+        1: bool((data.get("resume_plain") or data.get("resume_raw") or "").strip()),
+        2: bool(data.get("diagnosis")),
+        3: bool(data.get("match")),
+        4: bool(data.get("report")),
+        5: bool(data.get("optimized") and str(data.get("optimized")).strip()),
+    }
+    # 每个步骤的结果页路由（GET，仅读取会话）
+    # 全部指向只读回溯路由（均从会话读结果，不重新调用大模型）
+    link = {
+        1: "resume_result",
+        2: "diagnosis_result",
+        3: "match_result",
+        4: "interview_result",
+        5: "optimize_result",
+    }
+    labels = {
+        1: "上传简历",
+        2: "简历诊断",
+        3: "岗位匹配",
+        4: "模拟面试",
+        5: "简历优化",
+    }
+    # 构造 5 个 step 项；state 由模板的 steps_bar(current) 在渲染时根据 current 判定，
+    # 这里只提供 done 布尔 + link，供宏区分可点击(<a>)与不可点击(<span title=提示>)。
+    step_states = [
+        {"num": i, "label": labels[i], "link": link[i], "done": done[i]}
+        for i in range(1, 6)
+    ]
+    return {
+        "ai_disclaimer": "AI 生成内容仅供参考，请人工复核。",
+        "step_states": step_states,
+        "has_api_key": bool(config.SILICONFLOW_API_KEY),
+        # 端口从 app.config 读而非模块全局 app_port：pyinstaller/双模块路径下
+        # 全局变量可能被 `__main__` 与 `app` 两份各自持有，config 是 Flask 实例
+        # 自带的、路由注册到哪个实例就一致；_pick_port 在 __main__ 分支写入。
+        "app_port": app.config.get("PORT", app_port),
+        "daily_tip": _daily_tip(),  # E5-① 今日一格：每日自动轮换，自包含不读磁盘（exe 内无知识库目录）
+        "daily_news": _daily_tips_rotated(),  # 头条轮播序列：今日条排首、其余循环（同上自包含）
+    }
+
+
+# ---------- 错误处理 ----------
+@app.errorhandler(500)
+def on_500(e):
+    return render_template("error.html", msg=str(e)), 500
+
+
+@app.errorhandler(404)
+def on_404(e):
+    return render_template("error.html", msg="页面不存在", code=404), 404
+
+
+def _pick_port(preferred: int = 5000) -> int:
+    """端口自检：preferred 被占用则按序尝试下一端口。
+
+    返回实际可用端口。占用检测用「尝试独占监听」的方式，避免主动探测被安全软件
+    拦截；探测失败即视为端口被占用（旧版本 exe 正在运行等）。
+    """
+    for port in range(preferred, preferred + 20):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                s.bind(("127.0.0.1", port))
+            finally:
+                s.close()
+            return port
+        except OSError:
+            continue
+    return port  # 20 个都被占，仍用最后一次尝试的端口，交由 run 报错
+
+
+def _warn(title: str, message: str):
+    """给用户的提示：优先 Windows 原生弹框；无 GUI/测试环境用 print 兜底。
+
+    --windowed 打包的 exe 没有控制台，print 不可见，因此必须弹框。
+    ZT_HEADLESS=1（自动化测试用）时只 print、不弹框。
+    """
+    if os.environ.get("ZT_HEADLESS") == "1":
+        print("[" + title + "] " + message)
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, title, 0x40)  # 0x40 = MB_ICONINFORMATION
+    except Exception:
+        try:
+            print("[" + title + "] " + message)
+        except Exception:
+            pass
+
+
+def _open_browser(port: int = 5000):
+    """延迟打开默认浏览器到首页（在选中端口上）。无头测试下不打开。"""
+    if os.environ.get("ZT_HEADLESS") == "1":
+        return
+    import threading
+    import webbrowser
+
+    url = f"http://127.0.0.1:{port}/"
+
+    def _go():
+        for _ in range(30):
+            try:
+                import urllib.request
+
+                urllib.request.urlopen(url, timeout=0.5)
+                webbrowser.open(url)
+                return
+            except Exception:
+                time.sleep(0.5)
+
+    threading.Thread(target=_go, daemon=True).start()
+
+
+# ---------- 路由装配（import 阶段执行，测试依赖 `import app` 拿到完整路由） ----------
+# 三个 routes 模块顶层不 import app（避免循环依赖），各自暴露 register(app, deps)，
+# 仅在 app 构造完成后被这里调用，把 handler 挂到同一个 Flask 实例。
+#
+# 依赖注入（deps）：routes_* 内部一律不再 `from app import ...`，改为从 deps 取。
+# 根治「python app.py 双模块副本」：app.py 以 __main__ 执行时若 routes 模块内部
+# `from app import _get_session` 会触发 app.py 作为 app 模块二次执行，产生两套
+# _SESSIONS —— 路由写入一份、context_processor(inject_globals) 读另一份，
+# 导致步骤条 done 永远读空（回溯跳转失效）。deps 全部取自已执行的当前模块作用域，
+# 保证 inject_globals 与路由处理器引用同一份会话存储（import app 与 python app.py
+# 两条路径均一致）。
+# OPC 控制台（/dev/opc/**）保留 OPC_ENABLED=1 门控语义；知识库 /kb 对普通用户放开。
+_APP_DEPS = {
+    "_SESSIONS": _SESSIONS,
+    "_SESSIONS_LOCK": _SESSIONS_LOCK,  # 会话锁：与 _SESSIONS 同源注入，保证所有模块持同一把锁
+    "_get_session": _get_session,
+    "_new_session": _new_session,
+    "_cleanup_expired": _cleanup_expired,
+    "_flash_redirect": _flash_redirect,
+    "_gen_id": _gen_id,
+    "_default_tmp_dir": _default_tmp_dir,
+}
+
+import routes_main
+import routes_analyze
+
+routes_main.register(app, deps=_APP_DEPS)
+routes_analyze.register(app, deps=_APP_DEPS)
+
+
+# ---------- 入口 ----------
+if __name__ == "__main__":
+    # 打包 exe / 源码运行：无论是否有 Key，服务都照常启动。
+    # 无 Key 时由首页的「设置 API Key」网页兜底（替代 tkinter 弹窗，exe 下更可靠）。
+
+    # 端口自检：5000 被占用（旧版 exe 仍在运行）则自动切到 5001 等下一可用端口，
+    # 并弹框提示用户，而不是直接崩溃。端口写入 app.config["PORT"]（inject_globals
+    # 从 config 读，避免依赖模块全局 app_port —— 双模块路径下可能读到另一份副本的旧值）。
+    port = _pick_port(5000)
+    app_port = port
+    app.config["PORT"] = port
+    if port != 5000:
+        _warn(
+            "端口已被占用",
+            "检测到旧版本（或另一实例）正在运行并占用 5000 端口，\n"
+            f"已自动改用端口 {port} 启动。\n\n"
+            "为避免误连旧缓存，建议：关闭之前打开的所有职途AI窗口，再重新双击启动。",
+        )
+
+    # 打包/常驻运行时自动打开浏览器（选中端口）；debug 模式不自动开（便于开发）
+    if not app.debug:
+        _open_browser(port)
+
+    app.run(host="127.0.0.1", port=port, debug=app.debug)

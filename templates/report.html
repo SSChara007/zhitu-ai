@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}面试评估报告{% endblock %}
+{% block content %}
+{{ steps_bar(current=4) }}
+
+<div class="card">
+  {% set sc = (report.overall_score or 0) | int %}
+  {% set ring = [sc * 3.6, 360] | min %}
+  {% if sc >= 85 %}{% set vcls = 'v-good' %}{% set vtxt = '优秀' %}
+  {% elif sc >= 60 %}{% set vcls = 'v-mid' %}{% set vtxt = '良好' %}
+  {% else %}{% set vcls = 'v-low' %}{% set vtxt = '待提升' %}{% endif %}
+  <div class="score-box">
+    <div class="report-score-wrap">
+      <div class="score-ring-big" style="--ring-deg: {{ ring }}deg">
+        <div class="ring-core">
+          <span class="ring-num">{{ sc }}</span>
+          <span class="ring-total">/ 100</span>
+        </div>
+      </div>
+      <div class="report-score-right">
+        <div class="verdict-row"><h2>面试综合评分</h2><span class="verdict-badge {{ vcls }}">{{ vtxt }}</span></div>
+        <div class="report-score-bar"><i style="--sw: {{ sc }}%"></i></div>
+        <p class="report-summary">{{ report.summary }}</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>逐题点评</h3>
+  <div class="qa-grid">
+    {% for p in report.per_question %}
+    {% set pid = p.id %}
+    {% set scq = (p.score | int) if p.score is not none else none %}
+    {% if scq is not none and scq >= 70 %}{% set qcls = 'good' %}
+    {% elif scq is not none and scq >= 50 %}{% set qcls = 'mid' %}
+    {% else %}{% set qcls = 'low' %}{% endif %}
+    <div class="qa-card">
+      <div class="qa-card-qa">
+        <div class="qa-card-q">{{ questions | selectattr('id','equalto',pid) | map(attribute='q') | first or '（题目未收录）' }}</div>
+        <div class="qa-card-score {{ qcls }}">{{ '—' if scq is none else scq }}</div>
+      </div>
+      <div class="qa-card-comment">
+        <div class="qa-card-cmt">{{ p.comment or '&nbsp;' }}</div>
+        <div style="margin-top:8px">
+          {% if p.strengths %}<span class="badge green">优点</span> {{ p.strengths | join('；') }}<br>{% endif %}
+          {% if p.weaknesses %}<span class="badge red">不足</span> {{ p.weaknesses | join('；') }}{% endif %}
+        </div>
+      </div>
+      {% if p.model_answer %}
+      <details class="answer-demo qa-card-demo">
+        <summary>💡 看这题的高分回答示范</summary>
+        <div class="answer-demo-body">{{ p.model_answer }}</div>
+      </details>
+      {% endif %}
+      {% if questions %}
+      <details class="train-box qa-card-train" data-qid="{{ pid }}">
+        <summary>🎯 深度训练：把不会的题问懂</summary>
+        <div class="train-log">
+          {% for t in train.get(pid, {}).get('turns', []) %}
+          <div class="chat-item {{ 'interviewer' if t.role == 'assistant' else 'candidate' }}">
+            <div class="chat-bubble {{ 'candidate-bubble' if t.role != 'assistant' }}">{{ t.text }}</div>
+          </div>
+          {% endfor %}
+          <div class="hint" style="color:#64748b">AI 会先讲这类题的方法，再给一段示范回答并拆解；你可以继续追问。</div>
+        </div>
+        <form class="train-form">
+          <textarea name="msg" rows="2" placeholder="说出你对这道题的困惑…（例：这题不知道从哪答起 / 不会讲项目经历）"></textarea>
+          <button type="submit" class="btn">发送</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="report-grid">
+    <div class="report-block"><h3>🗣️ 表达能力</h3><p>{{ report.expression }}</p></div>
+    {% if report.logic_issues %}
+    <div class="report-block"><h3>🧩 逻辑漏洞</h3>
+      <ul class="result-list">{% for li in report.logic_issues %}<li>{{ li }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if report.professional_advice %}
+    <div class="report-block"><h3>🎯 专业建议</h3>
+      <ul class="result-list">{% for pa in report.professional_advice %}<li>{{ pa }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if report.improvement_plan %}
+    <div class="report-block"><h3>📈 后续提升方向</h3>
+      <ul class="result-list">{% for ip in report.improvement_plan %}<li>{{ ip }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+
+  <p class="hint">评估报告由 AI 生成，仅供参考，请结合自身情况人工复核。</p>
+
+  <div class="btn-group report-dash-btn">
+    <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
+      <button type="submit" class="btn" data-loading="AI 正在为你准备面试题目…">我准备好了，再来一遍</button>
+    </form>
+    <a href="{{ url_for('report_download_docx') }}" class="btn">⬇️ 下载报告 (Word)</a>
+    <a href="{{ url_for('report_download_pdf') }}" class="btn">⬇️ 下载报告 (PDF)</a>
+    <form action="{{ url_for('resume_optimize') }}" method="get" data-async="true" data-action="optimize">
+      <button type="submit" class="btn success">下一步：优化简历 →</button>
+    </form>
+  </div>
+</div>
+<div class="timing">本次评估耗时 {{ elapsed }} 秒</div>
+
+<script>
+/* 报告页逐题深度训练：拦截 .train-form 提交 → POST /report/train/<qid> → 打字机追加 AI 回复。
+   刻意不走 base.html 的 data-async（那是整页轮询+跳转，训练要局部 append 不跳转）；
+   也不走它的同步拦截（会把按钮改成「AI 正在分析中…」并插一个从不清除的 Spinner）。
+   这里在 submit 处理器里 e.stopPropagation() 阻断冒泡到 document——base 的全局监听器
+   收不到本表单，按钮与页面零污染。交互感 = DeepSeek 式：等待时显示呼吸点「正在思考」气泡，
+   回复返回后用打字机逐字打出，气泡在 .then（=finally）里复位清除——既有交互感，又不会转圈残留。 */
+(function () {
+  function esc(s) {
+    var d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+  /* 逐字打字机：复用 base.html 的节奏（每 40ms 打 2 字），把完整回复逐字打进气泡。 */
+  function typeText(bubble, text, onDone) {
+    if (text.length <= 4) { bubble.textContent = text; onDone(); return; }
+    var i = 0;
+    bubble.textContent = '';
+    var t = setInterval(function () {
+      if (i <= text.length) { bubble.textContent = text.slice(0, i); i += 2; }
+      else { clearInterval(t); onDone(); }
+    }, 40);
+  }
+  /* 追加一个气泡容器；打字机往里写，支持多段换行。 */
+  function appendBubble(log, role, text, typeOut) {
+    var isAI = role === 'assistant';
+    var item = document.createElement('div');
+    item.className = 'chat-item ' + (isAI ? 'interviewer' : 'candidate');
+    var bubble = document.createElement('div');
+    bubble.className = 'chat-bubble' + (isAI ? '' : ' candidate-bubble');
+    item.appendChild(bubble);
+    log.appendChild(item);
+    log.scrollTop = log.scrollHeight;
+    if (typeOut) {
+      typeText(bubble, text, function () { log.scrollTop = log.scrollHeight; });
+    } else {
+      bubble.innerHTML = esc(text).replace(/\n/g, '<br>');
+    }
+    return bubble;
+  }
+  /* 等待中的「正在思考」呼吸点气泡（DeepSeek 式交互感，复用 .thinking-idle）。 */
+  function showThinking(log) {
+    var idle = document.createElement('div');
+    idle.className = 'chat-item interviewer';
+    idle.id = 'trainThinking';
+    idle.innerHTML = '<div class="chat-bubble"><span class="thinking-idle">' +
+      '<span class="pulse-dot"></span><span class="pulse-dot"></span>' +
+      '<span class="pulse-dot"></span><span class="pulse-txt">正在思考…</span></span></div>';
+    log.appendChild(idle);
+    log.scrollTop = log.scrollHeight;
+  }
+  function hideThinking() {
+    var idle = document.getElementById('trainThinking');
+    if (idle) idle.remove();
+  }
+  var forms = document.querySelectorAll('.train-form');
+  forms.forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();                 // 不做原生整页提交
+      e.stopPropagation();                // 阻断冒泡：base 的 document 级拦截器收不到本表单
+      var box = form.closest('.train-box');
+      var qid = box.getAttribute('data-qid');
+      var log = box.querySelector('.train-log');
+      var textarea = form.querySelector('textarea');
+      var msg = textarea.value.trim();
+      if (!msg) return;
+      textarea.value = '';
+      appendBubble(log, 'user', msg, false);
+      showThinking(log);                              // 等待：呼吸点「正在思考」气泡
+      var fd = new FormData();
+      fd.append('msg', msg);
+      fetch('/report/train/' + encodeURIComponent(qid), { method: 'POST', body: fd })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error((res.d && res.d.error) || '训练失败，请重试');
+          // 深度训练 AI 回复可能较长（拆方法+示范），逐字打出营造 DeepSeek 式对话感。
+          appendBubble(log, 'assistant', res.d.reply, true);
+        })
+        .catch(function (err) {
+          alert(err && err.message ? err.message : '训练失败，请重试');
+        })
+        .then(function () {
+          // finally 语义：无论成/败都清除「正在思考」气泡，杜绝转圈残留。
+          hideThinking();
+        });
+    });
+  });
+})();
+</script>
+{% endblock %}

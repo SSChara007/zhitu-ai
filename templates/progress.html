@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}我的求职进度{% endblock %}
+{% block content %}
+{{ steps_bar(current=0) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>我的求职进度 · 5 步走完拿 offer</h2>
+  <p class="hint">已完成的步骤随时点进去回看结果；未完成的给你下一步引导。</p>
+
+  <div class="progress-timeline">
+    {% for s in step_states %}
+    {% set g = guides[s.num] %}
+    <div class="pt-node {{ 'done' if s.done else 'todo' }}">
+      <div class="pt-badge">{{ '✓' if s.done else s.num }}</div>
+      <div class="pt-body">
+        <div class="pt-title">{{ s.label }}
+          {% if s.done %}<span class="pt-state done">已完成</span>{% else %}<span class="pt-state">待完成</span>{% endif %}
+        </div>
+        <div class="pt-desc">{{ g.desc }}</div>
+        <div class="pt-actions">
+          {% if s.done %}
+            <a class="btn-link" href="{{ url_for(s.link) }}">回看结果 →</a>
+          {% else %}
+            <a class="btn" href="{{ url_for(g.endpoint) }}" style="font-size:12px;padding:6px 14px">{{ g.btn }} →</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

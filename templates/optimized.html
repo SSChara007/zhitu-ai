@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}优化后的简历{% endblock %}
+{% block content %}
+{{ steps_bar(current=5) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>优化后的简历</h2>
+  <p class="hint">AI 已根据目标岗位 JD 重写了简历中的关键段落（保留真实事实、不改数据）。【】内的内容是 AI 推测可补充之处，请务必人工核对并替换为真实信息后再投递。</p>
+
+  <div class="resume-text">{{ optimized }}</div>
+
+  <div class="btn-group">
+    <a href="{{ url_for('resume_download') }}" class="btn success">⬇️ 下载 txt</a>
+    <a href="{{ url_for('resume_download_docx') }}" class="btn">⬇️ 下载 Word</a>
+    <a href="{{ url_for('resume_download_pdf') }}" class="btn">⬇️ 下载 PDF</a>
+    <a href="{{ url_for('resume_process') }}" class="btn secondary">重新上传</a>
+    <a href="{{ url_for('reset') }}" class="btn secondary">清空重新开始</a>
+  </div>
+
+  <p class="hint" style="margin-top:16px">⚠️ 本内容由 AI 生成，仅供参考，请人工复核后再投递。简历中的所有事实信息请以你真实的经历为准。</p>
+</div>
+<div class="timing">本次优化耗时 {{ elapsed }} 秒</div>
+{% endblock %}

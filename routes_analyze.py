@@ -1,0 +1,336 @@
+# -*- coding: utf-8 -*-
+"""职途 AI 异步分析接口层（纯模块拆分，零行为变化）。
+
+从 app.py 拆出「智能体思考流」：POST /api/analyze 创建后台任务 → 后台线程跑对应
+LLM service → 前端轮询 GET /api/analyze/<task_id> 拿阶段进度。
+结果写回会话字段，完成后由前端跳到既有的只读回溯路由渲染。
+
+设计约束：
+- 保持 view function 名一字不改（analyze_start / analyze_status / _run_*）。
+- URL 路径一字不改（base.html 全局脚本硬编码 /api/analyze，绝不能动）。
+- 不在模块顶层 import app —— 由 app.py 装配阶段调用 register(app)。
+"""
+
+import time
+
+from flask import (
+    jsonify,
+    request,
+    session as flask_session,
+    url_for,
+)
+
+
+def register(app, deps=None):
+    """注册异步分析接口全部路由。app 为已构造的 Flask 实例。
+
+    deps: 依赖注入字典（消除 `from app import` 导致的「python app.py 双模块副本」
+          会话分裂问题）：
+        - _SESSIONS / _new_session / _get_session
+    由 app.py 在装配时传入，保证前台与后台线程共用同一份会话存储。
+    """
+    deps = deps or {}
+    _SESSIONS = deps["_SESSIONS"]
+    _SESSIONS_LOCK = deps["_SESSIONS_LOCK"]  # 与 _SESSIONS 同源注入，保证持同一把锁
+    _new_session = deps["_new_session"]
+    _get_session = deps["_get_session"]
+
+    import thinking
+
+    def _session_data(sid: str) -> dict:
+        """按 sid 直接取内存会话数据（后台线程用，避开 request 上下文）。
+        锁内 get-or-create（setdefault 非原子：并发首次同 sid 会各自 new 覆盖，R3）。"""
+        with _SESSIONS_LOCK:
+            rec = _SESSIONS.get(sid) or _new_session()
+            _SESSIONS[sid] = rec
+            return rec["data"]
+
+    def _invalidate_after_resume(data: dict):
+        """更换简历后，下游所有旧结果失效。"""
+        for k in ("structured", "diagnosis", "jd", "match", "questions", "answers", "optimized"):
+            data.pop(k, None)
+
+    def _invalidate_after_build(data: dict):
+        """问卷生成简历后，下游全部失效（含 report）。"""
+        for k in ("structured", "diagnosis", "jd", "match", "questions", "answers", "report", "optimized"):
+            data.pop(k, None)
+
+    def _run_extract(task_id, sid, form, files):
+        import thinking
+        from llm import LLMError
+        from resume_parser import clean_text, extract_pdf_text, extract_docx_text
+        from services import cache_util
+        from services.extract import extract_structured, format_plain
+
+        data = _session_data(sid)
+        # v3.0 输入管道加固：与同步路径共用同一守卫/常量/错误分类（双路径一致）
+        from resume_parser import (
+            MAX_RESUME_CHARS,
+            MAX_UPLOAD_BYTES,
+            ParseError,
+            trunc_note,
+        )
+        finfo = (files.get("file") if files else None) or {}
+        raw = ""
+        if finfo and finfo.get("data"):
+            fname = (finfo.get("name") or "").lower()
+            fbytes = finfo["data"]
+            if len(fbytes) > MAX_UPLOAD_BYTES:
+                raise LLMError(
+                    f"文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。",
+                    kind="error",
+                )
+            if fname.endswith(".pdf"):
+                try:
+                    raw = extract_pdf_text(fbytes)
+                except ParseError as e:
+                    raise LLMError(str(e), kind="error") from e
+            elif fname.endswith(".docx"):
+                try:
+                    raw = extract_docx_text(fbytes)
+                except ParseError as e:
+                    raise LLMError(str(e), kind="error") from e
+            else:
+                raise LLMError("仅支持 .pdf / .docx 文件，请重新上传。", kind="error")
+        else:
+            raw = form.get("resume_text", "").strip() or data.get("resume_raw", "") or ""
+            if raw:
+                if len(raw) > MAX_RESUME_CHARS:
+                    raise LLMError(
+                        f"粘贴的简历过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。",
+                        kind="error",
+                    )
+                raw = clean_text(raw)
+        if not raw.strip():
+            raise LLMError("请上传 PDF 或粘贴简历文本。", kind="error")
+        if len(raw) > MAX_RESUME_CHARS:
+            raise LLMError(
+                f"简历文本过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。",
+                kind="error",
+            )
+        data["resume_raw"] = raw
+        data["trunc_note"] = trunc_note(len(raw))
+        _invalidate_after_resume(data)
+        thinking.set_stage(task_id, 1)
+        # 缓存命中时跳过真实抽取（同 sid 同简历二次进入直接复用）
+        structured, _cached = cache_util.cached(sid, "extract", (raw,), lambda: extract_structured(raw))
+        if _cached:
+            thinking.mark_cached(task_id)
+        # 大模型返回后、写结果前，推进到「匹配知识库/生成结果」阶段，
+        # 让前端轮询能看到 读取→抽取→知识库→完成 逐步推进（不再一次性写完）。
+        thinking.set_stage(task_id, 2)
+        data["structured"] = structured
+        data["resume_plain"] = format_plain(structured)
+        return url_for("resume_result")
+
+    def _run_diagnose(task_id, sid, form=None, files=None):
+        import thinking
+        from llm import LLMError
+        from services import cache_util
+        from services.diagnosis import diagnose
+
+        data = _session_data(sid)
+        # resume_view / build_result 的「保存并去诊断」表单会带编辑后的文本，
+        # 与同步路由 resume_update 一致：先覆盖会话中的简历，再以新文本诊断。
+        edited = (form or {}).get("resume_text", "").strip()
+        if edited:
+            data["resume_plain"] = edited
+            data["resume_raw"] = edited
+        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
+        if not plain:
+            raise LLMError("请先上传简历。", kind="error")
+        thinking.set_stage(task_id, 1)
+        # 缓存命中时跳过真实诊断（同简历二次诊断直接复用）
+        data["diagnosis"], _cachedD = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
+        if _cachedD:
+            thinking.mark_cached(task_id)
+        thinking.set_stage(task_id, 2)
+        return url_for("diagnosis_result")
+
+    def _run_match(task_id, sid, form, files=None):
+        import thinking
+        from llm import LLMError
+        from services import cache_util
+        from services.matching import match_jd
+
+        jd = form.get("jd", "").strip()
+        if not jd:
+            raise LLMError("请粘贴岗位 JD。", kind="error")
+        data = _session_data(sid)
+        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
+        if not plain:
+            raise LLMError("请先上传简历。", kind="error")
+        thinking.set_stage(task_id, 1)
+        data["jd"] = jd
+        # 缓存命中时跳过真实匹配（同简历+同 JD 二次匹配直接复用）
+        data["match"], _cachedM = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
+        if _cachedM:
+            thinking.mark_cached(task_id)
+        thinking.set_stage(task_id, 2)
+        return url_for("match_result")
+
+    def _run_questions(task_id, sid, form=None, files=None):
+        import thinking
+        from llm import LLMError
+        from services import cache_util
+        from services.interview import generate_questions, init_state
+
+        data = _session_data(sid)
+        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
+        jd = (data.get("jd") or "").strip()
+        if not plain:
+            raise LLMError("请先上传简历。", kind="error")
+        if not jd:
+            raise LLMError("请先粘贴岗位 JD。", kind="error")
+        thinking.set_stage(task_id, 1)
+        # 缓存命中时跳过真实生成（同简历+同 JD 二次生成直接复用）
+        data["questions"], _cachedQ = cache_util.cached(sid, "questions", (plain, jd), lambda: generate_questions(plain, jd))
+        if _cachedQ:
+            thinking.mark_cached(task_id)
+        # 新题目 → 初始化逐题对话状态、失效旧回答/旧报告/旧训练
+        data["interview_state"] = init_state(data["questions"])
+        data.pop("answers", None)
+        data.pop("report", None)
+        data.pop("train", None)
+        thinking.set_stage(task_id, 2)
+        return url_for("interview_play")
+
+    def _run_evaluate(task_id, sid, form, files=None):
+        import thinking
+        from llm import LLMError
+        from services.interview import collect_answers, evaluate_answers
+
+        data = _session_data(sid)
+        questions = data.get("questions", [])
+        if not questions:
+            raise LLMError("请先进入模拟面试。", kind="error")
+
+        # 快照方案：读方深拷贝（R4）。后台评估线程在跑 LLM 的几十秒里，前台线程
+        # 可能仍在写 interview_state（答题）；深拷贝隔离嵌套引用，杜绝读到半截状态，
+        # 且不持锁、零锁竞争（写方不动，照常直接写 data）。
+        import copy
+
+        state = copy.deepcopy(data.get("interview_state") or {})
+        answers = collect_answers(questions, state, form)
+
+        # 防御：一条作答都没有时不要生成报告（否则产出基于空答案的错误结论）
+        if not any((a.get("turns") or (a.get("answer") or "").strip()) for a in answers):
+            raise LLMError(
+                "还没有任何作答内容，无法生成评估报告。若面试题目是上一次会话的，请重新生成问题后再作答。",
+                kind="error",
+            )
+
+        thinking.set_stage(task_id, 1)
+        data["answers"] = answers
+        data["report"] = evaluate_answers(questions, answers)
+        data.pop("train", None)          # 对齐同步路径 routes_main.py:565，避免旧深度训练残留
+        thinking.set_stage(task_id, 2)
+        return url_for("interview_result")
+
+    def _run_optimize(task_id, sid, form=None, files=None):
+        import thinking
+        from llm import LLMError
+        from services.optimize import optimize_resume
+
+        data = _session_data(sid)
+        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
+        jd = (data.get("jd") or "").strip()
+        if not plain:
+            raise LLMError("请先上传简历。", kind="error")
+        thinking.set_stage(task_id, 1)
+        data["optimized"] = optimize_resume(plain, jd)
+        thinking.set_stage(task_id, 2)
+        return url_for("optimize_result")
+
+    def _run_build(task_id, sid, form, files=None):
+        import thinking
+        from llm import LLMError
+        from services.build_resume import build_resume
+
+        keys = ("basic", "education", "experience", "skills", "awards", "summary")
+        answers = {k: form.get(k, "").strip() for k in keys}
+        if not any(answers.values()):
+            raise LLMError("请至少填写一个板块（基本信息/教育/经历/技能/奖项/自我评价）。", kind="error")
+        data = _session_data(sid)
+        thinking.set_stage(task_id, 1)
+        text = build_resume(answers)
+        thinking.set_stage(task_id, 2)
+        data["resume_plain"] = text
+        data["resume_raw"] = text
+        data["resume_origin"] = "build"
+        _invalidate_after_build(data)
+        return url_for("resume_result")
+
+    _ANALYZE_ACTIONS = {
+        "extract": _run_extract,
+        "diagnose": _run_diagnose,
+        "match": _run_match,
+        "questions": _run_questions,
+        "evaluate": _run_evaluate,
+        "optimize": _run_optimize,
+        "build": _run_build,
+    }
+
+    @app.route("/api/analyze", methods=["POST"])
+    def analyze_start():
+        """创建异步分析任务：立即返回 task_id，后台线程执行对应 service。"""
+        thinking.cleanup_expired()
+        sid = flask_session.get("sid")
+        if not sid:
+            import secrets
+            sid = secrets.token_hex(8)
+            flask_session["sid"] = sid
+        action = request.form.get("action", "")
+        if action not in _ANALYZE_ACTIONS:
+            return {"error": "未知的分析操作。"}, 400
+        # v3.0 输入管线加固：extract 预检（建任务前直接拒绝，不浪费后台线程）——
+        # 文件大小/粘贴文本长度超限同步 400，前端直接展示错误，无需轮询。
+        if action == "extract":
+            import resume_parser as _rp
+
+            f = request.files.get("file")
+            if f and f.filename:
+                f.seek(0, 2)
+                size = f.tell()
+                f.seek(0)  # 复位，后续 files 循环的 .read() 才能拿到完整字节
+                if size > _rp.MAX_UPLOAD_BYTES:
+                    return {
+                        "error": f"文件超过大小上限（{_rp.MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。"
+                    }, 400
+            else:
+                pasted = (request.form.get("resume_text") or "").strip()
+                if len(pasted) > _rp.MAX_RESUME_CHARS:
+                    return {
+                        "error": f"粘贴的简历过长（{len(pasted)} 字，上限 {_rp.MAX_RESUME_CHARS} 字）。请精简后重试。"
+                    }, 400
+        task_id = thinking.new_task(action)
+        form = dict(request.form)
+        # 立即把上传内容读成内存字节：后台线程里 request.files 的流已被请求关闭，
+        # 线程内再 read() 会抛「I/O operation on closed file」（PDF 解析慢、线程晚于
+        # 请求结束而必中；docx 偶发）。此处只存只读字节，线程不再碰底层流。
+        files = {}
+        for _k, _v in request.files.items():
+            if _v and _v.filename:
+                files[_k] = {"name": _v.filename, "data": _v.read()}
+        thinking.run_task(
+            task_id,
+            lambda tid: _ANALYZE_ACTIONS[action](tid, sid, form, files),
+            app,
+        )
+        # 诊断：确认后台线程已被启动、task_id 已创建
+        print(f"[analyze] 已启动 action={action} task_id={task_id} -> 返回前端", flush=True)
+        return {"task_id": task_id}
+
+    @app.route("/api/analyze/<task_id>")
+    def analyze_status(task_id):
+        """轮询任务状态：status / stage / steps / result_url / message。"""
+        rec = thinking.get_task(task_id)
+        # 诊断：确认轮询拿到的数据（与前端 console.log 对照）。
+        # 注意：切不可打印 stage 原文——它含 emoji（如 🔍），在 --windowed 打包的 exe 里
+        # stderr 走 Windows GBK 控制台编码，会抛 UnicodeEncodeError，把整个轮询视图打成 500，
+        # 前端便以为没数据而卡在「正在启动 AI 分析…」。只打印 ASCII 状态/下标即可。
+        if rec is None:
+            print(f"[analyze] poll task_id={task_id} absent", flush=True)
+            return {"error": "任务不存在"}, 404
+        print(f"[analyze] poll task_id={task_id} status={rec['status']} step_index={rec.get('step_index')}", flush=True)
+        return jsonify(rec)

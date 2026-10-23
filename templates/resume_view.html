@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}简历解析结果{% endblock %}
+{% block content %}
+{{ steps_bar(current=1) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>AI 已解析你的简历</h2>
+  {# v3.0：简历较长被 AI 截断时，明示给用户（避免「静默截断、结果错而不自知」） #}
+  {% if trunc_note %}<div class="notice-inline">{{ trunc_note }}</div>{% endif %}
+  <p class="hint">下面是 AI 抽取的结构化信息（耗时 {{ elapsed }} 秒）。每个字段都是可编辑输入框，直接改，改完点「保存并去诊断」。</p>
+
+  {# 接入异步思考流：data-async="true" → 全局引擎拦截 → 打字机进度显示（在按钮正上方）→ 跳转诊断页。
+     action=diagnose 后端已有对应 async runner（保存并去诊断）。字段值经 FormData 一并提交。 #}
+  <form method="post" action="{{ url_for('resume_update') }}" data-async="true" data-action="diagnose">
+    {% set b = structured.basic or {} %}
+    <table class="edit-fields">
+      <tr><th style="width:90px">姓名</th>
+          <td><input type="text" name="name" value="{{ b.name or '' }}" placeholder="姓名"></td></tr>
+      <tr><th>电话</th>
+          <td><input type="text" name="phone" value="{{ b.phone or '' }}" placeholder="手机号"></td></tr>
+      <tr><th>邮箱</th>
+          <td><input type="text" name="email" value="{{ b.email or '' }}" placeholder="邮箱"></td></tr>
+      <tr><th>学校</th>
+          <td><input type="text" name="school" value="{{ b.school or '' }}" placeholder="学校"></td></tr>
+      <tr><th>专业</th>
+          <td><input type="text" name="major" value="{{ b.major or '' }}" placeholder="专业"></td></tr>
+      <tr><th>学历</th>
+          <td><input type="text" name="degree" value="{{ b.degree or '' }}" placeholder="本科 / 硕士 / 博士"></td></tr>
+      {% if b.graduation_year %}<tr><th>毕业年份</th><td><input type="text" name="graduation_year" value="{{ b.graduation_year or '' }}" placeholder="2026"></td></tr>{% endif %}
+    </table>
+
+    {% set edus = structured.education or [] %}
+    {% if edus %}
+      <h3>教育背景</h3>
+      <table class="edit-fields">
+        {% for it in edus %}
+        <tr>
+          <td colspan="2">
+            <input type="text" name="edu_time[]" value="{{ it.time or '' }}" placeholder="时间">
+            <input type="text" name="edu_school[]" value="{{ it.school or '' }}" placeholder="学校">
+            <input type="text" name="edu_major[]" value="{{ it.major or '' }}" placeholder="专业">
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+
+    {% set exps = structured.experience or [] %}
+    {% if exps %}
+      <h3>实习经历</h3>
+      <table class="edit-fields">
+        {% for it in exps %}
+        <tr>
+          <td colspan="2">
+            <input type="text" name="exp_time[]" value="{{ it.time or '' }}" placeholder="时间">
+            <input type="text" name="exp_org[]" value="{{ it.org or '' }}" placeholder="公司/组织">
+            <input type="text" name="exp_role[]" value="{{ it.role or '' }}" placeholder="职位">
+          </td>
+        </tr>
+        <tr><td colspan="2"><input type="text" name="exp_detail[]" value="{{ it.detail or '' }}" placeholder="做了什么"></td></tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+
+    {% set projs = structured.projects or [] %}
+    {% if projs %}
+      <h3>项目经历</h3>
+      <table class="edit-fields">
+        {% for it in projs %}
+        <tr>
+          <td colspan="2">
+            <input type="text" name="proj_time[]" value="{{ it.time or '' }}" placeholder="时间">
+            <input type="text" name="proj_name[]" value="{{ it.name or '' }}" placeholder="项目名">
+            <input type="text" name="proj_role[]" value="{{ it.role or '' }}" placeholder="角色">
+            <input type="text" name="proj_detail[]" value="{{ it.detail or '' }}" placeholder="做了什么">
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+
+    {% set skills = structured.skills or [] %}
+    {% if skills %}
+      <h3>技能</h3>
+      <table class="edit-fields">
+        {% for s in skills %}
+        <tr><td><input type="text" name="skills[]" value="{{ s or '' }}" placeholder="技能"></td></tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+
+    {% if structured.summary %}
+      <h3>自我评价</h3>
+      <textarea name="summary" class="mono" style="min-height:90px">{{ structured.summary }}</textarea>
+    {% endif %}
+
+    <h3 style="margin-top:18px">结构化全文（整段编辑，可选）</h3>
+    <textarea name="resume_text" class="mono" style="min-height:200px" placeholder="如需整段覆盖，可在此粘贴完整简历文本；留空则按上方逐字段输入组装。">{{ plain }}</textarea>
+
+    <button type="submit" class="btn">保存并去诊断 →</button>
+  </form>
+</div>
+<div class="timing">本次解析耗时 {{ elapsed }} 秒</div>
+{% endblock %}

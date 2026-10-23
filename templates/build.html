@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}提问式生成简历{% endblock %}
+{% block content %}
+{{ steps_bar(current=1) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>✍️ 我没有简历？让 AI 帮你从零生成</h2>
+  <p class="hint">逐块填写下面的问题（不需要写得非常正式，散装、口语化都可以，AI 会帮你整理成专业排版）。</p>
+
+  <form action="{{ url_for('resume_build_submit') }}" method="post" data-async="true" data-action="build">
+
+    <h3 style="margin-top:20px">① 基本信息</h3>
+    <label for="basic">姓名、电话、邮箱、学校、专业、学历、毕业年份 / 预计毕业时间</label>
+    <textarea id="basic" name="basic" placeholder="例如：张三 | 13800000000 | zhangsan@qq.com | XX大学 计算机科学 本科 | 2026年6月毕业"></textarea>
+
+    <h3>② 教育背景</h3>
+    <label for="education">时间、学校、专业、成绩排名 / 主修课程 / 相关经历</label>
+    <textarea id="education" name="education" placeholder="例如：2022.09-2026.06 XX大学 软件工程，GPA 3.6/4.0，主修数据结构、数据库、操作系统"></textarea>
+
+    <h3>③ 实习与项目经历</h3>
+    <label for="experience">时间、公司/组织、岗位/角色，做了什么、用了什么技术、有什么结果</label>
+    <textarea id="experience" name="experience" placeholder="例如：2025.06-2025.09 某互联网公司 后端开发实习生，用 Python + Flask 开发接口；课程项目：用 Python 写过一个爬虫……"></textarea>
+
+    <h3>④ 技能与奖项</h3>
+    <label for="skills">掌握的技能（语言、工具、框架、证书、英语水平等）</label>
+    <textarea id="skills" name="skills" placeholder="例如：Python、SQL、Git、办公软件；CET-6"></textarea>
+    <label for="awards">获得的奖项 / 证书 / 竞赛名次</label>
+    <textarea id="awards" name="awards" placeholder="例如：校一等奖学金、蓝桥杯省赛二等奖"></textarea>
+
+    <h3>⑤ 自我评价 / 求职意向</h3>
+    <label for="summary">一句话总结自己 / 想投递的岗位方向</label>
+    <textarea id="summary" name="summary" placeholder="例如：想投递后端开发/数据分析方向的实习，工作认真、喜欢钻研新工具"></textarea>
+
+    <button type="submit" class="btn" data-loading="AI 正在整理你的回答，生成简历…">生成我的简历 →</button>
+  </form>
+</div>
+{% endblock %}

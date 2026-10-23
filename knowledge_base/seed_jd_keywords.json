@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "description": "大厂 JD 高频关键词参考（按岗位品类分组）。匹配时按 JD 文本命中检索，选取最贴近的品类分组注入 Prompt，辅助判断 missing_keywords。",
+  "categories": [
+    {
+      "id": "backend_dev",
+      "label": "后端开发",
+      "keywords_hint": ["java", "golang", "python", "spring", "mysql", "redis", "kafka", "微服务", "分布式", "高并发", "dubbo", "mq", "flink", "etl", "api"],
+      "keywords": ["Java", "Golang", "Python", "Spring", "MySQL", "Redis", "Kafka", "微服务", "分布式", "高并发", "消息队列", "缓存", "数据库", "接口设计", "内存泄漏", "性能优化"]
+    },
+    {
+      "id": "frontend_dev",
+      "label": "前端开发",
+      "keywords_hint": ["react", "vue", "前端", "javascript", "typescript", "webpack", "vite", "小程序"],
+      "keywords": ["React", "Vue", "JavaScript", "TypeScript", "Webpack", "Vite", "小程序", "H5", "组件化", "前端工程化", "性能优化", "跨端"]
+    },
+    {
+      "id": "ai_ml",
+      "label": "AI/算法",
+      "keywords_hint": ["大模型", "llm", "rag", "prompt", "agent", "深度学习", "pytorch", "算法", "机器学习"],
+      "keywords": ["大模型", "RAG", "Prompt 工程", "Agent", "PyTorch", "深度学习", "机器学习", "NLP", "向量库", "评测", "微调", "数据标注"]
+    },
+    {
+      "id": "operation",
+      "label": "运营",
+      "keywords_hint": ["运营", "内容", "用户", "社群", "公众号", "小红书", "抖音", "增长", "活动"],
+      "keywords": ["内容运营", "用户运营", "社群运营", "增长", "活动策划", "公众号", "小红书", "抖音", "数据复盘", "转化率", "留存", "用户画像"]
+    },
+    {
+      "id": "product_management",
+      "label": "产品经理",
+      "keywords_hint": ["产品", "需求", "原型", "prd", "axure", "figma", "用户调研"],
+      "keywords": ["需求分析", "PRD", "原型设计", "Axure", "Figma", "用户调研", "埋点", "数据分析", "竞品分析", "迭代", "MVP"]
+    },
+    {
+      "id": "data_analysis",
+      "label": "数据分析",
+      "keywords_hint": ["数据", "sql", "excel", "报表", "可视化", "ab测试", "分析"],
+      "keywords": ["SQL", "Excel", "数据可视化", "报表", "A/B 测试", "指标体系", "埋点", "Tableau", "Python 分析", "数据复盘"]
+    },
+    {
+      "id": "marketing",
+      "label": "市场营销",
+      "keywords_hint": ["市场", "品牌", "推广", "投放", "消费者", "渠道", "传播"],
+      "keywords": ["品牌营销", "渠道推广", "投放", "KOL", "内容营销", "消费者洞察", "传播策划", "ROI", "预算管理"]
+    },
+    {
+      "id": "tech_general",
+      "label": "通用技术要求",
+      "keywords_hint": ["编程", "代码", "linux", "git", "测试", "实习", "开发"],
+      "keywords": ["编码能力", "代码质量", "Git", "Linux", "测试", "文档", "沟通协作", "责任心"]
+    }
+  ]
+}

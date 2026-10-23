@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}AI 生成的简历{% endblock %}
+{% block content %}
+{{ steps_bar(current=1) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>✅ AI 已整理好你的简历</h2>
+  <p class="hint">下面是 AI 根据你填写的散装信息整理出的规范简历（耗时 {{ elapsed }} 秒）。请人工核对——AI 只会整理你提供的信息、不会编造，如有遗漏可直接在下方文本框中补充修改，修改后点击「保存并去诊断」无缝进入下一步。</p>
+
+  <h3>生成的简历全文</h3>
+  <div class="resume-text">{{ plain }}</div>
+
+  <h3 style="margin-top:20px">核对 / 编辑（可选）</h3>
+  <form action="{{ url_for('resume_update') }}" method="post" data-async="true" data-action="diagnose">
+    <textarea name="resume_text" class="mono" style="min-height:320px">{{ plain }}</textarea>
+    <button type="submit" class="btn success" data-loading="正在保存并进入简历诊断…">保存并前往诊断 →</button>
+  </form>
+</div>
+<div class="timing">本次生成耗时 {{ elapsed }} 秒</div>
+{% endblock %}

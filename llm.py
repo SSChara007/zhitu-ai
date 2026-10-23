@@ -1,0 +1,173 @@
+# -*- coding: utf-8 -*-
+"""硅基流动 SiliconFlow API 统一封装。
+
+所有 LLM 调用都经过这里：统一超时、重试、错误归一化为用户可读中文提示。
+兼容 openai SDK 1.x / 2.x / 3.x（用最低公共接口 chat.completions.create）。
+"""
+import json
+import re
+import time
+
+import config
+
+# 统一错误类型：给前端展示可读信息
+class LLMError(Exception):
+    def __init__(self, message: str, kind: str = "error"):
+        super().__init__(message)
+        self.kind = kind  # "no_key" | "auth" | "quota" | "network" | "timeout" | "error"
+
+
+_client = None
+_client_version = None
+
+
+def _get_client():
+    """惰性创建 OpenAI 客户端，兼容不同 SDK 版本。"""
+    global _client, _client_version
+    if _client is not None:
+        return _client
+
+    ok, msg = config.check_api_key()
+    if not ok:
+        raise LLMError(msg, kind="no_key")
+
+    try:
+        from openai import OpenAI, __version__
+        _client_version = __version__
+        _client = OpenAI(
+            api_key=config.SILICONFLOW_API_KEY,
+            base_url=config.SILICONFLOW_BASE_URL,
+            timeout=config.LLM_TIMEOUT_SECONDS,
+        )
+        return _client
+    except Exception as e:
+        raise LLMError(f"初始化 AI 客户端失败：{e}", kind="error")
+
+
+def _normalize_error(e: Exception) -> LLMError:
+    """把 SDK 抛出的异常归一化为可读中文提示。"""
+    msg = str(e)
+    m = re.search(r"key", msg, re.I)
+    if "401" in msg or ("invalid" in msg and "key" in msg) or (m and ("incorrect" in msg or "invalid" in msg)):
+        return LLMError("API Key 无效或未授权，请检查 SILICONFLOW_API_KEY 是否正确。", kind="auth")
+    if "402" in msg or "insufficient" in msg or "quota" in msg or "余额" in msg or "credit" in msg.lower():
+        return LLMError("账户余额不足或额度已用完，请前往硅基流动控制台充值。", kind="quota")
+    if "404" in msg and ("model" in msg or "Model" in msg):
+        return LLMError("请求的模型名称不可用，请检查 config 中的 MODEL_NAME。", kind="error")
+    if "timeout" in msg.lower() or "timed out" in msg.lower():
+        return LLMError("AI 响应超时，请稍后重试。", kind="timeout")
+    if any(k in msg.lower() for k in ["network", "connection", "dns", "ssl", "proxy", "getaddrinfo"]):
+        return LLMError("网络连接失败，请检查网络后重试。", kind="network")
+    return LLMError(f"AI 服务调用失败：{msg[:200]}", kind="error")
+
+
+def _parse_content(raw: str):
+    """兼容 openai 1.x(str) 与 2.x/3.x(object 含 content/refusal)。"""
+    if isinstance(raw, str):
+        return raw
+    if raw is not None and hasattr(raw, "content"):
+        if raw.refusal:
+            return raw.refusal
+        return raw.content or ""
+    return str(raw)
+
+
+def chat(
+    system: str,
+    user: str,
+    *,
+    json_mode: bool = False,
+    max_tokens: int = 1024,
+    temperature: float = 0.4,
+) -> str:
+    """统一的 LLM 调用入口。
+
+    Args:
+        system: 系统提示词（角色 + 输出格式铁律）
+        user: 用户内容（简历/JD/问题等）
+        json_mode: 是否强制 JSON 输出
+        max_tokens: 输出上限
+        temperature: 采样温度（诊断/评估类低一些更稳定）
+
+    Returns:
+        模型生成的文本。json_mode=True 时可能返回包在 ```json 代码块中的文本，
+        由调用方自行解析剥离。
+    """
+    client = _get_client()
+
+    kwargs = dict(
+        model=config.MODEL_NAME,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+
+    last_err = None
+    for attempt in range(config.LLM_MAX_RETRIES):
+        try:
+            resp = client.chat.completions.create(**kwargs)
+            return _parse_content(resp.choices[0].message)
+        except LLMError:
+            raise  # 我们自己的错误直接抛出
+        except Exception as e:
+            last_err = e
+            # 401 类鉴权错误不重试，直接抛出
+            if "401" in str(e):
+                raise _normalize_error(e)
+            if attempt < config.LLM_MAX_RETRIES - 1:
+                time.sleep(1.5 * (attempt + 1))
+    raise _normalize_error(last_err)
+
+
+def reset_client():
+    """清空缓存的 OpenAI 客户端（更换/重置 API Key 后调用，使新 Key 立即生效）。"""
+    global _client, _client_version
+    _client = None
+    _client_version = None
+
+
+# ---------- 公共工具：JSON 兜底解析 ----------
+
+def extract_json(text: str):
+    """从模型输出中解析 JSON。优先直接解析，其次剥离 ```json 代码块，
+    最后用正则截取第一个 { ... } 平衡块。失败返回 None。"""
+    if not text:
+        return None
+
+    def _try_parse(s):
+        try:
+            return json.loads(s)
+        except Exception:
+            return None
+
+    # 1) 直接解析
+    r = _try_parse(text.strip())
+    if r is not None:
+        return r
+
+    # 2) 剥离 ```json ``` 代码块
+    m = re.search(r"```(?:json)?\s*(.+?)```", text, re.S)
+    if m:
+        r = _try_parse(m.group(1).strip())
+        if r is not None:
+            return r
+
+    # 3) 找第一个 { 与匹配的 }（平衡括号，容忍嵌套）
+    start = text.find("{")
+    if start != -1:
+        depth = 0
+        for i in range(start, len(text)):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    r = _try_parse(text[start : i + 1])
+                    if r is not None:
+                        return r
+    return None

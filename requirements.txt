@@ -1,0 +1,8 @@
+flask>=3.0
+pdfplumber>=0.11.10,<0.12
+python-docx>=1.1
+reportlab>=4.0
+openai>=1.30
+# make_icon.py 生成应用图标（ui.ico）需要；仅打包/改图标时用到
+pillow>=10.0
+

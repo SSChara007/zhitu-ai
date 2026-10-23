@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}职途 AI{% endblock %} · 职途 AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <!-- 深空科技感背景层：渐变底 + 发光网格 + 缓慢飘落星点（纯 CSS/内联，零外部依赖） -->
+  <div class="zt-bg" aria-hidden="true"></div>
+  <div class="zt-grid" aria-hidden="true"></div>
+  <div class="zt-stars" id="ztStars" aria-hidden="true"></div>
+
+  <!-- 全局合规警示横幅：个人数据本地处理 + AI 内容仅供参考 -->
+  <div class="notice-bar">
+    <span class="notice-dot"></span>
+    <strong>隐私与合规说明</strong>
+    <span>本工具所有数据仅在你的电脑本地处理（内存 + 临时文件，处理完即删除），不上传云端存储。AI 生成内容仅供参考，请人工复核后再使用。</span>
+    {% if has_api_key %}
+    <span class="notice-actions"><a href="{{ url_for('api_key_reset') }}" class="notice-link">重置 API Key</a></span>
+    {% endif %}
+  </div>
+
+  <header class="topbar">
+    <a href="{{ url_for('index') }}" class="brand">🎓 职途 AI</a>
+    <span class="tagline">大学生求职面试与简历优化助手</span>
+  </header>
+
+  {% macro steps_bar(current=0) %}
+  {# 顶部 1-5 步骤条：根据会话中已有结果动态支持回溯跳转。
+     - current 为当前页所在步骤号（1-5），该步显示为 active；
+     - done 的步骤显示为可点击链接（查看结果）；
+     - 未完成的步骤显示为不可点击 span，title 轻提示。 #}
+  <div class="steps">
+    {% for s in step_states %}
+      {% if s.num == current %}
+        <div class="step active"><span class="num">{{ s.num }}</span>{{ s.label }}<span class="step-arrow">▸</span></div>
+      {% elif s.done %}
+        <a class="step done" href="{{ url_for(s.link) }}" title="查看结果"><span class="num">✓</span>{{ s.label }}</a>
+      {% else %}
+        <span class="step" title="请先完成前序步骤"><span class="num">{{ s.num }}</span>{{ s.label }}</span>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endmacro %}
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <span>职途 AI · 个人数据处理本地化 · <strong>AI 生成内容仅供参考，请人工复核</strong></span>
+    <span style="margin-left:12px;opacity:.75">v2.1.0925 · 端口 {{ app_port }}</span>
+  </footer>
+
+  <script>
+    /* 异步思考流：data-async="true" 的表单拦截普通提交 → fetch /api/analyze → 打字机进度 → 轮询 → 跳转。
+       其余表单（无 data-async）保持原有同步提交 + Spinner。原生 JS，零框架依赖。 */
+    document.addEventListener('submit', function (e) {
+      var form = e.target;
+      var btn = form.querySelector('button[type="submit"], input[type="submit"]');
+      if (!btn) return;
+
+      // 常规同步表单：沿用原 Spinner 逻辑，直接放行
+      if (form.getAttribute('data-async') !== 'true') {
+        btn.disabled = true;
+        var origin = btn.getAttribute('data-loading') || 'AI 正在分析中…';
+        btn.dataset.origin = btn.textContent || btn.value;
+        btn.textContent = origin;
+        var marker = form.querySelector('.loading-indicator');
+        if (!marker) {
+          marker = document.createElement('div');
+          marker.className = 'loading-indicator show';
+          var sp = document.createElement('div');
+          sp.className = 'spinner';
+          var txt = document.createElement('span');
+          txt.className = 'spinner-text';
+          txt.textContent = btn.getAttribute('data-loading') || 'AI 正在分析中，请稍候…';
+          marker.appendChild(sp);
+          marker.appendChild(txt);
+          form.insertBefore(marker, form.firstChild);
+        }
+        return; // 交给浏览器原生提交
+      }
+
+      // 异步思考流：拦截提交
+      e.preventDefault();
+      btn.disabled = true;
+      var action = form.getAttribute('data-action') || ''; // 后端识别用
+      var loadingTxt = btn.getAttribute('data-loading') || '正在启动 AI 分析…';
+      btn.dataset.origin = btn.textContent || btn.value;
+      btn.textContent = loadingTxt;
+
+      // 注入思考流面板：每个阶段一行（已完成行 + 当前正在打字行）。
+      // 用「一行一阶段」替代原先「stage 头 + 打字行」两个 div——避免同一文案
+      // 同时出现在两个位置而看起来像“两行相同内容”（Bug1 复查）。
+      var panel = document.createElement('div');
+      panel.className = 'thinking-panel';
+      // E4 智能体感：面板顶部加 agent 身份条（头像+名字+状态点）+ 阶段进度坐标。
+      // 身份条与进度完全由 t.step_index / t.steps.length 驱动，零后端契约改动。
+      panel.innerHTML =
+        '<div class="thinking-agentbar">' +
+          '<span class="agent-avatar">🧑‍💻</span>' +
+          '<span class="agent-name">AI 求职顾问</span>' +
+          '<span class="agent-state"><span class="state-dot"></span><span data-role="agent-state">思考中</span></span>' +
+        '</div>' +
+        '<div class="thinking-progress">' +
+          '<div class="p-label"><span data-role="p-cur">第 1 步</span><span data-role="p-total">共 4 步</span></div>' +
+          '<div class="p-track"><div class="p-fill" data-role="p-fill"></div></div>' +
+        '</div>' +
+        '<div data-role="lines"></div>';
+      // 位置：插到提交按钮正上方（紧挨按钮），用户点击后视线不用上翻就能看到滚动效果。
+      form.insertBefore(panel, btn);
+
+      // 队列状态：必须在 submit 回调共享作用域里声明（poll/processQueue/typeLine 三个
+      // 兄弟函数共用）。若放进 poll() 内部，兄弟函数访问不到 → undefined → TypeError，
+      // 且异常被轮询的 .catch 静默吞掉 → 按钮卡在「正在启动 AI 分析…」无任何后续（Bug3 定位）。
+      var linesSink = panel.querySelector('[data-role="lines"]');
+      var queue = [];        // 待播放的 stage 消息队列（轮询只追加，从不覆盖旧状态）
+      var busy = false;      // 是否正在播放（一次只播一条；串行）
+      var seenStage = -1;    // 已入队的最大 stage 下标（同 stage 不重复入队）
+      var doneScheduled = false;
+      var cachedFlagShown = false;  // 「缓存命中」提示行只在首轮轮询显示一次（同 sid 切换动作不重复）
+      var PAUSE = 1200;      // 每条打完后强制停留 1.2s（节奏控制，演示观感）
+
+      var fdata = new FormData(form);
+      fdata.append('action', action); // 与 data-action 一致，双保险
+      fetch('/api/analyze', { method: 'POST', body: fdata })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error(res.d.error || '启动失败');
+          return poll(res.d.task_id);
+        })
+        .catch(function (err) {
+          var linesSink = panel.querySelector('[data-role="lines"]');
+          linesSink.innerHTML = '';
+          var errLine = document.createElement('div');
+          errLine.className = 'thinking-line error';
+          errLine.innerHTML = '<strong>⚠️ 出错了</strong> — ' + (err.message || '分析失败');
+          linesSink.appendChild(errLine);
+          btn.disabled = false;
+          btn.textContent = btn.dataset.origin;
+        });
+
+      function poll(taskId) {
+        // 状态变量在 submit 回调共享作用域（见上），poll 只负责轮询 + 入队
+        return new Promise(function (resolve, reject) {
+          var timer = setInterval(function () {
+            fetch('/api/analyze/' + taskId)
+              .then(function (r) { return r.json(); })
+              .then(function (t) {
+                console.log('轮询返回:', t);   // 诊断：确认轮询能拿到后端数据
+                if (t.status === 'error') { clearInterval(timer); reject(new Error(t.message || '分析失败')); return; }
+                var steps = t.steps || [];
+                var stepsTop = steps.length - 1;
+                if (steps.length && !panel._stepTotal) panel._stepTotal = steps.length; // E4：缓存阶段总数供进度条用
+                // 命中缓存：第一行直接显示「缓存命中，未调用模型」
+                if (t.cached && !cachedFlagShown) {
+                  cachedFlagShown = true;
+                  queue.push({ text: '⚡ 缓存命中，未调用模型' });
+                }
+                // 入队所有新出现的阶段（从 seenStage+1 起）；不因轮询清空已有行
+                var cur = t.step_index != null ? Math.min(t.step_index, stepsTop) : 0;
+                for (var s = seenStage + 1; s <= cur; s++) {
+                  queue.push({ text: steps[s] });
+                }
+                seenStage = Math.max(seenStage, cur);
+                updateProgress(cur, t.status === 'done');
+                // 完成：补入剩余阶段 + 结束哨兵；停止轮询，改由队列串行驱动播放
+                if (t.status === 'done' && !doneScheduled) {
+                  doneScheduled = true;
+                  if (seenStage < stepsTop) {
+                    queue.push({ text: steps[stepsTop] });
+                  }
+                  queue.push({ complete: true, url: t.result_url });
+                  clearInterval(timer);
+                  resolve();
+                }
+                processQueue();
+              })
+              .catch(function () { /* 网络瞬断，下一次轮询再试 */ });
+          }, 800);
+        });
+      }
+
+      // 队列空且未完成时的「呼吸等待」指示器（E6 C2）：LLM 主处理段最长，
+      // 打完一句话后若下阶段还没来，显示脉冲点 + 文案，让等待「有进展感」。
+      function showIdle(txt) {
+        if (linesSink.querySelector('.thinking-idle')) return; // 已存在则不重复
+        if (!txt) txt = cachedFlagShown ? '正在整理结果…' : '我还在处理，请稍候…'; // 缓存命中场景不误导
+        var idle = document.createElement('div');
+        idle.className = 'thinking-idle';
+        idle.innerHTML = '<span class="pulse-dot"></span><span class="pulse-dot"></span>' +
+                         '<span class="pulse-dot"></span><span class="pulse-txt">' + txt + '</span>';
+        linesSink.appendChild(idle);
+      }
+      function hideIdle() {
+        var idle = linesSink.querySelector('.thinking-idle');
+        if (idle) idle.remove();
+      }
+
+      // E4 智能体感：阶段进度坐标（第 X / Y 步 + 进度条 + agent 状态徽章）。
+      // 完全由 t.step_index 与 t.steps.length 驱动，不改后端契约。
+      // stageIdx = 0 起；done 时置满格 + 徽章「已完成」。
+      function updateProgress(stageIdx, isDone) {
+        // 步骤总数由 poll 首次拿到 steps 时缓存到 panel._stepTotal（见 poll 内）
+        var total = panel._stepTotal || 1;
+        var curIdx = Math.min(stageIdx, total - 1);
+        if (isDone) curIdx = total - 1;
+        var pcur = panel.querySelector('[data-role="p-cur"]');
+        var pfill = panel.querySelector('[data-role="p-fill"]');
+        var pstate = panel.querySelector('[data-role="agent-state"]');
+        if (pcur) pcur.textContent = '第 ' + (curIdx + 1) + ' 步';
+        if (pstate) pstate.textContent = isDone ? '已完成' : (curIdx >= total - 1 ? '收尾' : '分析中');
+        // 进度条：已显示步 / 总步（done 时满格）
+        var pct = total > 1 ? Math.round(((curIdx) / (total - 1)) * 100) : 100;
+        if (pfill) pfill.style.width = pct + '%';
+      }
+
+      // 串行消费队列：取一条 → 打字 → 停留 1.2s → 再取下一条。绝不一次性全显示。
+      function processQueue() {
+        if (busy) return;
+        if (queue.length === 0) {
+          if (!doneScheduled) showIdle(); // 空窗期：还没完成 → 呼吸提示（文案按缓存/非缓存自适应）
+          return;
+        }
+        hideIdle(); // 有新行要播 → 先清掉呼吸提示
+        busy = true;
+        var item = queue.shift();
+        if (item.complete) {
+          // 全部播完，最后停留一拍后跳转结果页
+          setTimeout(function () { window.location.href = item.url; }, PAUSE);
+          return;
+        }
+        var line = document.createElement('div');
+        line.className = 'thinking-line';
+        linesSink.appendChild(line);
+        typeLine(line, item.text, function () {
+          // 这一条打完了 → 强制停留 → 再取下一条（节奏控制）
+          setTimeout(function () { busy = false; processQueue(); }, PAUSE);
+        });
+      }
+
+      // 逐字打印一行（打字机）。打完后 onDone 通知队列继续（串行关键）。
+      function typeLine(line, text, onDone) {
+        if (text.length <= 4) { line.textContent = text; onDone(); return; }
+        var i = 0;
+        line.textContent = '';
+        var typeTimer = setInterval(function () {
+          if (i <= text.length) { line.textContent = text.slice(0, i); i += 2; }
+          else { clearInterval(typeTimer); onDone(); }
+        }, 40);
+      }
+    });
+  </script>
+
+  <script>
+    /* 星点性能护栏 + 差异化：按屏宽缩放数量（窄屏 8 / 宽屏 18）。
+       每颗星注入 --s（大小 1.5~4px）、--d（时长 18~38s）、--tail（拖尾）实现层次；
+       少数星反向漂移（animation-direction:reverse），纵深更丰富。
+       用户开启减弱动态效果时不生成星点（动画全关）。 */
+    (function () {
+      var wrap = document.getElementById('ztStars');
+      if (!wrap) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var n = (window.innerWidth || 1280) < 1000 ? 8 : 18;
+      var frag = document.createDocumentFragment();
+      for (var k = 0; k < n; k++) {
+        var s = document.createElement('i');
+        var size = (1.5 + Math.random() * 2.5).toFixed(1);            // 1.5~4.0px
+        var tail = (10 + Math.random() * 22).toFixed(0);              // 拖尾 10~32px
+        s.style.setProperty('--s', size + 'px');
+        s.style.setProperty('--tail', tail + 'px');
+        s.style.left = (3 + Math.random() * 94).toFixed(1) + '%';
+        s.style.animationDuration = (18 + Math.random() * 20).toFixed(1) + 's';
+        s.style.animationDelay = (Math.random() * 24).toFixed(1) + 's';
+        if (k % 4 === 0) s.style.animationDirection = 'reverse';      // 1/4 星反向漂移
+        frag.appendChild(s);
+      }
+      wrap.appendChild(frag);
+    })();
+  </script>
+</body>
+</html>

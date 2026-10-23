@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}知识库管理{% endblock %}
+{% block content %}
+<div class="card" style="max-width:960px">
+  <h2>📚 知识库管理 {% if from_opc %}<span class="kb-sub">（开发者控制台专用 · 就地写回 knowledge_base/*.json）</span>{% else %}<span class="kb-sub">（求职知识库 · 就地写回 knowledge_base/*.json）</span>{% endif %}</h2>
+  <p class="hint">三库均在 <code>knowledge_base/</code> 下的 JSON 中维护；<code>kb.py</code> 每次读取磁盘，因此这里保存后立即生效，无需重启、无需改动检索代码。
+    {% if from_opc %}<a href="{{ url_for('dev_opc_page') }}">← 返回控制台</a>{% else %}<a href="{{ url_for('index') }}">← 返回首页</a>{% endif %}</p>
+
+  <div class="kb-tabs" id="kbTabs">
+    {% for key in kb.order %}
+    <button class="kb-tab" data-lib="{{ key }}" data-active="{{ loop.first and 1 or 0 }}">{{ kb.names[key] }}</button>
+    {% endfor %}
+  </div>
+  <div class="kb-hint" id="kbFileHint"></div>
+
+  <div class="kb-layout">
+    <div class="kb-main">
+      <div class="kb-toolbar">
+        <button class="btn" id="kbAddBtn">＋ 新增</button>
+        <button class="btn secondary" id="kbReloadBtn">刷新</button>
+      </div>
+      <div class="err-box kb-msg" id="kbMsg" hidden></div>
+      <div class="kb-list" id="kbList">加载中…</div>
+    </div>
+
+    <aside class="kb-preview">
+      <h3>🔎 真实检索命中预览</h3>
+      <p class="hint" id="kbSearchPrompt"></p>
+      <textarea id="kbSearchText" rows="4" placeholder="粘贴真实简历 / JD 片段，下方列出会命中的条目"></textarea>
+      <div class="kb-sr" id="kbSearchResult">
+        <div class="hint">输入文本后自动检索（300ms 防抖）。</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+{# ===== 新增/编辑浮层 ===== #}
+<div class="kb-modal" id="kbModal" hidden>
+  <div class="kb-modal-inner">
+    <h3 id="kbModalTitle">编辑条目</h3>
+    <form id="kbForm">
+      <input type="hidden" id="f_idx">
+      {% for f in kb.fields['pitfalls'] %}
+      <label class="kb-field">
+        {{ f.label }}{% if f.required %} <b class="kb-req">*</b>{% endif %}
+        {% if f.type == 'list' %}
+        <input type="text" id="f_{{ f.key }}" placeholder="用逗号 / 顿号分隔多个">
+        <span class="hint">多个值用逗号或顿号分隔</span>
+        {% else %}
+        <textarea id="f_{{ f.key }}" rows="{{ 2 if f.key in ('advice','focus','followup') else 1 }}"></textarea>
+        {% endif %}
+        <span class="kb-ferr" id="e_{{ f.key }}"></span>
+      </label>
+      {% endfor %}
+      <div class="kb-modal-actions">
+        <button type="submit" class="btn success" id="kbSaveBtn">保存</button>
+        <button type="button" class="btn secondary" id="kbCancelBtn">取消</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// 知识库管理：三库 tab + 列表 CRUD + 上移/下移 + 内联编辑浮层 + 检索命中预览。原生 JS，零外部框架。
+(function () {
+  var KB = {{ kb|tojson }};
+  var KB_API = "{{ kb_api_base }}";  // 双入口复用：OPC 版=/dev/opc/kb/api，普通版=/kb/api
+  var currentLib = KB.order[0];
+  var SNAPSHOT = {};   // 保存当前在屏幕上显示的条目列表，用于“检索时保留状态”等场景
+  var fieldsCache = {}; // lib -> 字段 schema
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function $id(x) { return document.getElementById(x); }
+
+  function apiUrl(lib, action, qs) {
+    return KB_API + '/' + lib + '/' + action + (qs || '');
+  }
+
+  // ---------- 通用请求 ----------
+  function doFetch(url, opts) {
+    return fetch(url, opts).then(function (r) { return r.json(); });
+  }
+  function showMsg(text, isErr) {
+    var m = $id('kbMsg');
+    m.textContent = text;
+    m.hidden = !text;
+    m.parentElement.classList.toggle('err-box', !!isErr);
+    m.style.color = isErr ? 'var(--warn-text)' : 'var(--success)';
+    m.style.background = isErr ? 'var(--warn-bg)' : '#ecfdf5';
+    m.style.borderColor = isErr ? 'var(--warn-border)' : '#a7f3d0';
+  }
+
+  // ---------- Tab 切换 ----------
+  function initTabs() {
+    document.getElementById('kbTabs').addEventListener('click', function (e) {
+      var btn = e.target.closest('.kb-tab');
+      if (!btn) return;
+      currentLib = btn.getAttribute('data-lib');
+      document.querySelectorAll('.kb-tab').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-lib') === currentLib);
+      });
+      var fn = KB.filenames[currentLib];
+      $id('kbFileHint').textContent = '当前文件：knowledge_base/' + fn;
+      $id('kbSearchPrompt').textContent = '检索提示：' + (KB.searchPrompts[currentLib] || '');
+      $id('kbSearchText').value = '';
+      $id('kbSearchResult').innerHTML = '<div class="hint">输入文本后自动检索。</div>';
+      loadList();
+    });
+    // 触发第一个 tab 的初始化
+    var first = document.querySelector('.kb-tab[data-active="1"]');
+    if (first) first.click();
+  }
+
+  // ---------- 列表加载 ----------
+  function fields() {
+    if (!fieldsCache[currentLib]) fieldsCache[currentLib] = KB.fields[currentLib] || [];
+    return fieldsCache[currentLib];
+  }
+  var listSeq = 0;
+  function loadList() {
+    var seq = ++listSeq;
+    var list = $id('kbList');
+    list.innerHTML = '加载中…';
+    doFetch(apiUrl(currentLib, 'list')).then(function (d) {
+      if (seq !== listSeq) return; // 丢弃过期响应
+      if (!d.ok) { list.innerHTML = '<div class="err-box">' + esc(d.error) + '</div>'; return; }
+      SNAPSHOT[currentLib] = d.items || [];
+      renderList(d.items || []);
+    }).catch(function () {
+      if (seq === listSeq) list.innerHTML = '<div class="err-box">加载失败，服务是否正常运行？请刷新重试。</div>';
+    });
+  }
+
+  function fieldVal(it, f) {
+    if (f.type === 'list') return (it[f.key] || []).join('、');
+    return it[f.key] || '';
+  }
+  function renderList(items) {
+    if (!items.length) {
+      $id('kbList').innerHTML = '<div class="hint">该库为空，点「＋ 新增」添加第一条。</div>';
+      return;
+    }
+    var h = ['<div class="kb-rows">'];
+    items.forEach(function (it, i) {
+      var n = items.length;
+      h.push('<div class="kb-row" data-idx="' + i + '">');
+      h.push('  <div class="kb-row-main">');
+      h.push('    <div class="kb-row-title">' + esc(it.title || it.label || it.q || '(' + (it.id||'') + ')')
+        + ' <code class="kb-id">' + esc(it.id || '') + '</code></div>');
+      // 次要字段预览（标签/关键词/考察点）
+      var previews = [];
+      fields().forEach(function (f) {
+        if (!f.required || !(f.key === 'title' || f.key === 'label' || f.key === 'q' || f.key === 'id')) {
+          if ((f.key === 'keywords' || f.key === 'tags' || f.key === 'focus' || f.key === 'followup' || f.key === 'advice' || f.key === 'keywords_hint')) {
+            var v = fieldVal(it, f);
+            if (v) previews.push('<span class="kb-chip">' + esc(f.label) + ': ' + esc(String(v).slice(0, 60) + (String(v).length > 60 ? '…' : '')) + '</span>');
+          }
+        }
+      });
+      if (previews.length) h.push('    <div class="kb-row-chips">' + previews.join('') + '</div>');
+      h.push('  </div>');
+      // 操作按钮 + 序号
+      h.push('  <div class="kb-row-ops">');
+      h.push('    <span class="kb-num">' + (i + 1) + '/' + n + '</span>');
+      h.push('    <button class="kb-op" data-op="up" title="上移"' + (i === 0 ? ' disabled' : '') + '>↑</button>');
+      h.push('    <button class="kb-op" data-op="down" title="下移"' + (i === n - 1 ? ' disabled' : '') + '>↓</button>');
+      h.push('    <button class="kb-op" data-op="edit" title="编辑">✎</button>');
+      h.push('    <button class="kb-op kb-danger" data-op="del" title="删除">✕</button>');
+      h.push('  </div>');
+      h.push('</div>');
+    });
+    h.push('</div>');
+    h.push('<div class="hint" style="margin-top:4px">共 ' + items.length + ' 条。↑↓ 调整顺序，✎ 编辑，✕ 删除。</div>');
+    $id('kbList').innerHTML = h.join('');
+  }
+
+  // ---------- 列表操作委托 ----------
+  function bindOps() {
+    $id('kbList').addEventListener('click', function (e) {
+      var btn = e.target.closest('.kb-op');
+      if (!btn) return;
+      var idx = parseInt(btn.closest('.kb-row').getAttribute('data-idx'), 10);
+      var op = btn.getAttribute('data-op');
+      if (op === 'edit') return openEdit(idx);
+      if (op === 'up' || op === 'down') return doMove(idx, op);
+      if (op === 'del') return doDelete(idx);
+    });
+  }
+
+  function doMove(idx, direction) {
+    doFetch(apiUrl(currentLib, 'move'), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 'idx': idx, 'direction': direction })
+    }).then(function (d) {
+      showMsg(d.msg || (d.ok ? '已移动' : d.error), !d.ok);
+      loadList();
+    });
+  }
+
+  function doDelete(idx) {
+    if (!confirm('确认删除这条？此操作将写回磁盘，不可撤销。')) return;
+    doFetch(apiUrl(currentLib, 'delete'), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 'idx': idx })
+    }).then(function (d) {
+      showMsg(d.msg || (d.ok ? '已删除' : d.error), !d.ok);
+      loadList();
+    });
+  }
+
+  // ---------- 弹窗（新增/编辑） ----------
+  function buildForm(idPrefix) {
+    // 按该库字段生成表单字段
+    var form = $id('kbForm');
+    form.innerHTML = '';
+    var h = ['<input type="hidden" id="f_idx" value="' + (idPrefix === '' ? '' : '') + '">'];
+    fields().forEach(function (f) {
+      h.push('<label class="kb-field">' + esc(f.label) + (f.required ? ' <b class="kb-req">*</b>' : '')
+        + (f.key === 'id' ? ' <span class="hint">（留空自动生成）</span>' : ''));
+      if (f.type === 'list') {
+        h.push('<input type="text" id="f_' + f.key + '" placeholder="用逗号/顿号分隔多个"><span class="hint">多个值用逗号或顿号分隔</span>');
+      } else {
+        h.push('<textarea id="f_' + f.key + '" rows="' + (['advice','focus','followup','q'].indexOf(f.key) >= 0 ? 2 : 1) + '"></textarea>');
+      }
+      h.push('<span class="kb-ferr" id="e_' + f.key + '"></span></label>');
+    });
+    h.push('<div class="kb-modal-actions">'
+      + '<button type="submit" class="btn success" id="kbSaveBtn">保存</button>'
+      + '<button type="button" class="btn secondary" id="kbCancelBtn">取消</button></div>');
+    form.innerHTML = h.join('');
+    $id('kbCancelBtn').addEventListener('click', closeModal);
+  }
+  var editingIdx = null;
+  function openEdit(idx) {
+    editingIdx = idx;
+    var items = SNAPSHOT[currentLib] || [];
+    var it = idx == null ? {} : (items[idx] || {});
+    $id('kbModalTitle').textContent = idx == null ? ('新增『' + KB.names[currentLib] + '』条目') : '编辑条目 #' + (idx + 1);
+    buildForm();
+    fields().forEach(function (f) {
+      var el = $id('f_' + f.key);
+      if (!el) return;
+      el.value = f.type === 'list' ? (it[f.key] || []).join('、') : (it[f.key] || '');
+      el.addEventListener('input', clearErr);
+    });
+    $id('f_idx').value = idx == null ? '' : idx;
+    $id('kbModal').hidden = false;
+    $id('f_' + (fields()[0] || {}).key).focus();
+  }
+  function openAdd() {
+    var items = SNAPSHOT[currentLib] || [];
+    openEdit(null);
+  }
+  function closeModal() {
+    $id('kbModal').hidden = true;
+    editingIdx = null;
+  }
+  function clearErr(e) {
+    var el = e.target.getId ? null : $id('e_' + e.target.id.replace('f_', ''));
+    if (el) el.textContent = '';
+  }
+
+  function submitForm(ev) {
+    ev.preventDefault();
+    var payload = {};
+    var okFields = true;
+    fields().forEach(function (f) {
+      var el = $id('f_' + f.key);
+      var v = f.type === 'list' ? (el.value.split(/[,，、\n]/).map(function (s) { return s.trim(); }).filter(Boolean))
+                                : el.value.trim();
+      payload[f.key] = v;
+      var eEl = $id('e_' + f.key);
+      // ID 允许留空：新增时后端自动生成（见 kb_admin.py add_item）；更新时表单已预填
+      var isId = f.key === 'id';
+      var needFilled = f.required && !isId;
+      if (needFilled && (f.type === 'list' ? !v.length : !v)) {
+        if (eEl) eEl.textContent = '必填';
+        okFields = false;
+      } else if (isId && v && !/^[a-z0-9_]+$/.test(v)) {
+        if (eEl) eEl.textContent = '仅小写字母/数字/下划线';
+        okFields = false;
+      }
+    });
+    if (!okFields) return;
+    var idx = $id('f_idx').value;
+    var action = idx === '' ? 'add' : 'update';
+    payload['idx'] = idx === '' ? 0 : parseInt(idx, 10);
+    var saveBtn = $id('kbSaveBtn');
+    saveBtn.disabled = true;
+    doFetch(apiUrl(currentLib, action), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (d) {
+      showMsg(d.msg || (d.ok ? '已保存' : d.error), !d.ok);
+      saveBtn.disabled = false;
+      if (d.ok) { closeModal(); loadList(); }
+    }).catch(function () {
+      saveBtn.disabled = false;
+      showMsg('保存请求失败', true);
+    });
+  }
+
+  // ---------- 检索命中预览（防抖） ----------
+  var searchTimer = null;
+  function initSearch() {
+    $id('kbSearchText').addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      var txt = this.value;
+      searchTimer = setTimeout(function () {
+        if (!txt.trim()) {
+          $id('kbSearchResult').innerHTML = '<div class="hint">输入文本后自动检索。</div>';
+          return;
+        }
+        doFetch(apiUrl(currentLib, 'search', '?text=' + encodeURIComponent(txt))).then(function (d) {
+          var out = $id('kbSearchResult');
+          if (!d.ok) { out.innerHTML = '<div class="err-box">' + esc(d.error) + '</div>'; return; }
+          var items = d.items;
+          // jd 库返回单个品类对象（dict）；其余库返回数组
+          var isJd = currentLib === 'jd';
+          var arr = isJd ? (Array.isArray(items) ? (items[0] ? [items[0]] : []) : (items ? [items] : []))
+                         : (Array.isArray(items) ? items : []);
+          if (!arr.length) {
+            out.innerHTML = '<div class="hint">无命中（JD 库可能未匹配到任何品类）。</div>';
+            return;
+          }
+          var h = [];
+          if (isJd) {
+            var it = arr[0];
+            h.push('<div class="kb-sr-hit"><strong>' + esc(it.label || '') + '</strong></div>');
+            h.push('<div class="kb-sr-kw">' + (it.keywords || []).map(esc).join('、') + '</div>');
+          } else {
+            arr.forEach(function (it) {
+              h.push('<div class="kb-sr-hit"><strong>' + esc(it.title || it.q || '') + '</strong>'
+                + (it.hits && it.hits.length ? ' <span class="kb-chip">命中：' + esc(it.hits.join('、')) + '</span>' : '')
+                + (it.focus ? '<div class="kb-sr-sub">' + esc(it.focus) + '</div>' : '')
+                + '</div>');
+            });
+          }
+          out.innerHTML = h.join('');
+        }).catch(function () { $id('kbSearchResult').innerHTML = '<div class="err-box">检索请求失败</div>'; });
+      }, 300);
+    });
+  }
+
+  // ---------- 启动按钮绑定 ----------
+  $id('kbAddBtn').addEventListener('click', openAdd);
+  $id('kbReloadBtn').addEventListener('click', loadList);
+  $id('kbForm').addEventListener('submit', submitForm);
+
+  initTabs();
+  bindOps();
+  initSearch();
+})();
+</script>
+{% endblock %}

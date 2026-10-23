@@ -1,0 +1,295 @@
+# -*- coding: utf-8 -*-
+"""模拟面试：生成针对性面试问题 + 用户回答后进行结构化评估。"""
+from llm import chat, extract_json, LLMError
+from kb import search_questions as _kb_search_questions
+from resume_parser import JD_JOINT_LIMIT, RESUME_JOINT_LIMIT
+
+# ---------- 面试对话状态机（v3.0：逐题作答，AI 实时追问 1 次后进入下一题） ----------
+# 会话字段 interview_state：
+#   { idx: 当前题下标, done: 是否已全部答完,
+#     exchanges: [{ qid, q, category, focus, turns:[{role,text}],
+#                   followup_prompt: AI 追问文本, followup_answered: 追问已作答 }] }
+# 与 data["questions"]（回溯页用）保持共存；新访谈态驱动逐题 UI。
+# 防死循环：每题至多追问 1 次（followup_prompt 写入后不再触发第二次）。
+
+
+def init_state(questions: list[dict]) -> dict:
+    """由面试题目初始化访谈对话状态（每题一个 exchange，turns 从空开始）。"""
+    return {
+        "idx": 0,
+        "done": False,
+        "exchanges": [
+            {
+                "qid": q.get("id"),
+                "q": q.get("q", ""),
+                "category": q.get("category", "行为面"),
+                "focus": q.get("focus", ""),
+                "turns": [],
+            }
+            for q in questions
+        ],
+    }
+
+
+def material_for_eval(questions: list[dict], state: dict) -> list[dict]:
+    """从访谈对话状态构造 evaluate_answers 需要的 answers 列表（含多轮 turns）。"""
+    answers = []
+    for q in questions:
+        ex = next((x for x in state.get("exchanges", []) if x.get("qid") == q.get("id")), None)
+        if ex and ex.get("turns"):
+            answers.append({"question": q.get("q", ""), "turns": ex["turns"]})
+        else:
+            # 未回答/空对话的题：answer 兜底（evaluate_answers 兼容旧单轮字段）
+            answers.append({"question": q.get("q", ""), "answer": ""})
+    return answers
+
+
+def collect_answers(questions: list[dict], state: dict, form=None) -> list[dict]:
+    """统一收集待评估答案：v3.0 多轮对话优先，其次兼容旧单轮表单。
+
+    同步路由（interview_submit）与异步路由（_run_evaluate）必须共用此函数，
+    否则两条路径会再次漂移——这正是「评估报告基于空答案」Bug 的成因。
+    """
+    state = state or {}
+    if state.get("exchanges"):
+        return material_for_eval(questions, state)
+    form = form or {}
+    return [
+        {"question": q.get("q", ""),
+         "answer": (form.get(f"answer_{q.get('id', '')}", "") or "").strip()}
+        for q in questions
+    ]
+
+# ---------- 问题生成 ----------
+GEN_PROMPT = """你是资深面试官。基于求职者简历和目标岗位 JD，生成 5-8 个针对性面试问题。
+
+铁律：
+1. 问题必须结合简历中的具体经历和 JD 的能力要求，不要出通用套话问题。
+2. 覆盖三类：行为面试（Behavioral）、专业技能面、压力面试。
+3. 每个问题给一个【追问提示】，供面试官/用户自己跟进深挖。
+4. 输出必须是合法的 JSON 对象，且必须包含名为 "questions" 的数组（把问题数组放在对象里，不要返回裸数组，也不要只返回单个问题对象）。不要输出解释文字或代码块标记。
+5. 输出尽量紧凑：每个问题 q 不超过 60 字，followup/focus 各不超过 30 字。不要多余的修饰语。
+
+输出 JSON 结构（外层必须是对象）：
+{
+  "questions": [
+    {
+      "category": "行为面/专业面/压力面",
+      "q": "面试问题正文",
+      "followup": "追问提示（若用户这样答，可以追问什么）",
+      "focus": "这个问题考察什么能力"
+    },
+    ...
+  ]
+}
+"""
+
+
+def generate_questions(resume_text: str, jd: str) -> list[dict]:
+    """生成面试问题列表。失败抛 LLMError。"""
+    if not resume_text.strip():
+        raise LLMError("简历为空，无法生成面试问题。", kind="error")
+    if not jd.strip():
+        raise LLMError("岗位 JD 为空，请先粘贴 JD。", kind="error")
+    # 注入本地知识库检索到的高频面试题参考（轻量参考：3 条封顶，素材仅启发思路，不强制逐条消化）。
+    # E6 排查：6 条 + 「不得照搬」强约束会把该步拖慢 ~5.5s（模型既要消化又要绕开创新）——降为 3 条轻量提示。
+    kb_items = _kb_search_questions(resume_text + "\n" + jd, n=3)
+    if kb_items:
+        kb_lines = ["【参考方向】"]
+        for it in kb_items:
+            kb_lines.append(f"- {it['q']}")
+        kb_block = "\n".join(kb_lines)
+    else:
+        kb_block = ""
+    user = (
+        "=== 求职者简历 ===\n"
+        + (resume_text[:RESUME_JOINT_LIMIT])
+        + "\n\n=== 目标岗位 JD ===\n"
+        + (jd[:JD_JOINT_LIMIT])
+        + ("\n\n" + kb_block if kb_block else "")
+        + "\n\n请生成 6 个面试问题（JSON 数组）。"
+    )
+    raw = chat(GEN_PROMPT, user, json_mode=True, max_tokens=1000, temperature=0.5)
+    data = extract_json(raw)
+    if data is None:
+        raise LLMError("面试问题生成解析失败，请重试。", kind="error")
+    # 兼容多种返回形态：
+    # 1) {"questions":[...]} 对象
+    # 2) 裸数组 [...]
+    # 3) 单个问题对象 {...}（json_mode 下模型可能只返回一个问题）
+    items = None
+    if isinstance(data, dict):
+        if isinstance(data.get("questions"), list):
+            items = data["questions"]
+        elif data.get("q"):
+            items = [data]  # 单个问题对象
+    elif isinstance(data, list):
+        items = data
+    if not items:
+        raise LLMError("面试问题生成结果为空，请重试。", kind="error")
+    # 规范化字段并给每个问题加 id
+    qs = []
+    for i, q in enumerate(items, start=1):
+        qs.append({
+            "id": f"q{i}",
+            "category": q.get("category", "行为面"),
+            "q": q.get("q", "").strip(),
+            "followup": q.get("followup", "").strip(),
+            "focus": q.get("focus", "").strip(),
+        })
+    return qs
+
+
+# ---------- 报告页逐题深度训练（v3.0 二次反馈：训练主场搬上报告页） ----------
+# 会话字段 data["train"] = { qid: {"turns": [{"role": "user"|"assistant", "text": ...}]} }
+# 只存训练对话，不影响评估报告本身；report 重新生成时清空。
+TRAIN_PROMPT = """你是求职面试辅导教练，正在进行「深度训练」：帮用户把一道面试题弄懂、练透。基于面试题目、该题考察点、训练对话历史，输出下一条回应。
+
+你的目标不是按固定流程走，而是像一个有经验的真人辅导教练，自然、灵活地帮用户把这道题练会：
+- 用户刚抛出困惑/问「这题怎么答」：讲这类题该怎么想、怎么组织（行为题可点出 STAR 情境→任务→行动→结果，专业题点该领域分析框架），但要落到这道题本身，别把框架当模板念；
+- 用户还没看到具体长什么样：给一段贴合这道题的示范回答，点一下这么答好在哪；
+- 用户针对某个点继续追问：直接回答他的疑问，可以顺手指点「你可以把话术改成……」，帮他把方法套回到自己的经历上。
+判断依据是用户实际问了什么、练到哪一步，而不是机械地「必须先讲方法再给示范再答疑」。哪一步对用户当下的问题最有用，就先讲哪一步；能省则省，别把无关的内容硬塞进来。
+
+铁律：
+1. 每次只输出一条回应，内容聚焦当下问题，不重复讲过的部分。
+2. 始终第二人称「你」与用户对话，语气像一对一辅导，简短自然，别用「首先/其次/综上」这类模板腔。
+3. 不评价开头（不说「很好的提问」这类开场），直接进入内容。
+4. 单条回应 ≤250 字；用连贯口语化的段落组织，别用列表堆砌。
+"""
+
+
+def generate_train_reply(question: dict, history: list[dict]) -> str:
+    """基于面试题目 + 训练对话历史，生成辅导教练下一条回应（拆方法 / 给示范 / 答疑）。
+
+    history 元素：{"role": "user" | "assistant", "text": "..."}
+    失败抛 LLMError。
+    """
+    conv = "\n".join(
+        ("教练" if t.get("role") == "assistant" else "用户") + "：" + (t.get("text") or "")
+        for t in history
+    )
+    user = (
+        "=== 面试题目 ===\n"
+        + (question.get("q") or "")
+        + "\n（考察点：" + (question.get("focus") or "综合能力") + "，"
+        + "类型：" + (question.get("category") or "行为面") + "）\n\n"
+        + "=== 训练对话（截至现在） ===\n"
+        + (conv or "（无，用户刚提出困惑）")
+        + "\n\n请输出你此刻作为辅导教练的下一条回应（只输出回应正文，不输出任何其他文字）。"
+    )
+    raw = chat(TRAIN_PROMPT, user, max_tokens=300, temperature=0.6)
+    text = (raw or "").strip()
+    if not text:
+        raise LLMError("训练回应生成结果为空，请重试。", kind="error")
+    return text
+
+
+# ---------- 答题过程单次追问（复用 knowledge_base 的 followup 方向） ----------
+# 触发点：interview_answer 首次提交正文后，对「该题」做一次 AI 追问（每道题至多 1 次，
+# 追问完成后用户提交追问回答或选择跳过后，直接进入下一题 —— 防死循环）。
+FOLLOWUP_PROMPT = """你是资深面试官，正对求职者刚才的回答做一次追问（只追一次，不要连续追问）。
+
+结合【题目考察点】与【追问方向】，针对求职者【刚刚的回答】里的一个可深挖点，生成一条简短、具体的追问。
+
+要求：
+1. 只问一条，聚焦该回答里可深挖的点：数据缺失、逻辑跳点、决策依据、行动结果、STAR 缺环节等。
+2. 追问必须具体到求职者本人这句话，不要泛泛而谈，也不要重复题目本身。
+3. 语气是面试官现场追问，简洁口语，不超过 60 字。
+4. 只输出追问正文，不要任何前后缀、引号或解释。
+
+如果求职者的回答过于空泛、没有可深挖的具体内容，就追问一句让 TA 补上具体细节/数据/结果。
+"""
+
+
+def generate_followup(question: dict, user_answer: str) -> str:
+    """基于题目考察点 + 知识库 followup 方向 + 用户刚提交的回答，生成一条追问。
+
+    只生成「一条」追问；失败抛 LLMError（调用方应捕获并视为「无追问」，不阻塞流程）。
+    """
+    q = question or {}
+    followup_dir = (q.get("followup") or "").strip()
+    user = (
+        "=== 面试题目 ===\n"
+        + (q.get("q") or "")
+        + "\n（类型：" + (q.get("category") or "行为面") + "，考察点：" + (q.get("focus") or "综合能力") + "）\n\n"
+        + "=== 知识库预留的追问方向 ===\n"
+        + (followup_dir or "（无，请自行判断值得深挖的点）")
+        + "\n\n=== 求职者刚刚的回答 ===\n"
+        + (user_answer or "（空）")
+        + "\n\n请只输出你这一条追问的正文（不超过 60 字）。"
+    )
+    raw = chat(FOLLOWUP_PROMPT, user, max_tokens=120, temperature=0.5)
+    text = (raw or "").strip()
+    if not text:
+        raise LLMError("追问生成结果为空，请重试。", kind="error")
+    return text
+
+
+# ---------- 回答评估 ----------
+EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面试问题的文字回答，给出结构化评估报告。
+
+铁律：
+1. 只根据用户实际写的回答评估，不要因为没写就脑补内容。回答为空的题要明确指出“未作答”。
+2. 逻辑漏洞要引用原句，指明漏洞在哪（如“回答绕开问题”“缺乏论据支撑”“时间序列矛盾”）。
+3. 表达能力的评价要具体（条理、STAR结构、是否空话）。
+4. 输出必须是合法的 JSON 对象，不要输出解释文字或代码块标记。
+5. 输出尽量紧凑：每题 comment 不超过 40 字，strengths/weaknesses 各不超过 2 条，各类建议每条不超过 30 字。
+
+输出 JSON 结构：
+{
+  "overall_score": 0-100 整数,
+  "summary": "整体评价，150字内",
+  "per_question": [
+    {
+      "id": "q1",
+      "score": 0-100 整数,
+      "comment": "简评",
+      "strengths": ["这题答得好的点"],
+      "weaknesses": ["这题的扣分点"],
+      "model_answer": "本题的推荐回答/满分示范（200字内，按 STAR 结构或岗位专业框架给出可直接借鉴的示范回答）"
+    }
+  ],
+  "expression": "表达能力总体评价",
+  "logic_issues": ["发现的逻辑漏洞，每条引用原句"],
+  "professional_advice": ["针对该岗位的专业建议"],
+  "improvement_plan": ["后续提升方向，具体可执行"]
+}
+铁律6：每题必须给出 model_answer 满分示范回答——结合该题考察点与岗位要求，给出一段用户可以直接参考/借鉴的完整示范正文（200 字内），不要说"建议这样答"而省略正文。
+"""
+
+
+def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
+    """评估用户回答，返回结构化报告。失败抛 LLMError。
+
+    v3.0 支持多轮（answers 元素可含 turns 列表）；兼容旧单轮（含 answer 字段）。
+    """
+    if not questions or not answers:
+        raise LLMError("缺少面试题目或回答，无法评估。", kind="error")
+    qa_text = []
+    for q, a in zip(questions, answers):
+        if isinstance(a, dict) and a.get("turns"):
+            conv = "\n".join(
+                ("求职者" if t.get("role") == "user" else "面试官") + "：" + (t.get("text") or "")
+                for t in a["turns"]
+            )
+            qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答（含追问对话）：{conv}")
+        else:
+            qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答：{a.get('answer') or '（未作答）'}")
+    user = "以下是面试题目与用户回答，请评估：\n\n" + "\n\n".join(qa_text)
+    raw = chat(EVAL_PROMPT, user, json_mode=True, max_tokens=1600, temperature=0.3)
+    data = extract_json(raw)
+    if data is None:
+        raise LLMError("评估报告解析失败，请重试。", kind="error")
+    if not isinstance(data.get("per_question"), list):
+        data["per_question"] = []
+    for k in ("expression", "logic_issues", "professional_advice", "improvement_plan"):
+        if k not in data:
+            data[k] = ""
+    # 每题兜底 model_answer，缺失时置空串，保证模板渲染不报错
+    for p in data["per_question"]:
+        if not isinstance(p, dict):
+            continue
+        if not p.get("model_answer"):
+            p["model_answer"] = ""
+    return data

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}上传简历{% endblock %}
+{% block content %}
+{{ steps_bar(current=1) }}
+
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    {% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div class="card">
+  <h2>步骤 1 · 上传简历</h2>
+  <p class="hint">支持 PDF / Word（.docx）或直接粘贴文本（单个文件不超过 20MB）。文件仅在你的电脑本机解析，处理完立即删除、不落盘。扫描版图片 PDF 无法读文字，请直接粘贴文本。</p>
+
+  <form action="{{ url_for('resume_process') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="extract">
+    <label for="file">① 上传简历（PDF / Word .docx）</label>
+    <input type="file" id="file" name="file" accept=".pdf,.docx,.txt">
+    <div class="hint">或：</div>
+    <label for="resume_text">② 直接粘贴简历文本</label>
+    <textarea id="resume_text" name="resume_text" class="mono" placeholder="将简历内容粘贴到这里……"></textarea>
+    <div class="hint" style="margin:6px 0 0">
+      <button type="button" class="btn-link" id="fillSampleResume">🎲 填入示例简历（演示用）</button>
+    </div>
+    <button type="submit" class="btn">开始解析 →</button>
+  </form>
+
+  <p class="hint" style="margin-top:16px">示例：可直接用记事本粘贴一份中文本科简历体验完整流程。</p>
+</div>
+
+<script>
+/* D1 演示效率：一键填入示例简历，让评委零准备跑通全流程（纯前端、自包含）。 */
+(function () {
+  var btn = document.getElementById('fillSampleResume');
+  var ta = document.getElementById('resume_text');
+  if (!btn || !ta) return;
+  var SAMPLE =
+    "张三 | 求职意向：Python 开发实习生\n" +
+    "电话：138-0000-0000 | 邮箱：zhangsan@example.com\n\n" +
+    "教育背景\n" +
+    "2023.09 - 2027.06  某某大学  计算机科学与技术  本科 | GPA 3.5/4.0\n\n" +
+    "实习经历\n" +
+    "2025.06 - 2025.09  某某科技有限公司  后端开发实习生\n" +
+    "· 使用 Python + FastAPI 开发 3 个 RESTful 接口模块，日均请求 2 万次\n" +
+    "· 对接第三方数据源，编写爬虫脚本清洗数据约 10 万条\n" +
+    "· 参与单元测试编写，接口覆盖率提升到 78%\n\n" +
+    "项目经历\n" +
+    "2024.10 - 2025.04  校园二手交易平台  后端开发\n" +
+    "· 基于 Flask + MySQL 实现用户认证、商品发布与检索接口\n" +
+    "· 设计数据库表结构 8 张表，优化慢查询使接口响应降低 40%\n\n" +
+    "技能\n" +
+    "Python、Flask/FastAPI、MySQL、Git、Linux 基本操作、HTTP 协议\n\n" +
+    "自我评价\n" +
+    "主动性强，动手能力强，有 3 个月后端实习经验，乐于沟通协作。";
+  btn.addEventListener('click', function () { ta.value = SAMPLE; ta.focus(); });
+})();
+</script>
+{% endblock %}
