@@ -19,7 +19,7 @@
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
 | 测试 | 8 个 unit 文件 / **93 条用例全过**（0.9 秒，全部 mock，不需要 API Key） |
 | 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
-| 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe ~70MB、zip 161MB、build 99MB） |
+| 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe 76MB / 2026-10-31 重打、旧版留 `_旧_职途AI_20261021.exe`、zip 161MB、build 99MB） |
 | 仓库体量 | 源码目录约 9MB；入库 125 个文件；接手前只有 2 次提交（`a4b8bc1` → `35cc036`），现已拆分提交 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 

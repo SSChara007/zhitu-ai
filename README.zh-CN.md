@@ -133,7 +133,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-产物：`dist/职途AI.exe`（约 70MB，**带自定义图标 ui.ico**）。
+产物：`dist/职途AI.exe`（约 76MB，**带自定义图标 ui.ico**）。
 
 - spec 的 `datas` 已含 `templates/ static/ examples/ knowledge_base/`（知识库 3 个 JSON 仅 11KB，打包后经 `config.resource_path` 定位到 `_MEIPASS` 正常生效）。
 - exe 含思考流打字机（`/api/analyze` 轮询 + 前端队列播放）、全部 `services/`、`/kb` 知识库页面。
@@ -150,7 +150,7 @@ python -m PyInstaller --noconfirm 职途AI.spec
 
 ### Windows 下分发 exe 给其他人试用
 
-**只需拷贝 `dist/职途AI.exe` 这一个文件**（约 70MB），无需安装 Python、无需拷贝源码或 examples 目录——所有资源已打进单文件内。
+**只需拷贝 `dist/职途AI.exe` 这一个文件**（约 76MB），无需安装 Python、无需拷贝源码或 examples 目录——所有资源已打进单文件内。
 
 1. **拷贝**：把 `职途AI.exe` 通过 U 盘 / 微信 / 网盘发给对方。
 2. **首次双击**：双击后自动打开浏览器首页，顶部显示「设置 API Key」输入框 → 让对方填入自己的硅基流动 Key（在 https://cloud.siliconflow.cn/ 控制台获取）→ 点「保存并启动」→ 页面自动刷新即可开始。Key 只存对方本机 `%USERPROFILE%\\.zhitu_ai\\config.json`，不上传也不跟着 exe 带走。

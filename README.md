@@ -288,7 +288,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-Output: `dist/职途AI.exe` (~70 MB), with a custom icon, template/static/examples/knowledge-base embedded. On first launch it auto-opens the browser and offers an in-page API-key setup.
+Output: `dist/职途AI.exe` (~76 MB), with a custom icon, template/static/examples/knowledge-base embedded. On first launch it auto-opens the browser and offers an in-page API-key setup.
 
 > The `.spec` dynamically resolves the `pdfminer/cmap` data directory from the installed package rather than hardcoding a local machine path, so it builds reliably on any machine.
 
