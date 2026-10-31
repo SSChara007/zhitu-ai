@@ -17,7 +17,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`，HEAD `9cab59c`，工作区干净 |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | 11 个 unit 文件 / **128 条用例全过**（1.0 秒，全部 mock，不需要 API Key） |
+| 测试 | 11 个 unit 文件 / **138 条用例全过**（1.2 秒，全部 mock，不需要 API Key） |
 | 模型 | **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用 |
 | 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
 | 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe 76MB / 2026-10-31 重打、旧版留 `_旧_职途AI_20261021.exe`、zip 161MB、build 99MB） |
@@ -72,7 +72,8 @@ git add -A; git commit -m "fix: ..."
 ## 五、隐私与合规红线（发布前逐条核对）
 
 - 简历 / JD / 面试作答**只发给用户自己配置的模型**（`SILICONFLOW_BASE_URL` 可指向自建端点）；
-- **不落盘**：输入只在内存与处理后立即删除的临时文件里；磁盘上只允许存在 API Key（`%USERPROFILE%\.zhitu_ai\config.json`）和用户自己改过的 `knowledge_base/*.json`；
+- **不落盘**（例外仅三处，且都在文档里写明）：输入只在内存与处理后立即删除的临时文件里；磁盘上只允许存在 ① API Key（`%USERPROFILE%\.zhitu_ai\config.json`）、② 用户自己改过的 `knowledge_base/*.json`、③ **用户显式勾选的面试复盘**（`%USERPROFILE%\.zhitu_ai\history.json`，默认不写，最多 20 条，只存题目/作答/评分，不含简历正文，可一键删除）；
+- **复盘默认关**：`/interview/history/save` 必须收到 `enabled=1` 才写盘，未勾选时明确提示"本次没有写入任何记录"；
 - **不接第三方**：没有遥测、没有账号、没有错误上报；
 - 页面全程展示「AI 生成内容仅供参考，请人工复核」；
 - 已入库文件里**不允许出现任何 `sk-` 开头的 Key**（实测扫描为 0 命中，发布前再扫一次）。
@@ -84,6 +85,7 @@ git add -A; git commit -m "fix: ..."
 | v2.0 | 5 步主流程（上传 → 诊断 → 匹配 → 面试 → 优化）、本地优先合规表述 |
 | v2.1 | 首页求职头条轮播、`/progress` 进度时间线、示例一键速填、`/kb` 知识库可视化、深空主题 |
 | v3.0 | 异步"打字机"思考流（`/api/analyze` 轮询）、面试每题一次 AI 追问（防死循环）、报告看板、Word/PDF 导出、可编辑知识库 |
+| v3.1 | **面试可复盘**（默认关、仅本机、最多 20 条、可一键删除）、范文按需生成（报告 41s→10s）、DeepSeek 官网支持 |
 
 ## 七、下一步候选（按价值排序）
 
@@ -112,6 +114,7 @@ D:\我的项目\zhitu-ai\
   thinking.py        异步任务状态机 + 看门狗（MAX_TASK_SECONDS=300）
   resume_parser.py   PDF/DOCX → 文本 → 清洗 → 体积上限
   kb.py              知识库注入提示词
+  services/history.py 面试复盘本地留存（可选、默认关、白名单字段、原子写）
   services/          extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
   sitecustomize.py   盘根 Python 的 site-packages 补丁
   tools/workplan.py  每日工单生成器（仓库驱动，零网络零模型）

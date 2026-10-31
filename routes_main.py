@@ -624,6 +624,80 @@ def register(app, deps=None):
             train=data.get("train", {}),
         )
 
+    # ---------- 面试复盘：可选的本地历史 ----------
+    # 只有用户在报告页显式勾选（enabled=1）才会写盘；未勾选时明确告知「没有保存」。
+
+    def _history_answer_text(answer: dict) -> str:
+        """把一题的作答整理成纯文本：多轮时只取用户说的话，不含 AI 追问。"""
+        answer = answer if isinstance(answer, dict) else {}
+        turns = answer.get("turns") or []
+        texts = [
+            (t.get("text") or "").strip()
+            for t in turns
+            if isinstance(t, dict) and t.get("role") == "user"
+        ]
+        texts = [t for t in texts if t]
+        if texts:
+            return "\n".join(texts)
+        return (answer.get("answer") or "").strip()
+
+    @app.route("/interview/history/save", methods=["POST"])
+    def interview_history_save():
+        """把当前会话的面试结果保存到本机（用户勾选后才落盘）。"""
+        data = _get_session()
+        if not data.get("report"):
+            return _flash_redirect(
+                "当前没有可保存的评估报告，请先完成一次模拟面试。", "interview_start"
+            )
+        if request.form.get("enabled") != "1":
+            return _flash_redirect(
+                "未勾选「保存到本机」，本次没有写入任何记录。", "interview_result"
+            )
+
+        from services.history import append_record
+
+        questions = data.get("questions") or []
+        answers = data.get("answers") or []
+        answer_texts = [
+            _history_answer_text(answers[i] if i < len(answers) else {})
+            for i in range(len(questions))
+        ]
+        # 只截 JD 前 80 字做「目标岗位」标识，目的不是保存 JD 全文。
+        job_title = " ".join((data.get("jd") or "").split())[:80]
+        append_record(
+            {
+                "job_title": job_title,
+                "questions": [
+                    (q.get("q") or "") if isinstance(q, dict) else str(q)
+                    for q in questions
+                ],
+                "answers": answer_texts,
+                "report": data.get("report"),
+            }
+        )
+        return _flash_redirect(
+            "已保存到本机，可在「面试复盘」查看", "interview_result", category="ok"
+        )
+
+    @app.route("/interview/history/delete", methods=["POST"])
+    def interview_history_delete():
+        """删除单条或全部本地记录：id 为空表示删全部。"""
+        from services.history import delete_all, delete_one
+
+        record_id = (request.form.get("id") or "").strip()
+        if record_id:
+            delete_one(record_id)
+        else:
+            delete_all()
+        return redirect(url_for("interview_history_page"))
+
+    @app.route("/interview/history")
+    def interview_history_page():
+        """面试复盘页：只读本机 JSON，不调用模型、不发网络请求。"""
+        from services.history import load_all
+
+        return render_template("history.html", records=load_all())
+
     @app.route("/report/train/<qid>", methods=["POST"])
     def report_train(qid):
         """报告页逐题深度训练：追加一条求职者回答 → 生成面试官下一步回应。

@@ -3,6 +3,14 @@
 {% block content %}
 {{ steps_bar(current=4) }}
 
+{% with messages = get_flashed_messages(with_categories=True) %}
+  {% if messages %}
+    {% for cat, m in messages %}
+      <div class="{{ 'ok-box' if cat == 'ok' else 'err-box' }}">{{ m }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
 <div class="card">
   {% set sc = (report.overall_score or 0) | int %}
   {% set ring = [sc * 3.6, 360] | min %}
@@ -90,6 +98,17 @@
   </div>
 
   <p class="hint">评估报告由 AI 生成，仅供参考，请结合自身情况人工复核。</p>
+
+  <div style="background:rgba(11,16,38,.45);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin:18px 0 6px">
+    <form action="{{ url_for('interview_history_save') }}" method="post" style="margin:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:600">
+        <input type="checkbox" name="enabled" value="1">
+        保存这次面试到本机（可选）
+      </label>
+      <button type="submit" class="btn secondary" data-loading="正在保存到本机…" style="margin:0">保存到本机</button>
+    </form>
+    <p class="hint" style="margin:6px 0 0">只存题目、你的回答和评分，不存简历正文；可在 <a href="{{ url_for('interview_history_page') }}">「面试复盘」</a> 里随时删除。</p>
+  </div>
 
   <div class="btn-group report-dash-btn">
     <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}面试复盘{% endblock %}
+{% block content %}
+{% with messages = get_flashed_messages(with_categories=True) %}
+  {% if messages %}
+    {% for cat, m in messages %}
+      <div class="{{ 'ok-box' if cat == 'ok' else 'err-box' }}">{{ m }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<style>
+  .history-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .history-toolbar form { margin: 0; }
+  .history-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .history-time { font-size: 12px; color: var(--text-muted); }
+  .history-job { margin-top: 2px; font-size: 16px; font-weight: 700; color: var(--primary-dark, #67e8f9); }
+  .history-score { font-size: 28px; font-weight: 800; color: #34d399; }
+  .history-score small { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+  .history-card-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+  .history-card-actions form { margin: 0; }
+  .history-answer-box { margin: 0; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 12px; }
+  .history-answer-box summary { cursor: pointer; font-size: 13px; color: var(--text-muted); }
+</style>
+
+<div class="card">
+  <div class="history-toolbar">
+    <div>
+      <h2>面试复盘</h2>
+      <p class="hint">本机共 {{ records|length }} 条记录，最多保留最近 20 条。</p>
+    </div>
+    {% if records %}
+    <form action="{{ url_for('interview_history_delete') }}" method="post" data-stop-on-cancel="1" onsubmit="return confirm('确定删除全部复盘记录？此操作不可恢复。')">
+      <button type="submit" class="btn secondary" data-loading="正在删除…">删除全部</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if not records %}
+  <p class="hint" style="margin:18px 0">还没有复盘记录。完成一次模拟面试后，在评估报告页勾选『保存到本机』即可。</p>
+  {% else %}
+  {% for rec in records|reverse %}
+  {% set rep = rec.report or {} %}
+  {% set pqs = rep.per_question or [] %}
+  <div class="card" style="margin-top:18px;background:rgba(11,16,38,.55)">
+    <div class="history-meta">
+      <div>
+        <div class="history-time">{{ rec.created_at|replace('T', ' ') }}</div>
+        <div class="history-job">{{ rec.job_title or '（未记录目标岗位）' }}</div>
+      </div>
+      <div class="history-score">{{ rep.overall_score if rep.overall_score is not none else '—' }}<small> / 100</small></div>
+    </div>
+
+    <div class="qa-grid">
+      {% for q in rec.questions %}
+      {% set p = pqs[loop.index0] if loop.index0 < pqs|length else none %}
+      {% set ps = p.score if p else none %}
+      {% if ps is not none and ps >= 70 %}{% set qcls = 'good' %}
+      {% elif ps is not none and ps >= 50 %}{% set qcls = 'mid' %}
+      {% else %}{% set qcls = 'low' %}{% endif %}
+      {% set ans = rec.answers[loop.index0] if loop.index0 < rec.answers|length else '' %}
+      <div class="qa-card">
+        <div class="qa-card-qa">
+          <div class="qa-card-q"><span class="badge blue">{{ loop.index }}</span> {{ q or '（题目缺失）' }}</div>
+          <div class="qa-card-score {{ qcls }}">{{ '—' if ps is none else ps }}</div>
+        </div>
+        <div class="qa-card-comment">
+          <div class="qa-card-cmt">{{ p.comment if p and p.comment else '（无点评）' }}</div>
+        </div>
+        <details class="history-answer-box">
+          <summary>查看我的回答</summary>
+          <div style="white-space:pre-wrap;font-size:13px;line-height:1.7;margin-top:8px;color:var(--text-muted)">{{ ans or '（未作答）' }}</div>
+        </details>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="history-card-actions">
+      <form action="{{ url_for('interview_history_delete') }}" method="post">
+        <input type="hidden" name="id" value="{{ rec.id }}">
+        <button type="submit" class="btn secondary" data-loading="正在删除…" style="font-size:12px;padding:6px 14px;margin:0">删除</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <p class="hint" style="margin-top:16px">记录只存在你这台电脑上（%USERPROFILE%\.zhitu_ai\history.json），不会上传。</p>
+</div>
+
+<script>
+  /* 取消「删除全部」时阻止冒泡到 base.html 的全局提交处理器：
+     否则按钮会被置为“正在删除…”并插入 Spinner，但表单实际没有提交，界面一直卡住。 */
+  document.querySelectorAll('form[data-stop-on-cancel]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (e.defaultPrevented) e.stopPropagation();
+    });
+  });
+</script>
+{% endblock %}
