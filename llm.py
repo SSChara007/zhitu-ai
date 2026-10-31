@@ -44,14 +44,27 @@ def _get_client():
         raise LLMError(f"初始化 AI 客户端失败：{e}", kind="error")
 
 
+def _provider_hint() -> str:
+    """报错文案里该说哪家服务商（避免在 DeepSeek 环境里让人去查硅基流动）。"""
+    try:
+        import config
+
+        return "DeepSeek 官网" if getattr(config, "PROVIDER", "") == "deepseek" else "硅基流动"
+    except Exception:
+        return "AI 服务"
+
+
 def _normalize_error(e: Exception) -> LLMError:
     """把 SDK 抛出的异常归一化为可读中文提示。"""
     msg = str(e)
     m = re.search(r"key", msg, re.I)
     if "401" in msg or ("invalid" in msg and "key" in msg) or (m and ("incorrect" in msg or "invalid" in msg)):
-        return LLMError("API Key 无效或未授权，请检查 SILICONFLOW_API_KEY 是否正确。", kind="auth")
+        return LLMError(
+            f"{_provider_hint()} 的 API Key 无效或未授权，请点右上角「重置 API Key」重新填写。",
+            kind="auth",
+        )
     if "402" in msg or "insufficient" in msg or "quota" in msg or "余额" in msg or "credit" in msg.lower():
-        return LLMError("账户余额不足或额度已用完，请前往硅基流动控制台充值。", kind="quota")
+        return LLMError(f"{_provider_hint()} 账户余额不足或额度已用完，请充值后重试。", kind="quota")
     if "404" in msg and ("model" in msg or "Model" in msg):
         return LLMError("请求的模型名称不可用，请检查 config 中的 MODEL_NAME。", kind="error")
     if "timeout" in msg.lower() or "timed out" in msg.lower():

@@ -179,12 +179,69 @@ class TestActions(unittest.TestCase):
         self.assertFalse([a for a in actions if a["priority"] == "P0"])
 
     def test_release_p0_items_are_capped(self):
-        release = [
-            {"section": "五", "checked": False, "text": f"合规项 {i}"} for i in range(10)
+        # 用五条互不相似的合规项（相似会被 dedupe 合并，那是另一条测试的事）
+        texts = [
+            "扫不到硬编码的 API Key",
+            "LICENSE 与第三方声明跟依赖版本对得上",
+            "隐私表述复核：本地优先但非离线",
+            "页面免责提示仍在",
+            "示例数据不含真实个人信息",
+            "导出文件的免责声明仍然存在",
         ]
+        release = [{"section": "五", "checked": False, "text": t} for t in texts]
         actions = wp.build_actions(self._health(), release, [])
         p0 = [a for a in actions if a["priority"] == "P0"]
         self.assertEqual(len(p0), 4)
+
+
+class TestConvergence(unittest.TestCase):
+    """工单不能只是照抄清单：要会去重、要会在临近截止时换优先级。"""
+
+    def test_dedupe_merges_same_intent(self):
+        actions = [
+            {"priority": "P1", "action": "重拍首页截图：home.png 顶部横幅文案过期，待重拍", "target": "docs/HANDOFF.md", "verify": "v", "status": "s"},
+            {"priority": "P0", "action": "6 张截图与当前界面一致——home.png 顶部横幅文案过期，待重拍", "target": "docs/RELEASE.md", "verify": "v", "status": "s"},
+        ]
+        kept = wp.dedupe(actions)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["priority"], "P0", "应保留优先级更高的那条")
+
+    def test_dedupe_keeps_different_items(self):
+        actions = [
+            {"priority": "P0", "action": "补一张面试追问的动图", "target": "a", "verify": "v", "status": "s"},
+            {"priority": "P0", "action": "核对 LICENSE 与依赖版本", "target": "b", "verify": "v", "status": "s"},
+        ]
+        self.assertEqual(len(wp.dedupe(actions)), 2)
+
+    def test_deadline_demotes_release_promotes_demo(self):
+        actions = [
+            {"priority": "P0", "action": "git tag v3.0.0", "target": "r", "verify": "v", "status": "s"},
+            {"priority": "P2", "action": "彩排一遍演示主流程", "target": "d", "verify": "v", "status": "s"},
+        ]
+        out = wp.apply_deadline(actions, days_left=3)
+        self.assertEqual(out[0]["priority"], "P2")
+        self.assertEqual(out[1]["priority"], "P0")
+
+    def test_deadline_ignored_when_far(self):
+        actions = [{"priority": "P0", "action": "git tag v3.0.0", "target": "r", "verify": "v", "status": "s"}]
+        out = wp.apply_deadline(actions, days_left=30)
+        self.assertEqual(out[0]["priority"], "P0")
+
+    def test_render_has_focus_section(self):
+        health = {
+            "tests": {"ok": True, "ran": 10, "failed": 0, "seconds": 0.1, "error": ""},
+            "version": {"app": "3.0.0", "readme": "3.0.0", "footer_ok": True, "consistent": True},
+            "secrets": [], "leaks": [], "todos": [],
+            "git": {"branch": "main", "head": "abc", "dirty": 0, "untracked": 0},
+            "size_mb": 4.0,
+        }
+        actions = [
+            {"id": f"T-{i}", "priority": "P0", "action": f"行动{i}", "target": "x", "verify": "v", "status": "⬜ 待办"}
+            for i in (1, 2, 3, 4)
+        ]
+        text = wp.render(health, actions, days_left=5)
+        self.assertIn("## 今日聚焦", text)
+        self.assertIn("距离截止还有 5 天", text)
 
 
 class TestRender(unittest.TestCase):

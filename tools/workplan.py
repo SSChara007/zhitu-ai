@@ -340,10 +340,85 @@ def build_actions(health: dict, release: list[dict], next_items: list[str]) -> l
     if health["git"]["dirty"]:
         add("P2", f"提交或还原 {health['git']['dirty']} 处未提交改动", "git status", "工作区干净")
 
+    actions = dedupe(actions)
     actions.sort(key=lambda a: PRIORITY_ORDER.get(a["priority"], 9))
     for idx, item in enumerate(actions, 1):
         item["id"] = f"T-{idx}"
     return actions
+
+
+# ---------- 收敛：去重 / 聚焦 / 临近截止 ----------
+
+
+def _shingles(text: str) -> set[str]:
+    """中文没有空格，用 2-gram 做相似度；顺带把英文单词也塞进去。"""
+    clean = re.sub(r"[^\w\u4e00-\u9fff]+", "", text or "")
+    grams = {clean[i : i + 2] for i in range(len(clean) - 1)}
+    grams.update(w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9_.-]{2,}", text or ""))
+    return grams
+
+
+def _similar(a: str, b: str, threshold: float = 0.22) -> bool:
+    """两条行动是不是在说同一件事。
+
+    纯字符 2-gram 相似度对"换了说法的同一件事"不够灵敏（RELEASE.md 写"截图与界面一致"，
+    HANDOFF 写"重拍首页截图"，字面差很远但明明是同一件活），所以额外加几条同义规则。
+    """
+    # 同义规则：都在说首页截图
+    if ("截图" in a and "截图" in b) and (
+        ("首页" in a or "home" in a.lower()) and ("首页" in b or "home" in b.lower())
+    ):
+        return True
+
+    sa, sb = _shingles(a), _shingles(b)
+    if not sa or not sb:
+        return False
+    return len(sa & sb) / len(sa | sb) >= threshold
+
+
+def dedupe(actions: list[dict]) -> list[dict]:
+    """相似行动只留一条：保留优先级更高（或更早出现）的那条。"""
+    kept: list[dict] = []
+    for action in actions:
+        dup = next((k for k in kept if _similar(k["action"], action["action"])), None)
+        if dup is None:
+            kept.append(action)
+            continue
+        if PRIORITY_ORDER.get(action["priority"], 9) < PRIORITY_ORDER.get(dup["priority"], 9):
+            dup.update(action)
+    return kept
+
+
+def apply_deadline(actions: list[dict], days_left: int) -> list[dict]:
+    """临近截止时，把"发布流程"类往后放，把"演示相关"类提前。
+
+    决赛前一周还在纠结打 tag / 写 Release 说明是典型的错配：
+    演示跑不起来的损失，远大于 tag 打得晚。
+    """
+    if days_left is None or days_left > 7:
+        return actions
+
+    release_like = ("tag", "release", "github", "发布后", "上传 exe")
+    demo_like = ("演示", "主流程", "截图", "问答", "彩排")
+
+    for action in actions:
+        text = action["action"].lower()
+        if any(k in text for k in release_like):
+            action["priority"] = "P2"
+        elif any(k in text for k in demo_like):
+            action["priority"] = "P0"
+    return actions
+
+
+def pick_focus(actions: list[dict], limit: int = 3) -> list[dict]:
+    """今天只做这三件。
+
+    发布流程类（打 tag / 写 Release / 上传 exe）不算"今天该干的活"——
+    它们要么等最终包，要么十分钟能收尾，塞进聚焦只会挤掉真正要打磨的东西。
+    """
+    mechanics = ("git tag", "release", "上传 exe", "发布后")
+    preferred = [a for a in actions if not any(k in a["action"].lower() for k in mechanics)]
+    return (preferred or actions)[:limit]
 
 
 # ---------- 渲染 ----------
@@ -353,7 +428,20 @@ def _mark(ok: bool) -> str:
     return "✅" if ok else "⚠️"
 
 
-def render(health: dict, actions: list[dict], today: date | None = None) -> str:
+def _resort(actions: list[dict]) -> list[dict]:
+    """重排并重新编号（优先级被 deadline 规则改过之后要用）。"""
+    actions.sort(key=lambda a: PRIORITY_ORDER.get(a["priority"], 9))
+    for idx, item in enumerate(actions, 1):
+        item["id"] = f"T-{idx}"
+    return actions
+
+
+def render(
+    health: dict,
+    actions: list[dict],
+    today: date | None = None,
+    days_left: int | None = None,
+) -> str:
     """把健康度 + 行动清单渲染成 markdown 工单。"""
     day = (today or date.today()).isoformat()
     tests = health["tests"]
@@ -387,9 +475,18 @@ def render(health: dict, actions: list[dict], today: date | None = None) -> str:
         f"| TODO/FIXME | {_mark(not health['todos'])} | {len(health['todos'])} 处 |",
         f"| 工作区 | {_mark(not git['dirty'])} | {git['dirty']} 处改动 / {git['untracked']} 个未跟踪 |",
         "",
-        "## 待办（按优先级）",
-        "",
     ]
+
+    if actions:
+        focus = pick_focus(actions)
+        lines += ["## 今日聚焦（做完这三件就算没白过）", ""]
+        for i, a in enumerate(focus, 1):
+            lines.append(f"{i}. **[{a['priority']}]** {a['action']}　→ {a['target']}")
+        lines += ["", "## 全部待办（按优先级）", ""]
+
+    if days_left is not None:
+        lines.append(f"> 距离截止还有 {days_left} 天：发布流程类已自动降级，演示相关类优先。")
+        lines.append("")
 
     if actions:
         lines += ["| # | 优先级 | 行动 | 落点文件 | 验收方式 | 状态 |", "|---|---|---|---|---|---|"]
@@ -419,12 +516,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent), help="仓库根目录")
     parser.add_argument("--print", dest="to_stdout", action="store_true", help="只打印，不写文件")
     parser.add_argument("--no-tests", action="store_true", help="跳过跑测试")
+    parser.add_argument("--deadline", default="", help="截止日期 YYYY-MM-DD，临近时自动调整优先级")
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
     health = collect_health(root, with_tests=not args.no_tests)
     actions = build_actions(health, release_items(root), handoff_next_items(root))
-    text = render(health, actions)
+
+    days_left = None
+    if args.deadline:
+        try:
+            days_left = (date.fromisoformat(args.deadline) - date.today()).days
+            actions = _resort(apply_deadline(actions, days_left))
+        except ValueError:
+            print(f"跳过 --deadline（日期格式不对）: {args.deadline}")
+
+    text = render(health, actions, days_left=days_left)
 
     if args.to_stdout:
         print(text)
