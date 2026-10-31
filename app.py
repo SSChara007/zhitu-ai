@@ -117,7 +117,7 @@ app.secret_key = secrets.token_hex(16)  # 临时密钥，每次启动随机
 
 @app.after_request
 def no_cache(resp):
-    """全局禁止浏览器缓存：每次打开都是最新页面（配合版本号 v2.1.0923）。"""
+    """全局禁止浏览器缓存：每次打开都是最新页面（版本号见 config.APP_VERSION）。"""
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     resp.headers["Pragma"] = "no-cache"
     resp.headers["Expires"] = "0"
@@ -242,6 +242,7 @@ def inject_globals():
         # 全局变量可能被 `__main__` 与 `app` 两份各自持有，config 是 Flask 实例
         # 自带的、路由注册到哪个实例就一致；_pick_port 在 __main__ 分支写入。
         "app_port": app.config.get("PORT", app_port),
+        "app_version": config.APP_VERSION,  # 页脚版本号：唯一来源 config.APP_VERSION
         "daily_tip": _daily_tip(),  # E5-① 今日一格：每日自动轮换，自包含不读磁盘（exe 内无知识库目录）
         "daily_news": _daily_tips_rotated(),  # 头条轮播序列：今日条排首、其余循环（同上自包含）
     }

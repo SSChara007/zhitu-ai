@@ -11,6 +11,9 @@ import os
 
 APP_DIR_NAME = "zhitu_ai"
 
+# 应用版本号：发布/打包/页脚统一从这里取，改版本只改这一处。
+APP_VERSION = "3.0.0"
+
 
 def _config_file() -> str:
     r"""用户配置目录：%USERPROFILE%\.zhitu_ai\config.json（仅本机，可手动删除）。"""
