@@ -59,11 +59,14 @@ def register(app, deps=None):
 
     @app.route("/health")
     def health():
-        """API 连通性检查页：调用一次 DeepSeek 验证 Key 与网络。"""
+        """API 连通性检查页：调用一次模型验证 Key 与网络。"""
         from llm import LLMError, chat
 
         if not config.SILICONFLOW_API_KEY:
-            flash("未配置 SILICONFLOW_API_KEY，请在启动前设置环境变量。", "error")
+            # 提示语复用 config.check_api_key()：它会按当前服务商说明去哪拿 Key，
+            # 避免在 DeepSeek 环境下让人去找 SILICONFLOW_API_KEY 这个变量名。
+            _ok, hint = config.check_api_key()
+            flash(hint, "error")
             return redirect(url_for("index"))
         try:
             reply = chat(
