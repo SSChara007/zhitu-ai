@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import re
 import shutil
 import subprocess
@@ -67,15 +68,18 @@ def shoot(browser: str, html_path: Path, out_path: Path, size: str = "1440,1000"
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:
-        print("用法: python tools/shot.py <out_dir> <html 文件>...")
-        return 2
-    out_dir = Path(argv[0]).resolve()
+    parser = argparse.ArgumentParser(description="HTML 快照 → PNG（本机 Edge/Chrome 无头渲染）")
+    parser.add_argument("out_dir", help="输出目录")
+    parser.add_argument("files", nargs="+", help="HTML 快照文件")
+    parser.add_argument("--size", default="1440,1000", help="视口尺寸，如 2560,1350（README 截图用这个）")
+    args = parser.parse_args(argv)
+
+    out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     browser = find_browser()
 
     ok = 0
-    for src in argv[1:]:
+    for src in args.files:
         src_path = Path(src).resolve()
         if not src_path.exists():
             print(f"跳过（不存在）: {src_path}")
@@ -84,7 +88,7 @@ def main(argv: list[str]) -> int:
         prepared.write_text(inline_css(src_path.read_text(encoding="utf-8", errors="ignore")), encoding="utf-8")
         try:
             target = out_dir / f"{src_path.stem}.png"
-            if shoot(browser, prepared, target):
+            if shoot(browser, prepared, target, size=args.size):
                 print(f"OK {target.name}  {target.stat().st_size // 1024}KB")
                 ok += 1
             else:
@@ -92,7 +96,7 @@ def main(argv: list[str]) -> int:
         finally:
             prepared.unlink(missing_ok=True)
 
-    print(f"完成 {ok}/{len(argv) - 1}")
+    print(f"完成 {ok}/{len(args.files)}")
     return 0 if ok else 1
 
 

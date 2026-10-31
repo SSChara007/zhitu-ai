@@ -19,10 +19,10 @@
 
 ## 三、README 与截图
 
-- [ ] 6 张截图与当前界面一致（`docs/screenshots/`，被 README 引用）——`home.png` 顶部横幅文案过期，待重拍
+- [x] 6 张截图与当前界面一致（`docs/screenshots/`，被 README 引用）——2026-11-01 全部重拍，新合规横幅已生效
 - [ ] 快速开始能照着走通（`pip install -r requirements.txt` → `python app.py`）
 - [x] 打包命令与产物大小描述准确（exe ≈ 76MB，实测 76.06MB）
-- [ ] 中英双版 README 的"隐私"段表述一致
+- [x] 中英双版 README 的"隐私"段表述一致（均已写明第三处落盘：可选的本地复盘）
 
 ## 四、打包
 
