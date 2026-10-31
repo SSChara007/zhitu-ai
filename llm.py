@@ -111,7 +111,20 @@ def chat(
     for attempt in range(config.LLM_MAX_RETRIES):
         try:
             resp = client.chat.completions.create(**kwargs)
-            return _parse_content(resp.choices[0].message)
+            text = _parse_content(resp.choices[0].message)
+            if text and text.strip():
+                return text
+            # 空响应：不是网络错误，而是输出预算被吃光。实测 DeepSeek 官网的
+            # deepseek-flash 在 max_tokens=700 时直接返回空串（同样提示词 1600 才出结果）。
+            # 这里把预算翻倍重试一次，最多到 4000，避免调用方各自踩坑。
+            last_err = RuntimeError("模型返回了空内容（可能是输出预算不足）")
+            if kwargs.get("max_tokens", 0) < 4000:
+                kwargs["max_tokens"] = min(kwargs.get("max_tokens", 0) * 2 or 2000, 4000)
+                continue
+            raise LLMError(
+                "AI 没有返回内容，请重试；若反复出现，请把 SILICONFLOW_MODEL 换成更快的模型。",
+                kind="error",
+            )
         except LLMError:
             raise  # 我们自己的错误直接抛出
         except Exception as e:

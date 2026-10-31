@@ -17,7 +17,8 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`，HEAD `9cab59c`，工作区干净 |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | 9 个 unit 文件 / **108 条用例全过**（1.0 秒，全部 mock，不需要 API Key） |
+| 测试 | 10 个 unit 文件 / **119 条用例全过**（1.1 秒，全部 mock，不需要 API Key） |
+| 模型 | **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用 |
 | 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
 | 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe 76MB / 2026-10-31 重打、旧版留 `_旧_职途AI_20261021.exe`、zip 161MB、build 99MB） |
 | 仓库体量 | 源码 4.1MB（不含 `__pycache__`；含缓存约 9MB）；接手前只有 2 次提交（`a4b8bc1` → `35cc036`），现已按功能拆分提交 |
@@ -59,6 +60,7 @@ git add -A; git commit -m "fix: ..."
 7. **测试必须走 `-m unittest discover`**：以前 README 写的是 `for f in tests/unit/*.py` 逐个跑，在盘根 Python 环境里会集体失败、看起来像"测试全挂"。
 8. **`subprocess(text=True)` 在中文 Windows 上按 GBK 解码**，而 git / unittest 输出是 UTF-8，直接抛 `UnicodeDecodeError`（后台线程崩、结果静默变空）。`tools/workplan.py` 里统一走 `_run()` 强制 `encoding="utf-8", errors="replace"`，新写的脚本别绕开它。
 9. **旧的 OPC 流水线（抓 RSS 的 4 个 Agent 版）不在仓库里**：2026-10 开源清理时按 `.gitignore` 的"内部文件"规则排除，从未进过 git。原始代码只在 `zhitu-ai.zip` 备份里，已解包到 `D:\builds\zhitu-ai\_recovered\`；新版仓库驱动工单是 `tools/workplan.py`，不要指望 `opc_pipeline.py`。
+10. **换模型服务商要重调 `max_tokens`**：DeepSeek 官网 `deepseek-flash` 在 `max_tokens=700` 时对"诊断/匹配"这类长 JSON 提示词**直接返回空串**（不报错），表现为"AI 结果解析失败"或页面静默跳回上一步。已把 diagnosis/matching 提到 1800、面试出题提到 1600，并在 `llm.chat()` 加了空响应自动翻倍（最多 4000）的兜底。换回硅基流动不会变坏（多给的预算模型用不到）。
 
 ## 五、隐私与合规红线（发布前逐条核对）
 

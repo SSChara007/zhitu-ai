@@ -36,7 +36,8 @@ def match_jd(resume_text: str, jd: str) -> dict:
         + (jd[:JD_JOINT_LIMIT])
         + ("\n\n" + kb_block if kb_block else "")
     )
-    raw = chat(SYSTEM_PROMPT, user, json_mode=True, max_tokens=700, temperature=0.3)
+    # 输出预算：匹配度 + 缺失关键词 + 改进方向，700 在 DeepSeek 官网会返回空串
+    raw = chat(SYSTEM_PROMPT, user, json_mode=True, max_tokens=1800, temperature=0.3)
     data = extract_json(raw)
     if data is None:
         raise LLMError("AI 匹配分析结果解析失败，请重试。", kind="error")

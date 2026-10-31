@@ -109,7 +109,8 @@ def generate_questions(resume_text: str, jd: str) -> list[dict]:
         + ("\n\n" + kb_block if kb_block else "")
         + "\n\n请生成 6 个面试问题（JSON 数组）。"
     )
-    raw = chat(GEN_PROMPT, user, json_mode=True, max_tokens=1000, temperature=0.5)
+    # 6 个问题 × (题干 + 追问引导 + 考点)，1000 偏紧，DeepSeek 官网实测 1600 才稳
+    raw = chat(GEN_PROMPT, user, json_mode=True, max_tokens=1600, temperature=0.5)
     data = extract_json(raw)
     if data is None:
         raise LLMError("面试问题生成解析失败，请重试。", kind="error")

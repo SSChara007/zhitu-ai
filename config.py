@@ -23,14 +23,6 @@ def _config_file() -> str:
     return os.path.join(d, "config.json")
 
 
-def _load_local_key() -> str:
-    try:
-        with open(_config_file(), "r", encoding="utf-8") as f:
-            return (json.load(f) or {}).get("api_key", "").strip()
-    except Exception:
-        return ""
-
-
 def save_api_key(key: str) -> None:
     """保存 API Key 到本机配置文件（仅存本机，不写入源码/云端）。"""
     key = (key or "").strip()
@@ -66,16 +58,87 @@ def clear_api_key() -> bool:
     return True
 
 
-# ---------- 硅基流动 SiliconFlow 配置 ----------
-# 读取优先级：环境变量 > 本机配置文件（首次弹窗保存的 Key）
-SILICONFLOW_API_KEY = os.environ.get("SILICONFLOW_API_KEY", "").strip() or _load_local_key()
+# ---------- 服务商配置 ----------
+# 两种接法都支持（都是 OpenAI 兼容接口）：
+#   siliconflow —— 硅基流动（默认；免费额度好拿）
+#   deepseek    —— DeepSeek 官网（api.deepseek.com）
+# 选择顺序：环境变量 / 本机 config.json 里的 provider → 再看有没有 DEEPSEEK_API_KEY
+# 没写 provider 但只有 DEEPSEEK_API_KEY 时，按 deepseek 走（用户装了官网 Key 就该用官网）。
+PROVIDER_DEFAULTS = {
+    "siliconflow": {
+        "base_url": "https://api.siliconflow.cn/v1",
+        # 比 V3.2 快 10 倍以上，紧凑输出下单步 3-8s；V3.2/R1 带思考链，单步 40-100s。
+        "model": "deepseek-ai/DeepSeek-V3",
+    },
+    "deepseek": {
+        "base_url": "https://api.deepseek.com/v1",
+        # flash 是非推理模型，实测单步 5-10s；v4-pro 更强但更慢，交互流程不要用。
+        "model": "deepseek-flash",
+    },
+}
 
-# base_url 可被环境变量覆盖（便于演示时切换 provider）
-SILICONFLOW_BASE_URL = os.environ.get("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1")
 
-# 默认模型：DeepSeek-V3（比 V3.2 快 10 倍以上，紧凑输出下单步 3-8s，保证全流程 30s 内）
-# ⚠️ 不要换成 DeepSeek-V3.2/R1 等推理模型——带思考链，单步 40-100s，验收会超时。
-MODEL_NAME = os.environ.get("SILICONFLOW_MODEL", "deepseek-ai/DeepSeek-V3")
+def _load_local_config() -> dict:
+    """读本机 config.json（不存在/损坏时返回空 dict）。"""
+    try:
+        with open(_config_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _load_local_key() -> str:
+    return (_load_local_config().get("api_key") or "").strip()
+
+
+def resolve_provider(env: dict, cfg: dict) -> dict:
+    """决定这次用哪家服务、用哪个模型。
+
+    纯函数，不碰磁盘、不读环境变量——方便单测。
+      env: 形如 os.environ 的映射
+      cfg: 本机 config.json 的内容（可为空 dict）
+
+    返回 {provider, key, base_url, model}。
+    优先级：显式环境变量 > 本机配置 > 按 provider 的默认值。
+    """
+    cfg = cfg or {}
+
+    def pick(name: str) -> str:
+        return (env.get(name) or "").strip()
+
+    sf_env = pick("SILICONFLOW_API_KEY")
+    ds_key = pick("DEEPSEEK_API_KEY")
+
+    provider = (pick("ZHITU_PROVIDER") or (cfg.get("provider") or "")).strip().lower()
+    if not provider:
+        # 完全没配过时：只有官网 Key 就按官网走，否则用硅基流动
+        provider = "deepseek" if (ds_key and not sf_env and not (cfg.get("api_key") or "").strip()) else "siliconflow"
+    if provider not in PROVIDER_DEFAULTS:
+        provider = "siliconflow"
+
+    # Key 必须和服务商匹配：选了官网就别把本机存着的硅基流动 Key 拿去用
+    if sf_env:
+        key = sf_env
+    elif provider == "deepseek":
+        key = ds_key or (cfg.get("api_key") or "").strip()
+    else:
+        key = (cfg.get("api_key") or "").strip() or ds_key
+
+    defaults = PROVIDER_DEFAULTS[provider]
+    base_url = pick("SILICONFLOW_BASE_URL") or (cfg.get("base_url") or "") or defaults["base_url"]
+    model = pick("SILICONFLOW_MODEL") or (cfg.get("model") or "") or defaults["model"]
+
+    return {"provider": provider, "key": key, "base_url": base_url, "model": model}
+
+
+_RESOLVED = resolve_provider(dict(os.environ), _load_local_config())
+
+# 变量名沿用 SILICONFLOW_*（历史原因）：llm.py 等调用方不用改。
+SILICONFLOW_API_KEY = _RESOLVED["key"]
+SILICONFLOW_BASE_URL = _RESOLVED["base_url"]
+MODEL_NAME = _RESOLVED["model"]
+PROVIDER = _RESOLVED["provider"]
 
 # ---------- 会话配置 ----------
 # 内存会话过期时间（秒）
@@ -100,19 +163,33 @@ def resource_path(relative: str) -> str:
 
 
 def reload_api_key() -> str:
-    """重新读取 API Key（网页端配置保存后调用），使新 Key 立即生效。"""
-    global SILICONFLOW_API_KEY
-    SILICONFLOW_API_KEY = os.environ.get("SILICONFLOW_API_KEY", "").strip() or _load_local_key()
+    """重新读取服务商配置（网页端保存 Key 后调用），使新 Key 立即生效。
+
+    与启动时用同一套规则（resolve_provider），避免"界面上填了 Key 却还走旧配置"。
+    """
+    global SILICONFLOW_API_KEY, SILICONFLOW_BASE_URL, MODEL_NAME, PROVIDER
+    resolved = resolve_provider(dict(os.environ), _load_local_config())
+    SILICONFLOW_API_KEY = resolved["key"]
+    SILICONFLOW_BASE_URL = resolved["base_url"]
+    MODEL_NAME = resolved["model"]
+    PROVIDER = resolved["provider"]
     return SILICONFLOW_API_KEY
 
 
 def check_api_key() -> tuple[bool, str]:
     """检查 API Key 是否已配置。返回 (是否可用, 提示信息)。"""
     if not SILICONFLOW_API_KEY:
-        return (
-            False,
-            "尚未配置 AI 服务 API Key。\n"
-            "请先在硅基流动控制台 https://cloud.siliconflow.cn/ 获取，"
-            "然后点击『设置 API Key』填写。",
-        )
+        if PROVIDER == "deepseek":
+            hint = (
+                "尚未配置 AI 服务 API Key。\n"
+                "请先在 DeepSeek 开放平台 https://platform.deepseek.com/ 获取，"
+                "然后点击『设置 API Key』填写。"
+            )
+        else:
+            hint = (
+                "尚未配置 AI 服务 API Key。\n"
+                "请先在硅基流动控制台 https://cloud.siliconflow.cn/ 获取，"
+                "然后点击『设置 API Key』填写。"
+            )
+        return False, hint
     return True, ""
