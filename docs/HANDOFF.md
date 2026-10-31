@@ -17,7 +17,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`，HEAD `9cab59c`，工作区干净 |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | 10 个 unit 文件 / **119 条用例全过**（1.1 秒，全部 mock，不需要 API Key） |
+| 测试 | 10 个 unit 文件 / **121 条用例全过**（0.9 秒，全部 mock，不需要 API Key） |
 | 模型 | **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用 |
 | 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
 | 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe 76MB / 2026-10-31 重打、旧版留 `_旧_职途AI_20261021.exe`、zip 161MB、build 99MB） |
@@ -42,6 +42,12 @@ python tools\workplan.py            # 写 opc_reports\workplan_YYYYMMDD.md
 python tools\workplan.py --print    # 只看不写
 python tools\workplan.py --no-tests # 跳过跑测试
 
+# 真实全流程验收（会花 token，约 14 次模型调用）
+python tests\real_e2e.py                 # 6 题全跑
+python tests\real_e2e.py --questions 2   # 只答 2 题，省 token
+python tests\real_e2e.py --snapshots D:\tmp\shots   # 顺便存页面快照
+python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截图
+
 # 提交（按功能分批，别一次一个提交塞完）
 git add -A; git commit -m "fix: ..."
 ```
@@ -55,12 +61,13 @@ git add -A; git commit -m "fix: ..."
 2. **`.gitignore` 里 `docs/*` 只放行 `screenshots/`**：往 `docs/` 放文档前必须先在忽略规则里加白名单，否则文件被静默忽略、commit 里根本不会出现（`HANDOFF.md`/`RELEASE.md` 已加白）。
 3. **打包产物不要留在源码目录**：`dist/`、`build/`、`*.zip` 合计 330MB，占整个目录 97%。统一放 `D:\builds\zhitu-ai\`。
 4. **PDF 中文靠系统字体**：reportlab 找不到宋体/雅黑（Linux 上 Droid/Noto）就退回 Helvetica，中文变方块。打包 exe 不解决这个，取决于目标机器字体。
-5. **模型只认 DeepSeek-V3**：换成 V3.2 / R1 这类推理模型，单步 40–100 秒，会直接冲垮交互体验（`config.py` 里有注释警告）。
+5. **别用推理模型**：硅基流动的 V3.2 / R1、DeepSeek 官网的 `deepseek-v4-pro` 都带思考链，单步 40–100 秒，会直接冲垮交互。当前默认：官网 `deepseek-flash`、硅基 `deepseek-ai/DeepSeek-V3`（`config.PROVIDER_DEFAULTS`）。
 6. **不要用字符串替换改代码**：路由与模板里有大量同名片段，替换容易静默改错位置。按行定位、改完立刻跑测试。
 7. **测试必须走 `-m unittest discover`**：以前 README 写的是 `for f in tests/unit/*.py` 逐个跑，在盘根 Python 环境里会集体失败、看起来像"测试全挂"。
 8. **`subprocess(text=True)` 在中文 Windows 上按 GBK 解码**，而 git / unittest 输出是 UTF-8，直接抛 `UnicodeDecodeError`（后台线程崩、结果静默变空）。`tools/workplan.py` 里统一走 `_run()` 强制 `encoding="utf-8", errors="replace"`，新写的脚本别绕开它。
 9. **旧的 OPC 流水线（抓 RSS 的 4 个 Agent 版）不在仓库里**：2026-10 开源清理时按 `.gitignore` 的"内部文件"规则排除，从未进过 git。原始代码只在 `zhitu-ai.zip` 备份里，已解包到 `D:\builds\zhitu-ai\_recovered\`；新版仓库驱动工单是 `tools/workplan.py`，不要指望 `opc_pipeline.py`。
-10. **换模型服务商要重调 `max_tokens`**：DeepSeek 官网 `deepseek-flash` 在 `max_tokens=700` 时对"诊断/匹配"这类长 JSON 提示词**直接返回空串**（不报错），表现为"AI 结果解析失败"或页面静默跳回上一步。已把 diagnosis/matching 提到 1800、面试出题提到 1600，并在 `llm.chat()` 加了空响应自动翻倍（最多 4000）的兜底。换回硅基流动不会变坏（多给的预算模型用不到）。
+10. **换模型服务商要重调 `max_tokens`**：DeepSeek 官网 `deepseek-flash` 在 `max_tokens=700` 时对"诊断/匹配"这类长 JSON 提示词**直接返回空串**（不报错），表现为"AI 结果解析失败"或页面静默跳回上一步。已把 diagnosis/matching 提到 1800、面试出题 1600、**评估报告 2600**；`llm.chat()` 另有兜底：空响应或 JSON 结尾不完整时自动把预算翻倍（最多 4000）重试一次。
+11. **评估报告是最慢的一步（实测 41 秒）**：因为提示词要求 6 题各给 200 字范文，一次要吐 2000+ token。模板里范文本来就是折叠的（`<details>`），所以下一步应该把范文改成"点开再生成"——预计能压到 10-15 秒。
 
 ## 五、隐私与合规红线（发布前逐条核对）
 
@@ -108,9 +115,11 @@ D:\我的项目\zhitu-ai\
   services/          extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
   sitecustomize.py   盘根 Python 的 site-packages 补丁
   tools/workplan.py  每日工单生成器（仓库驱动，零网络零模型）
+  tools/shot.py      HTML 快照 → PNG（Edge 无头，内联 CSS 后离线渲染）
+  tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        9 个测试文件 / 108 条用例
+  tests/unit/        10 个测试文件 / 121 条用例
 ```
 
 ## 十、怎么继续

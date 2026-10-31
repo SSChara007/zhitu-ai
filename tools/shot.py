@@ -1,0 +1,100 @@
+# -*- coding: utf-8 -*-
+"""把页面快照（HTML）渲染成 PNG，用于每轮改动后的效果确认。
+
+原理：本机 Edge/Chrome 的无头模式能直接对 file:// 截图，但页面依赖 /static 下的 CSS，
+所以先把 <link rel="stylesheet"> 换成内联 <style>，让快照离线可渲染。
+
+用法：
+    python tools/shot.py out_dir a.html b.html ...
+输出：out_dir/a.png ...
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CSS_FILE = ROOT / "static" / "css" / "style.css"
+
+
+def find_browser() -> str:
+    """找本机可用的 Chromium 系浏览器。"""
+    candidates = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ]
+    for path in candidates:
+        if Path(path).exists():
+            return path
+    raise SystemExit("没找到 Edge/Chrome，无法截图")
+
+
+def inline_css(html: str) -> str:
+    """把 <link stylesheet> 换成内联 <style>，让离线快照保持样式。"""
+    css = CSS_FILE.read_text(encoding="utf-8", errors="ignore") if CSS_FILE.exists() else ""
+    if not css:
+        return html
+    pattern = re.compile(r'<link[^>]+stylesheet[^>]*>', re.I)
+    return pattern.sub("<style>\n" + css + "\n</style>", html, count=1)
+
+
+def shoot(browser: str, html_path: Path, out_path: Path, size: str = "1440,1000") -> bool:
+    """渲染一张。返回是否成功。"""
+    profile = tempfile.mkdtemp(prefix="zt_shot_profile_")
+    try:
+        cmd = [
+            browser,
+            "--headless=new",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--no-first-run",
+            "--disable-extensions",
+            f"--user-data-dir={profile}",
+            f"--window-size={size}",
+            f"--screenshot={out_path}",
+            html_path.as_uri(),
+        ]
+        subprocess.run(cmd, capture_output=True, timeout=90, encoding="utf-8", errors="replace")
+        return out_path.exists() and out_path.stat().st_size > 0
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print("用法: python tools/shot.py <out_dir> <html 文件>...")
+        return 2
+    out_dir = Path(argv[0]).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    browser = find_browser()
+
+    ok = 0
+    for src in argv[1:]:
+        src_path = Path(src).resolve()
+        if not src_path.exists():
+            print(f"跳过（不存在）: {src_path}")
+            continue
+        prepared = src_path.with_suffix(".inlined.html")
+        prepared.write_text(inline_css(src_path.read_text(encoding="utf-8", errors="ignore")), encoding="utf-8")
+        try:
+            target = out_dir / f"{src_path.stem}.png"
+            if shoot(browser, prepared, target):
+                print(f"OK {target.name}  {target.stat().st_size // 1024}KB")
+                ok += 1
+            else:
+                print(f"失败: {src_path.name}")
+        finally:
+            prepared.unlink(missing_ok=True)
+
+    print(f"完成 {ok}/{len(argv) - 1}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -59,6 +59,20 @@ class TestEmptyResponseEscalation(unittest.TestCase):
         self.assertEqual(out, "正常内容")
         self.assertEqual(fake.calls, [900])
 
+    def test_truncated_json_escalates(self):
+        """JSON 模式下半截 JSON（长报告被截断）也要翻倍重试。"""
+        fake = self._install(['{"issues": [1, 2', '{"issues": [1, 2]}'])
+        out = llm.chat("s", "u", json_mode=True, max_tokens=700)
+        self.assertEqual(out, '{"issues": [1, 2]}')
+        self.assertEqual(fake.calls, [700, 1400])
+
+    def test_truncated_plain_text_not_retried(self):
+        """非 JSON 模式的普通文本不该因为不以 } 结尾就被重试。"""
+        fake = self._install(["这句话没有结尾符号"])
+        out = llm.chat("s", "u", max_tokens=700)
+        self.assertEqual(out, "这句话没有结尾符号")
+        self.assertEqual(fake.calls, [700])
+
 
 if __name__ == "__main__":
     unittest.main()

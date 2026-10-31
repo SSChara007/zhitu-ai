@@ -112,19 +112,25 @@ def chat(
         try:
             resp = client.chat.completions.create(**kwargs)
             text = _parse_content(resp.choices[0].message)
-            if text and text.strip():
-                return text
-            # 空响应：不是网络错误，而是输出预算被吃光。实测 DeepSeek 官网的
-            # deepseek-flash 在 max_tokens=700 时直接返回空串（同样提示词 1600 才出结果）。
-            # 这里把预算翻倍重试一次，最多到 4000，避免调用方各自踩坑。
-            last_err = RuntimeError("模型返回了空内容（可能是输出预算不足）")
-            if kwargs.get("max_tokens", 0) < 4000:
-                kwargs["max_tokens"] = min(kwargs.get("max_tokens", 0) * 2 or 2000, 4000)
+            budget = kwargs.get("max_tokens", 0)
+
+            # 两种情况都是"输出预算不够"，翻倍重试，最多到 4000：
+            #   1) 空响应：实测 DeepSeek 官网 deepseek-flash 在 max_tokens=700 时
+            #      对诊断提示词直接返回空串（同样提示词 1600 才出结果）。
+            #   2) JSON 被截断：结尾没有 } 或 ]，解析必然失败（长报告最容易踩）。
+            empty = not (text or "").strip()
+            truncated = bool(json_mode and text) and not text.strip().endswith(("}", "]"))
+            if (empty or truncated) and budget < 4000:
+                last_err = RuntimeError("模型输出被截断或为空（输出预算不足）")
+                kwargs["max_tokens"] = min(budget * 2 or 2000, 4000)
                 continue
-            raise LLMError(
-                "AI 没有返回内容，请重试；若反复出现，请把 SILICONFLOW_MODEL 换成更快的模型。",
-                kind="error",
-            )
+
+            if empty:
+                raise LLMError(
+                    "AI 没有返回内容，请重试；若反复出现，请把 SILICONFLOW_MODEL 换成更快的模型。",
+                    kind="error",
+                )
+            return text
         except LLMError:
             raise  # 我们自己的错误直接抛出
         except Exception as e:

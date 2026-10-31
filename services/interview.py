@@ -278,7 +278,8 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
         else:
             qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答：{a.get('answer') or '（未作答）'}")
     user = "以下是面试题目与用户回答，请评估：\n\n" + "\n\n".join(qa_text)
-    raw = chat(EVAL_PROMPT, user, json_mode=True, max_tokens=1600, temperature=0.3)
+    # 6 题 × (点评 + 范文)，1600 在 DeepSeek 官网会被截断导致解析失败，留足到 2600
+    raw = chat(EVAL_PROMPT, user, json_mode=True, max_tokens=2600, temperature=0.3)
     data = extract_json(raw)
     if data is None:
         raise LLMError("评估报告解析失败，请重试。", kind="error")
