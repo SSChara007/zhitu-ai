@@ -17,7 +17,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`，HEAD `9cab59c`，工作区干净 |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | 10 个 unit 文件 / **121 条用例全过**（0.9 秒，全部 mock，不需要 API Key） |
+| 测试 | 11 个 unit 文件 / **128 条用例全过**（1.0 秒，全部 mock，不需要 API Key） |
 | 模型 | **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用 |
 | 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
 | 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe 76MB / 2026-10-31 重打、旧版留 `_旧_职途AI_20261021.exe`、zip 161MB、build 99MB） |
@@ -67,7 +67,7 @@ git add -A; git commit -m "fix: ..."
 8. **`subprocess(text=True)` 在中文 Windows 上按 GBK 解码**，而 git / unittest 输出是 UTF-8，直接抛 `UnicodeDecodeError`（后台线程崩、结果静默变空）。`tools/workplan.py` 里统一走 `_run()` 强制 `encoding="utf-8", errors="replace"`，新写的脚本别绕开它。
 9. **旧的 OPC 流水线（抓 RSS 的 4 个 Agent 版）不在仓库里**：2026-10 开源清理时按 `.gitignore` 的"内部文件"规则排除，从未进过 git。原始代码只在 `zhitu-ai.zip` 备份里，已解包到 `D:\builds\zhitu-ai\_recovered\`；新版仓库驱动工单是 `tools/workplan.py`，不要指望 `opc_pipeline.py`。
 10. **换模型服务商要重调 `max_tokens`**：DeepSeek 官网 `deepseek-flash` 在 `max_tokens=700` 时对"诊断/匹配"这类长 JSON 提示词**直接返回空串**（不报错），表现为"AI 结果解析失败"或页面静默跳回上一步。已把 diagnosis/matching 提到 1800、面试出题 1600、**评估报告 2600**；`llm.chat()` 另有兜底：空响应或 JSON 结尾不完整时自动把预算翻倍（最多 4000）重试一次。
-11. **评估报告是最慢的一步（实测 41 秒）**：因为提示词要求 6 题各给 200 字范文，一次要吐 2000+ token。模板里范文本来就是折叠的（`<details>`），所以下一步应该把范文改成"点开再生成"——预计能压到 10-15 秒。
+11. **评估报告曾经是最慢的一步（41 秒），已治**：原因是提示词要求 6 题各给 200 字范文，一次吐 2000+ token。现在范文改成「点开再生成」（`POST /report/answer/<qid>`，结果缓存在会话），报告降到 **10.2 秒**，点开单题 5.3 秒。改这条链路时注意：`EVAL_PROMPT` 里已经明确要求**不要**输出 model_answer，别又加回去。
 
 ## 五、隐私与合规红线（发布前逐条核对）
 
@@ -119,7 +119,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        10 个测试文件 / 121 条用例
+  tests/unit/        11 个测试文件 / 128 条用例
 ```
 
 ## 十、怎么继续

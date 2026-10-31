@@ -45,12 +45,10 @@
           {% if p.weaknesses %}<span class="badge red">不足</span> {{ p.weaknesses | join('；') }}{% endif %}
         </div>
       </div>
-      {% if p.model_answer %}
-      <details class="answer-demo qa-card-demo">
+      <details class="answer-demo qa-card-demo" data-qid="{{ pid }}" data-loaded="0">
         <summary>💡 看这题的高分回答示范</summary>
-        <div class="answer-demo-body">{{ p.model_answer }}</div>
+        <div class="answer-demo-body">展开后 AI 会写一段这道题的示范回答（约 3-6 秒）。</div>
       </details>
-      {% endif %}
       {% if questions %}
       <details class="train-box qa-card-train" data-qid="{{ pid }}">
         <summary>🎯 深度训练：把不会的题问懂</summary>
@@ -190,6 +188,31 @@
         .then(function () {
           // finally 语义：无论成/败都清除「正在思考」气泡，杜绝转圈残留。
           hideThinking();
+        });
+    });
+  });
+
+  /* 满分示范回答按需生成：报告先出（省掉 6×200 字≈30 秒），点开哪题才请求哪题。
+     结果在会话里缓存，二次展开直接显示。 */
+  var demos = document.querySelectorAll('.answer-demo[data-qid]');
+  demos.forEach(function (box) {
+    box.addEventListener('toggle', function () {
+      if (!box.open || box.getAttribute('data-loaded') === '1') return;
+      var qid = box.getAttribute('data-qid');
+      var body = box.querySelector('.answer-demo-body');
+      body.innerHTML = '<span class="thinking-idle"><span class="pulse-dot"></span>' +
+        '<span class="pulse-dot"></span><span class="pulse-dot"></span>' +
+        '<span class="pulse-txt">正在写示范…</span></span>';
+      var fd = new FormData();
+      fetch('/report/answer/' + encodeURIComponent(qid), { method: 'POST', body: fd })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error((res.d && res.d.error) || '生成失败，请重试');
+          body.innerHTML = esc(res.d.answer).replace(/\n/g, '<br>');
+          box.setAttribute('data-loaded', '1');
+        })
+        .catch(function (err) {
+          body.innerHTML = esc((err && err.message) || '生成失败，请重试');
         });
     });
   });

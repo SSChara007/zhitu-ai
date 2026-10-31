@@ -160,6 +160,14 @@ def main(argv: list[str] | None = None) -> int:
     check("报告已生成", "score-ring" in html or "表达能力" in html)
     check("没有退回出题页", "请先进入模拟面试" not in html)
 
+    # 6b —— 示范回答按需生成（报告页点开某题时才走这条）
+    qid = (questions[0].get("id") if questions else None)
+    if qid:
+        r, dt = _timed(results, "6b 按需范文", lambda: client.post(f"/report/answer/{qid}"))
+        payload = r.get_json() or {}
+        print(f"[6b 按需范文] {dt}s status={r.status_code} 字数={len(payload.get('answer') or '')}")
+        check("范文按需生成成功", r.status_code == 200 and len(payload.get("answer") or "") > 30)
+
     # 7 —— 优化
     r, dt = _timed(results, "7 简历优化", lambda: client.get("/resume/optimize", follow_redirects=True))
     html = r.get_data(as_text=True)

@@ -661,6 +661,43 @@ def register(app, deps=None):
         data["train"] = trains
         return jsonify({"reply": reply})
 
+    @app.route("/report/answer/<qid>", methods=["POST"])
+    def report_answer(qid):
+        """按需生成某题的满分示范回答（报告页「点开再生成」）。
+
+        背景：评估报告原先要求 6 题各写 200 字范文，一次要吐 2000+ token，
+        实测 41 秒。模板里范文本来就是折叠的，所以拆成懒加载：
+        报告先出（10-15 秒），用户点开某题再单独调一次（3-6 秒），结果缓存在会话里。
+        """
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告。"}), 400
+
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+
+        cache = data.setdefault("demo_answers", {})
+        if cache.get(qid):
+            return jsonify({"answer": cache[qid], "cached": True})
+
+        answers = data.get("answers") or []
+        a = next((x for x in answers if x.get("id") == qid), {}) or {}
+
+        from llm import LLMError
+        from services.interview import generate_model_answer
+
+        try:
+            text = generate_model_answer(q, a.get("turns") or [])
+        except LLMError as e:
+            return jsonify({"error": str(e)}), 502
+        if not text:
+            return jsonify({"error": "AI 没有返回内容，请重试。"}), 502
+
+        cache[qid] = text
+        return jsonify({"answer": text})
+
     # ---------- 步骤回溯路由（只读会话渲染结果页，不重新调用大模型） ----------
 
     @app.route("/progress")

@@ -228,6 +228,9 @@ def generate_followup(question: dict, user_answer: str) -> str:
 
 
 # ---------- 回答评估 ----------
+# 注意：这里**不再**要求每题输出 model_answer（满分示范）。
+# 6 题 × 200 字范文会把一次评估拖到 40 秒以上（DeepSeek 实测），而模板里范文本来就是折叠的。
+# 现在改成报告先出（约 10-15 秒），用户点开某题再单独生成 → generate_model_answer()。
 EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面试问题的文字回答，给出结构化评估报告。
 
 铁律：
@@ -236,6 +239,7 @@ EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面
 3. 表达能力的评价要具体（条理、STAR结构、是否空话）。
 4. 输出必须是合法的 JSON 对象，不要输出解释文字或代码块标记。
 5. 输出尽量紧凑：每题 comment 不超过 40 字，strengths/weaknesses 各不超过 2 条，各类建议每条不超过 30 字。
+6. 不要输出满分示范回答（model_answer），那部分会按需单独生成。
 
 输出 JSON 结构：
 {
@@ -247,8 +251,7 @@ EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面
       "score": 0-100 整数,
       "comment": "简评",
       "strengths": ["这题答得好的点"],
-      "weaknesses": ["这题的扣分点"],
-      "model_answer": "本题的推荐回答/满分示范（200字内，按 STAR 结构或岗位专业框架给出可直接借鉴的示范回答）"
+      "weaknesses": ["这题的扣分点"]
     }
   ],
   "expression": "表达能力总体评价",
@@ -256,8 +259,34 @@ EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面
   "professional_advice": ["针对该岗位的专业建议"],
   "improvement_plan": ["后续提升方向，具体可执行"]
 }
-铁律6：每题必须给出 model_answer 满分示范回答——结合该题考察点与岗位要求，给出一段用户可以直接参考/借鉴的完整示范正文（200 字内），不要说"建议这样答"而省略正文。
 """
+
+# ---------- 单题示范回答（报告页懒加载） ----------
+ANSWER_PROMPT = """你是面试辅导老师。针对给定的面试题和求职者当时的回答，写一段可直接借鉴的示范回答正文。
+
+要求：
+1. 直接给正文，不要写“建议这样答”“可以从几方面说”这类说明。
+2. 结构清晰：先给结论，再分点展开；项目经历用 STAR，专业题用“是什么 → 怎么做 → 注意什么”。
+3. 控制在 180 字以内，信息密度优先，不要空话和套话。
+4. 不要编造求职者没做过的经历，只基于题目考察点给通用可借鉴的表达。
+"""
+
+
+def generate_model_answer(question: dict, turns: list[dict] | None = None) -> str:
+    """按需生成某道题的示范回答（报告页点开时才调用）。失败抛 LLMError。"""
+    q = ((question or {}).get("q") or "").strip()
+    if not q:
+        raise LLMError("题目为空，无法生成示范回答。", kind="error")
+
+    parts = [f"面试题（{(question.get('category') or '通用')}）：{q}"]
+    if turns:
+        convo = "\n".join(
+            ("求职者" if t.get("role") == "user" else "面试官") + "：" + (t.get("text") or "")
+            for t in turns
+        )
+        parts.append("求职者当时的回答：\n" + convo)
+    raw = chat(ANSWER_PROMPT, "\n\n".join(parts), max_tokens=700, temperature=0.5)
+    return (raw or "").strip()
 
 
 def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:

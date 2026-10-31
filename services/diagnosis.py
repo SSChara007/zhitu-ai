@@ -37,9 +37,9 @@ def diagnose(resume_text: str) -> dict:
     # 注入本地知识库检索到的简历硬伤参考（无命中则返回空串，不影响主流程）
     kb_block = _kb_pitfalls_block(resume_text)
     user = "请诊断这份简历：\n\n" + (kb_block + "\n\n" if kb_block else "") + resume_text[:SERVICE_INPUT_LIMIT]
-    # 输出预算：8 条问题 + 每条 quote/issue/advice，中文约 2000 字，700 会被截断
-    # 甚至返回空串（DeepSeek 官网实测）。llm.chat 里还有空响应自动翻倍兜底。
-    raw = chat(SYSTEM_PROMPT, user, json_mode=True, max_tokens=1800, temperature=0.3)
+    # 输出预算：8 条问题 + 每条 quote/issue/advice，中文约 2000 字。
+    # 给足 2600：基线给小了会走 llm.chat 的"截断→翻倍重试"，反而把单步拖到 30 秒。
+    raw = chat(SYSTEM_PROMPT, user, json_mode=True, max_tokens=2600, temperature=0.3)
     data = extract_json(raw)
     if data is None:
         raise LLMError("AI 诊断结果解析失败，请重试。", kind="error")
