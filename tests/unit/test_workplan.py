@@ -104,9 +104,11 @@ class TestChecklistParsing(unittest.TestCase):
 
 class TestScanning(unittest.TestCase):
     def test_secret_scan_finds_key(self):
+        # 运行时拼出形如 Key 的字符串：写在字面量里会被本工具自己扫成"泄漏"
+        fake_key = "sk-" + "0123456789abcdef" * 2
         root = _make_tree(
             {
-                "a.py": "KEY = 'sk-abcdefghijklmnopqrstuvwxyz123456'\n",
+                "a.py": f"KEY = '{fake_key}'\n",
                 "b.py": "print('clean')\n",
             }
         )
