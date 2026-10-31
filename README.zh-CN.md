@@ -51,7 +51,7 @@ python app.py
 3. **验收核对**：每一步单次等待 5-15 秒（按钮变灰显示"AI 正在分析中…"），全程顶部有"仅供参考"提示。
 
 > 可选环境变量：`SILICONFLOW_BASE_URL`（默认 `https://api.siliconflow.cn/v1`）、`SILICONFLOW_MODEL`（默认 `deepseek-ai/DeepSeek-V3`）。
->
+
 > ⚠️ 模型选择提示：请使用 **DeepSeek-V3**（不是 V3.2/R1）。V3.2 带推理思考链，单次调用 40-100 秒，会导致全流程远超 30 秒验收标准。V3 紧凑输出下单步 3-8 秒，全流程可到 60-70 秒内（分步等待，每步独立出结果）。
 
 ## 功能流程（P0）
@@ -108,6 +108,22 @@ python app.py
 
 **演示加速**：上传页 / JD 页提供「🎲 填入示例简历（演示用）」按钮，点击即填入内置示例，无需准备素材即可跑通流程；过程中可随时到 `/progress` 查看 5 步完成进度。
 
+## 跑测试
+
+单元测试不需要真实模型（全部 mock），在项目根目录一条命令跑完（8 个文件 / 93 条用例）：
+
+```bash
+python -m unittest discover -s tests/unit -t .
+```
+
+单独跑某一个文件也可以：`python tests/unit/test_interview_state.py`。
+
+## 常见问题
+
+- **`ModuleNotFoundError: No module named 'flask'`，但依赖明明装了**：多半是 Python 装在盘根（如 `D:\python.exe`）。这种装法下 `sys.prefix` 会算成 `D:`，site-packages 变成按盘符解析的相对路径，只要在 D 盘目录里运行就找不到。项目根目录自带的 `sitecustomize.py` 会自动补回绝对路径；想彻底解决，把 Python 装进普通目录（如 `D:\Python314`）或用虚拟环境。
+- **5000 端口被占用 / 关掉浏览器页面还活着**：程序会从 5000 往后自动挑端口，页脚显示实际端口。双击版关浏览器不会退出进程，需在任务管理器结束「职途AI」再重启。
+- **导出的 PDF 里中文变方块**：reportlab 需要中文字体（Windows 用宋体/雅黑，Linux 用 Droid/Noto），缺字体时退回 Helvetica，中文渲染不出来。
+
 ## 打包为单文件 exe（可选交付）
 
 > **当前推荐方式（2026-09-23 起）**：直接使用 spec 打包，一步到位、含图标：
@@ -117,7 +133,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-产物：`dist/职途AI.exe`（约 71MB，**带自定义图标 ui.ico**）。
+产物：`dist/职途AI.exe`（约 70MB，**带自定义图标 ui.ico**）。
 
 - spec 的 `datas` 已含 `templates/ static/ examples/ knowledge_base/`（知识库 3 个 JSON 仅 11KB，打包后经 `config.resource_path` 定位到 `_MEIPASS` 正常生效）。
 - exe 含思考流打字机（`/api/analyze` 轮询 + 前端队列播放）、全部 `services/`、`/kb` 知识库页面。
@@ -134,7 +150,7 @@ python -m PyInstaller --noconfirm 职途AI.spec
 
 ### Windows 下分发 exe 给其他人试用
 
-**只需拷贝 `dist/职途AI.exe` 这一个文件**（约 71MB），无需安装 Python、无需拷贝源码或 examples 目录——所有资源已打进单文件内。
+**只需拷贝 `dist/职途AI.exe` 这一个文件**（约 70MB），无需安装 Python、无需拷贝源码或 examples 目录——所有资源已打进单文件内。
 
 1. **拷贝**：把 `职途AI.exe` 通过 U 盘 / 微信 / 网盘发给对方。
 2. **首次双击**：双击后自动打开浏览器首页，顶部显示「设置 API Key」输入框 → 让对方填入自己的硅基流动 Key（在 https://cloud.siliconflow.cn/ 控制台获取）→ 点「保存并启动」→ 页面自动刷新即可开始。Key 只存对方本机 `%USERPROFILE%\\.zhitu_ai\\config.json`，不上传也不跟着 exe 带走。

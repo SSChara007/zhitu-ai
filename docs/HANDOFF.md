@@ -1,0 +1,111 @@
+# 交接文档 · 职途 AI（zhitu-ai）现状（2026-10-31）
+
+> 用途：新会话 / 换人接手时**先读这一份**，避免重复踩坑。以下结论都是在本机实测过的，不是推测。
+
+## 一、这是什么
+
+本地单用户的求职助手（Flask + 内存会话，跑在 `127.0.0.1:5000`，端口被占会自动往后找）：
+
+上传简历 → AI 结构化解析 → 简历诊断（评分 + 逐条硬伤）→ 粘贴 JD → 岗位匹配（缺失关键词）
+→ 模拟面试（5–8 题，每题一次 AI 追问）→ 评估报告 → 一键优化 → 导出 Word/PDF。
+
+**不是离线应用**：简历、JD、面试作答的正文会明文发给你配置的模型（默认硅基流动 DeepSeek-V3）。
+
+## 二、当前状态（2026-10-31）
+
+| 项 | 值 |
+|---|---|
+| 代码 | `D:\我的项目\zhitu-ai`，HEAD `35cc036`，工作区干净 |
+| 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
+| 测试 | 8 个 unit 文件 / **93 条用例全过**（0.9 秒，全部 mock，不需要 API Key） |
+| 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
+| 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe ~70MB、zip 161MB、build 99MB） |
+| 仓库体量 | 源码目录约 9MB；入库 125 个文件；接手前只有 2 次提交（`a4b8bc1` → `35cc036`），现已拆分提交 |
+| 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
+
+## 三、常用命令
+
+```powershell
+# 跑全量单元测试（必须有 OK 才提交）
+cd D:\我的项目\zhitu-ai
+python -m unittest discover -s tests\unit -t .
+
+# 启动（源码方式）
+python app.py
+# 打包（产物在 dist\，注意先确认已清空旧 build\）
+python -m PyInstaller --noconfirm 职途AI.spec
+
+# 提交（按功能分批，别一次一个提交塞完）
+git add -A; git commit -m "fix: ..."
+```
+
+`tests\` 下的 `e2e_*.py` / `real_e2e.py` / `launch_smoke.py` 要真 Key、会消耗 token，**不要**放进提交前的必跑项。
+
+## 四、必须知道的坑（都踩过）
+
+1. **Python 装在盘根 `D:\python.exe`**：`sys.prefix` 会算成 `D:`（缺反斜杠），site-packages 变成驱动器相对路径 `D:Lib\site-packages`。只要当前目录在 D 盘，`python app.py` 就报 `ModuleNotFoundError: No module named 'flask'`。
+   已在项目根目录加 `sitecustomize.py` 自动补绝对路径（正常安装的 Python 上是空操作）。**根治办法**：把 Python 装进普通目录（`D:\Python314`）。
+2. **`.gitignore` 里 `docs/*` 只放行 `screenshots/`**：往 `docs/` 放文档前必须先在忽略规则里加白名单，否则文件被静默忽略、commit 里根本不会出现（`HANDOFF.md`/`RELEASE.md` 已加白）。
+3. **打包产物不要留在源码目录**：`dist/`、`build/`、`*.zip` 合计 330MB，占整个目录 97%。统一放 `D:\builds\zhitu-ai\`。
+4. **PDF 中文靠系统字体**：reportlab 找不到宋体/雅黑（Linux 上 Droid/Noto）就退回 Helvetica，中文变方块。打包 exe 不解决这个，取决于目标机器字体。
+5. **模型只认 DeepSeek-V3**：换成 V3.2 / R1 这类推理模型，单步 40–100 秒，会直接冲垮交互体验（`config.py` 里有注释警告）。
+6. **不要用字符串替换改代码**：路由与模板里有大量同名片段，替换容易静默改错位置。按行定位、改完立刻跑测试。
+7. **测试必须走 `-m unittest discover`**：以前 README 写的是 `for f in tests/unit/*.py` 逐个跑，在盘根 Python 环境里会集体失败、看起来像"测试全挂"。
+
+## 五、隐私与合规红线（发布前逐条核对）
+
+- 简历 / JD / 面试作答**只发给用户自己配置的模型**（`SILICONFLOW_BASE_URL` 可指向自建端点）；
+- **不落盘**：输入只在内存与处理后立即删除的临时文件里；磁盘上只允许存在 API Key（`%USERPROFILE%\.zhitu_ai\config.json`）和用户自己改过的 `knowledge_base/*.json`；
+- **不接第三方**：没有遥测、没有账号、没有错误上报；
+- 页面全程展示「AI 生成内容仅供参考，请人工复核」；
+- 已入库文件里**不允许出现任何 `sk-` 开头的 Key**（实测扫描为 0 命中，发布前再扫一次）。
+
+## 六、已实现功能（按版本）
+
+| 版本 | 内容 |
+|---|---|
+| v2.0 | 5 步主流程（上传 → 诊断 → 匹配 → 面试 → 优化）、本地优先合规表述 |
+| v2.1 | 首页求职头条轮播、`/progress` 进度时间线、示例一键速填、`/kb` 知识库可视化、深空主题 |
+| v3.0 | 异步"打字机"思考流（`/api/analyze` 轮询）、面试每题一次 AI 追问（防死循环）、报告看板、Word/PDF 导出、可编辑知识库 |
+
+## 七、下一步候选（按价值排序）
+
+1. **重拍首页截图（合规相关，发布前必须做）**：`docs/screenshots/home.png` 顶部横幅还是旧文案「不上传云端存储」，与当前代码里的「简历与 JD 正文会发送给你配置的 AI 服务做分析，未做脱敏」不一致。截图比 README 更容易被信，这句必须同步。
+2. **补一张真实截图/录屏 GIF**：现有 6 张截图可用，缺"面试追问"的动图，README 的卖点靠它说服人。
+3. **首次运行引导**：没 Key 时首页只有输入框，可加一句"3 步拿到 Key"的说明，降低劝退率。
+4. **导出 PDF 的字体自检**：启动时探测中文字体，缺字体在导出页给出人话提示，而不是输出方块。
+5. **面试历史本地留存（可选项，默认关）**：目前一关页面就没了，想复盘的意愿很强，但要用户显式开启才落盘。
+
+## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
+
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（93 条必须全过）
+2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
+3. 走一遍 `docs/RELEASE.md` 的清单（截图 / 隐私表述 / 许可证 / 第三方声明）
+4. `git tag v3.0.0` + GitHub Release 上传 exe
+
+## 九、关键文件
+
+```
+D:\我的项目\zhitu-ai\
+  app.py             Flask 入口、依赖注入装配、内存会话、context_processor、端口自检
+  routes_main.py     主流程 5 步 + /kb + /progress 路由
+  routes_analyze.py  异步思考流：POST /api/analyze + 轮询 GET
+  config.py          环境变量 + APP_VERSION（版本唯一来源）
+  llm.py             模型调用封装：超时 / 重试 / 错误归一化 / JSON 兜底
+  thinking.py        异步任务状态机 + 看门狗（MAX_TASK_SECONDS=300）
+  resume_parser.py   PDF/DOCX → 文本 → 清洗 → 体积上限
+  kb.py              知识库注入提示词
+  services/          extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
+  sitecustomize.py   盘根 Python 的 site-packages 补丁
+  templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
+  docs/              HANDOFF.md（本文）、RELEASE.md、screenshots/
+  tests/unit/        8 个测试文件 / 93 条用例
+```
+
+## 十、怎么继续
+
+新会话开场只需要一句：
+
+> 读 `docs/HANDOFF.md`，然后按第七节第 1 项继续（补面试追问的动图）。
+
+所有状态都在仓库和本文档里，不依赖对话记忆。

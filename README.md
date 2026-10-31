@@ -2,6 +2,7 @@
 
 > **An AI career assistant for students & early-career job seekers** — upload a resume, get an instant diagnostic, match it against a job description, rehearse a mock interview with live AI follow-up questions, receive a scored evaluation, and export an optimized resume. Runs **locally as a single-user app** — no account, no server-side storage, nothing persisted — but it is **not offline**: the text of your resume, the job description and your interview answers are sent to the LLM provider you configure. See [Privacy & Compliance](#privacy--compliance).
 
+[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](docs/RELEASE.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.0-green.svg)](https://flask.palletsprojects.com/)
@@ -24,6 +25,7 @@
 - [Packaging a Single-File Executable](#packaging-a-single-file-executable)
 - [Project Layout](#project-layout)
 - [Privacy & Compliance](#privacy--compliance)
+- [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -255,13 +257,13 @@ All configuration is environment-driven (or stored in your local user profile fo
 
 ## Testing
 
-The unit suite under `tests/unit/` uses Python's built-in `unittest` and needs no live LLM — every model call is mocked. Each unit test file is runnable directly:
+The unit suite under `tests/unit/` uses Python's built-in `unittest` and needs no live LLM — every model call is mocked. Run it from the project root with one command (8 files / **93 tests**):
 
 ```bash
-# Run the full unit suite (all files in tests/unit/)
-for f in tests/unit/test_*.py; do python "$f"; done
+# Full suite (Windows: python -m unittest discover -s tests\unit -t .)
+python -m unittest discover -s tests/unit -t .
 
-# Or run a specific file
+# Or a single file
 python tests/unit/test_concurrency.py
 python tests/unit/test_interview_state.py
 ```
@@ -286,7 +288,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-Output: `dist/职途AI.exe` (~71 MB), with a custom icon, template/static/examples/knowledge-base embedded. On first launch it auto-opens the browser and offers an in-page API-key setup.
+Output: `dist/职途AI.exe` (~70 MB), with a custom icon, template/static/examples/knowledge-base embedded. On first launch it auto-opens the browser and offers an in-page API-key setup.
 
 > The `.spec` dynamically resolves the `pdfminer/cmap` data directory from the installed package rather than hardcoding a local machine path, so it builds reliably on any machine.
 
@@ -326,6 +328,19 @@ knowledge_base/       # Three JSON corpora (shipped in the exe)
 
 ---
 
+## Troubleshooting
+
+**`ModuleNotFoundError: No module named 'flask'` even though `pip install -r requirements.txt` succeeded.**
+Look at where Python itself lives. If the interpreter sits at a *drive root* (`D:\python.exe`), `sys.prefix` comes out as `D:` with no separator, so site-packages resolves relative to whatever directory you are standing in — imports then fail whenever you run from a folder on that drive. The bundled `sitecustomize.py` repairs this for source runs launched from the project root; the clean fix is to install Python into a normal directory (e.g. `D:\Python314`) or to use a virtualenv built from such an interpreter.
+
+**Port 5000 is busy / the page won't load after closing the browser.**
+The app probes upward from 5000 and reports the port it actually took (also shown in the footer). Closing the browser does not stop the packaged exe — end the `职途AI` process from Task Manager, then launch again.
+
+**Chinese text in exported PDFs shows boxes.**
+`reportlab` needs a CJK font: SimSun/YaHei on Windows, Droid/Noto on Linux. Without one it falls back to Helvetica, which cannot render Chinese.
+
+---
+
 ## Roadmap
 
 - [x] v2.0 — Core 5-step flow, local-first compliance
@@ -347,7 +362,9 @@ Contributions are welcome. Please:
 3. Add/update unit tests; ensure the full suite stays green.
 4. Open a PR with a clear description of the change and why.
 
-Run the tests with `python tests/unit/test_<name>.py` before submitting.
+Run the tests with `python -m unittest discover -s tests/unit -t .` before submitting.
+
+For the release checklist (version bump, screenshots, packaging, license audit), see [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ---
 

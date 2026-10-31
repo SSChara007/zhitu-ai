@@ -80,9 +80,12 @@ build/
 dist/_旧_*.exe
 
 # ---------- 文档生成产物 ----------
-# 开源精简：docs/ 仅保留 screenshots/（README 截图）；比赛/内部文档一律不入库
+# 开源精简：docs/ 只保留 screenshots/（README 截图）、HANDOFF.md（交接文档）、
+# RELEASE.md（发布清单）；比赛/内部文档一律不入库
 docs/*
 !docs/screenshots/
+!docs/HANDOFF.md
+!docs/RELEASE.md
 
 # ---------- 内部文件（已从开源仓库移除，杜绝误加回） ----------
 TASKS.md
