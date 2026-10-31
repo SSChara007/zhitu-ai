@@ -15,12 +15,13 @@
 
 | 项 | 值 |
 |---|---|
-| 代码 | `D:\我的项目\zhitu-ai`，HEAD `35cc036`，工作区干净 |
+| 代码 | `D:\我的项目\zhitu-ai`，HEAD `9cab59c`，工作区干净 |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | 8 个 unit 文件 / **93 条用例全过**（0.9 秒，全部 mock，不需要 API Key） |
+| 测试 | 9 个 unit 文件 / **108 条用例全过**（1.0 秒，全部 mock，不需要 API Key） |
 | 应用 | `python app.py` 可启动，实测 `GET /` 200、`GET /kb` 200 |
 | 打包产物 | 已移出源码目录，见 `D:\builds\zhitu-ai\`（exe 76MB / 2026-10-31 重打、旧版留 `_旧_职途AI_20261021.exe`、zip 161MB、build 99MB） |
-| 仓库体量 | 源码目录约 9MB；入库 125 个文件；接手前只有 2 次提交（`a4b8bc1` → `35cc036`），现已拆分提交 |
+| 仓库体量 | 源码 4.1MB（不含 `__pycache__`；含缓存约 9MB）；接手前只有 2 次提交（`a4b8bc1` → `35cc036`），现已按功能拆分提交 |
+| 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型） |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 
 ## 三、常用命令
@@ -34,6 +35,11 @@ python -m unittest discover -s tests\unit -t .
 python app.py
 # 打包（产物在 dist\，注意先确认已清空旧 build\）
 python -m PyInstaller --noconfirm 职途AI.spec
+
+# 每日工单：把仓库真实状态变成"带落点文件 + 验收方式"的待办
+python tools\workplan.py            # 写 opc_reports\workplan_YYYYMMDD.md
+python tools\workplan.py --print    # 只看不写
+python tools\workplan.py --no-tests # 跳过跑测试
 
 # 提交（按功能分批，别一次一个提交塞完）
 git add -A; git commit -m "fix: ..."
@@ -51,6 +57,8 @@ git add -A; git commit -m "fix: ..."
 5. **模型只认 DeepSeek-V3**：换成 V3.2 / R1 这类推理模型，单步 40–100 秒，会直接冲垮交互体验（`config.py` 里有注释警告）。
 6. **不要用字符串替换改代码**：路由与模板里有大量同名片段，替换容易静默改错位置。按行定位、改完立刻跑测试。
 7. **测试必须走 `-m unittest discover`**：以前 README 写的是 `for f in tests/unit/*.py` 逐个跑，在盘根 Python 环境里会集体失败、看起来像"测试全挂"。
+8. **`subprocess(text=True)` 在中文 Windows 上按 GBK 解码**，而 git / unittest 输出是 UTF-8，直接抛 `UnicodeDecodeError`（后台线程崩、结果静默变空）。`tools/workplan.py` 里统一走 `_run()` 强制 `encoding="utf-8", errors="replace"`，新写的脚本别绕开它。
+9. **旧的 OPC 流水线（抓 RSS 的 4 个 Agent 版）不在仓库里**：2026-10 开源清理时按 `.gitignore` 的"内部文件"规则排除，从未进过 git。原始代码只在 `zhitu-ai.zip` 备份里，已解包到 `D:\builds\zhitu-ai\_recovered\`；新版仓库驱动工单是 `tools/workplan.py`，不要指望 `opc_pipeline.py`。
 
 ## 五、隐私与合规红线（发布前逐条核对）
 
@@ -97,9 +105,10 @@ D:\我的项目\zhitu-ai\
   kb.py              知识库注入提示词
   services/          extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
   sitecustomize.py   盘根 Python 的 site-packages 补丁
+  tools/workplan.py  每日工单生成器（仓库驱动，零网络零模型）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        8 个测试文件 / 93 条用例
+  tests/unit/        9 个测试文件 / 108 条用例
 ```
 
 ## 十、怎么继续
