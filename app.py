@@ -4,7 +4,8 @@
 数据合规设计（隐私边界见 README「Privacy & Compliance」）：
 - 所有用户数据只保存在服务器内存（会话 dict）与临时目录（瞬时文件，处理完即删除），
   不落盘、不持久化、不收集身份信息。
-- 仅发起对硅基流动（SiliconFlow）DeepSeek 模型的语义分析调用，结果即为生成内容回传。
+- 仅向你配置的模型服务（硅基流动，或 DeepSeek 官网 —— 见 config.PROVIDER）发起
+  语义分析调用，结果即为生成内容回传；不接第三方、无遥测。
 - 页面全局展示“AI 生成内容仅供参考，请人工复核”警示。
 
 本文件为「入口 + 装配」层（瘦身版）：
@@ -238,6 +239,9 @@ def inject_globals():
         "ai_disclaimer": "AI 生成内容仅供参考，请人工复核。",
         "step_states": step_states,
         "has_api_key": bool(config.SILICONFLOW_API_KEY),
+        # 服务商展示信息（名称/控制台地址/申请提示）：首页「没 Key」引导卡片用，
+        # 跟着当前服务商走，避免写死某一家把用户引到错误的地方申请 Key。
+        "provider": config.provider_info(),
         # 端口从 app.config 读而非模块全局 app_port：pyinstaller/双模块路径下
         # 全局变量可能被 `__main__` 与 `app` 两份各自持有，config 是 Flask 实例
         # 自带的、路由注册到哪个实例就一致；_pick_port 在 __main__ 分支写入。

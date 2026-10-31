@@ -140,6 +140,34 @@ SILICONFLOW_BASE_URL = _RESOLVED["base_url"]
 MODEL_NAME = _RESOLVED["model"]
 PROVIDER = _RESOLVED["provider"]
 
+# 服务商对外展示文案（引导卡片 / check_api_key 共用一份，避免两处说法不一致）。
+_PROVIDER_DISPLAY = {
+    "deepseek": {
+        "key": "deepseek",
+        "name": "DeepSeek 官网",
+        "console_url": "https://platform.deepseek.com/api_keys",
+        "signup_hint": "登录后点「创建 API Key」，复制 sk- 开头的那串",
+    },
+    "siliconflow": {
+        "key": "siliconflow",
+        "name": "硅基流动",
+        "console_url": "https://cloud.siliconflow.cn/account/ak",
+        "signup_hint": "登录后在「API 密钥」里新建一个",
+    },
+}
+
+
+def provider_info(provider: str | None = None) -> dict:
+    """返回当前服务商对用户展示的信息：{key, name, console_url, signup_hint}。
+
+    provider 省略时读模块级 PROVIDER（网页保存 Key 后 reload_api_key 会更新它）。
+    未知值按 siliconflow 回退——与 resolve_provider 的回退规则保持一致。
+    返回副本，调用方修改不会污染模块状态。
+    """
+    name = (provider or PROVIDER or "").strip().lower()
+    return dict(_PROVIDER_DISPLAY.get(name, _PROVIDER_DISPLAY["siliconflow"]))
+
+
 # ---------- 会话配置 ----------
 # 内存会话过期时间（秒）
 SESSION_TTL_SECONDS = 30 * 60
@@ -179,17 +207,13 @@ def reload_api_key() -> str:
 def check_api_key() -> tuple[bool, str]:
     """检查 API Key 是否已配置。返回 (是否可用, 提示信息)。"""
     if not SILICONFLOW_API_KEY:
-        if PROVIDER == "deepseek":
-            hint = (
-                "尚未配置 AI 服务 API Key。\n"
-                "请先在 DeepSeek 开放平台 https://platform.deepseek.com/ 获取，"
-                "然后点击『设置 API Key』填写。"
-            )
-        else:
-            hint = (
-                "尚未配置 AI 服务 API Key。\n"
-                "请先在硅基流动控制台 https://cloud.siliconflow.cn/ 获取，"
-                "然后点击『设置 API Key』填写。"
-            )
+        # 文案统一取自 provider_info()：首页引导卡片和这里说的必须是同一家服务商，
+        # 否则用户会照着提示去申请另一家的 Key（填进来必然 401）。
+        info = provider_info()
+        hint = (
+            "尚未配置 AI 服务 API Key。\n"
+            f"请先打开{info['name']}（{info['console_url']}）："
+            f"{info['signup_hint']}，然后点击『设置 API Key』填写。"
+        )
         return False, hint
     return True, ""

@@ -80,11 +80,17 @@
 {% else %}
   <div class="card" id="apikey-card">
     <h3>🔑 设置 API Key，开始使用</h3>
-    <p class="hint">尚未检测到 AI 服务 Key，请填写你的硅基流动 API Key（获取：<a href="https://cloud.siliconflow.cn/" target="_blank">https://cloud.siliconflow.cn/</a> 控制台 → API 密钥）。Key 仅保存在本机，不会上传。</p>
+    <p class="hint">还没检测到 AI 服务 Key。三步就能开始：</p>
+    <ol class="hint" style="margin:6px 0 10px 18px;line-height:1.9">
+      <li>打开 {{ provider.name }} 控制台：<a href="{{ provider.console_url }}" target="_blank" rel="noopener">{{ provider.console_url }}</a></li>
+      <li>{{ provider.signup_hint }}</li>
+      <li>把 Key 粘贴到下面，点「保存并启动」</li>
+    </ol>
     <form action="{{ url_for('api_key_route') }}" method="post">
       <input type="text" name="api_key" placeholder="sk-xxxxx..." autocomplete="off" style="max-width:420px">
       <button type="submit" class="btn success">保存并启动</button>
     </form>
+    <p class="hint" style="font-size:.9em;opacity:.8">Key 只保存在本机 <code>%USERPROFILE%\.zhitu_ai\config.json</code>，不会上传；随时可以在右上角「重置 API Key」清除。</p>
   </div>
 {% endif %}
 
