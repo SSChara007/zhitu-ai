@@ -42,10 +42,30 @@ def inline_css(html: str) -> str:
     if not css:
         return html
     pattern = re.compile(r'<link[^>]+stylesheet[^>]*>', re.I)
-    return pattern.sub("<style>\n" + css + "\n</style>", html, count=1)
+    html = pattern.sub("<style>\n" + css + "\n</style>", html, count=1)
+    return inline_scripts(html)
 
 
-def shoot(browser: str, html_path: Path, out_path: Path, size: str = "1440,1000") -> bool:
+def inline_scripts(html: str) -> str:
+    """把 /static/js/*.js 的外链脚本内联进来。
+
+    快照是 file:// 打开的，`/static/js/scene.js` 这种绝对路径取不到，
+    背景互动层就会整块缺失——截图和真实页面不一致。内联后一致。
+    """
+    def repl(m: re.Match) -> str:
+        src = m.group(1)
+        if not src.startswith("/static/"):
+            return m.group(0)
+        path = ROOT / src.lstrip("/")
+        if not path.exists():
+            return m.group(0)
+        code = path.read_text(encoding="utf-8", errors="ignore")
+        return "<script>\n" + code + "\n</script>"
+
+    return re.sub(r'<script[^>]+src="([^"]+)"[^>]*>\s*</script>', repl, html)
+
+
+def shoot(browser: str, html_path: Path, out_path: Path, size: str = "1440,1000", scale: int = 1) -> bool:
     """渲染一张。返回是否成功。"""
     profile = tempfile.mkdtemp(prefix="zt_shot_profile_")
     try:
@@ -60,6 +80,7 @@ def shoot(browser: str, html_path: Path, out_path: Path, size: str = "1440,1000"
             "--virtual-time-budget=4000",      # 等 JS 跑完（分数环滚动、懒加载面板）
             f"--user-data-dir={profile}",
             f"--window-size={size}",
+            f"--force-device-scale-factor={scale}",
             f"--screenshot={out_path}",
             html_path.as_uri(),
         ]
@@ -74,6 +95,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("out_dir", help="输出目录")
     parser.add_argument("files", nargs="+", help="HTML 快照文件")
     parser.add_argument("--size", default="1440,1000", help="视口尺寸，如 2560,1350（README 截图用这个）")
+    parser.add_argument("--scale", type=int, default=1, help="设备像素比，2 = 2 倍清晰度（1280 视口出 2560 图）")
     args = parser.parse_args(argv)
 
     out_dir = Path(args.out_dir).resolve()
@@ -90,7 +112,7 @@ def main(argv: list[str]) -> int:
         prepared.write_text(inline_css(src_path.read_text(encoding="utf-8", errors="ignore")), encoding="utf-8")
         try:
             target = out_dir / f"{src_path.stem}.png"
-            if shoot(browser, prepared, target, size=args.size):
+            if shoot(browser, prepared, target, size=args.size, scale=args.scale):
                 print(f"OK {target.name}  {target.stat().st_size // 1024}KB")
                 ok += 1
             else:

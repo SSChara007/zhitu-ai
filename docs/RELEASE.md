@@ -19,7 +19,7 @@
 
 ## 三、README 与截图
 
-- [x] 6 张截图与当前界面一致（`docs/screenshots/`，被 README 引用）——2026-11-01 全部重拍，新合规横幅已生效
+- [x] 6 张截图与当前界面一致（`docs/screenshots/`，被 README 引用）——2026-11-01 两轮重拍：第二轮按加宽后的布局与背景互动层重出，渲染参数 `--size 1280,800 --scale 2`（首页 `1280,1000`），面试页需单独跑 `shot_interview.js` 抓"答题中"那一屏
 - [ ] 快速开始能照着走通（`pip install -r requirements.txt` → `python app.py`）
 - [x] 打包命令与产物大小描述准确（exe ≈ 76MB，实测 76.06MB）
 - [x] 中英双版 README 的"隐私"段表述一致（均已写明第三处落盘：可选的本地复盘）
