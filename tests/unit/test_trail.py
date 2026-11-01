@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from store import history, trail  # noqa: E402
+from store.jsonfile import write_json_atomic  # noqa: E402
 from store.paths import history_path, trail_path  # noqa: E402
 
 _QUESTIONS = [{"id": "q1", "category": "行为面", "q": "讲一个你独立解决的难题。"}]
@@ -43,19 +44,38 @@ class TrailStoreTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_append_then_load_keeps_full_fields(self):
-        saved = trail.append("interview", 58, "后端开发实习生")
+        saved = trail.append(
+            "interview", 58, "后端开发实习生", mode="deep", question_count=6
+        )
 
         self.assertEqual(
-            set(saved), {"id", "created_at", "kind", "score", "job_title"}
+            set(saved),
+            {
+                "id", "event_id", "created_at", "kind", "score", "job_title",
+                "source_id", "app_version", "model", "mode", "question_count",
+                "cache_hit",
+            },
         )
         self.assertEqual(len(saved["id"]), 12)
         self.assertEqual(saved["kind"], "interview")
         self.assertEqual(saved["score"], 58)
         self.assertEqual(saved["job_title"], "后端开发实习生")
+        self.assertEqual(saved["source_id"], "self")
+        self.assertEqual(saved["event_id"], saved["event_id"].lower())
+        self.assertEqual(len(saved["event_id"]), 32, "event_id 应为 uuid4().hex")
+        self.assertEqual(saved["mode"], "deep")
+        self.assertEqual(saved["question_count"], 6)
+        self.assertFalse(saved["cache_hit"])
         # created_at 是可解析的 ISO 时间（本地时间）
         time.strptime(saved["created_at"], "%Y-%m-%dT%H:%M:%S")
 
-        self.assertEqual(trail.load_all(), [saved])
+        loaded = trail.load_all()
+        self.assertEqual(len(loaded), 1)
+        self.assertEqual(loaded[0]["event_id"], saved["event_id"])
+        self.assertFalse(loaded[0]["legacy"], "带 app_version 的新点不是 legacy")
+        self.assertEqual(
+            {k: loaded[0][k] for k in saved}, saved
+        )
         self.assertEqual(trail_path(), os.path.join(self._tmp.name, "trail.json"))
         self.assertTrue(os.path.exists(trail_path()))
 
@@ -64,6 +84,31 @@ class TrailStoreTest(unittest.TestCase):
             raw = f.read()
         self.assertNotIn("resume", raw)
         self.assertNotIn("简历", raw)
+
+    def test_legacy_point_is_normalized_on_read_not_migrated(self):
+        """v3.0 前的老点：读时补默认值并标 legacy，但磁盘原样不动。"""
+        old = {
+            "id": "old123",
+            "created_at": "2026-10-01T10:00:00",
+            "kind": "diagnosis",
+            "score": 70,
+            "job_title": "旧岗位",
+        }
+        write_json_atomic(trail_path(), [old])
+
+        loaded = trail.load_all()[0]
+        self.assertTrue(loaded["legacy"])
+        self.assertEqual(loaded["event_id"], "")
+        self.assertEqual(loaded["source_id"], "self")
+        self.assertEqual(loaded["app_version"], "")
+        self.assertIsNone(loaded["question_count"])
+        self.assertFalse(loaded["cache_hit"])
+
+        # append 只追加新点，不把老记录迁移成新 schema
+        trail.append("interview", 80)
+        with open(trail_path(), "r", encoding="utf-8") as f:
+            persisted = json.load(f)
+        self.assertEqual(persisted[0], old)
 
     def test_score_is_coerced_to_int_in_0_100(self):
         cases = [("85", 85), (999, 100), (-3, 0), (None, 0), ("脏值", 0), (85.7, 85)]
@@ -159,7 +204,9 @@ class TrailStoreTest(unittest.TestCase):
 
         # 损坏文件不阻断后续追加：读失败按空轨迹处理，重新写合法文件
         saved = trail.append("diagnosis", 60)
-        self.assertEqual(trail.load_all(), [saved])
+        loaded = trail.load_all()
+        self.assertEqual({k: loaded[0][k] for k in saved}, saved)
+        self.assertFalse(loaded[0]["legacy"])
 
     def test_delete_all_returns_removed_count(self):
         trail.append("interview", 58)
@@ -173,7 +220,14 @@ class TrailStoreTest(unittest.TestCase):
         with open(trail_path(), "r", encoding="utf-8") as f:
             data = json.load(f)
         self.assertIsInstance(data, list)
-        self.assertEqual(set(data[0]), {"id", "created_at", "kind", "score", "job_title"})
+        self.assertEqual(
+            set(data[0]),
+            {
+                "id", "event_id", "created_at", "kind", "score", "job_title",
+                "source_id", "app_version", "model", "mode", "question_count",
+                "cache_hit",
+            },
+        )
         self.assertNotIn("resume", json.dumps(data, ensure_ascii=False))
 
 
@@ -244,7 +298,9 @@ class TrailRouteTest(unittest.TestCase):
             r = self.client.post("/interview/submit")
 
         self.assertEqual(r.status_code, 200)
-        append.assert_called_once_with("interview", 85, "后端开发实习生")
+        append.assert_called_once_with(
+            "interview", 85, "后端开发实习生", mode="deep", question_count=1
+        )
 
     def test_diagnosis_appends_its_score(self):
         self._seed(resume_plain="张三 计算机 本科")
@@ -255,7 +311,7 @@ class TrailRouteTest(unittest.TestCase):
             r = self.client.get("/resume/diagnosis")
 
         self.assertEqual(r.status_code, 200)
-        append.assert_called_once_with("diagnosis", 68, "")
+        append.assert_called_once_with("diagnosis", 68, "", cache_hit=False)
 
     def test_submit_still_renders_report_when_trail_write_fails(self):
         """写轨迹只是统计旁路：磁盘异常绝不能把报告页变成 500。"""

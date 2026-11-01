@@ -34,3 +34,13 @@ def history_path() -> str:
 def trail_path() -> str:
     """分数轨迹（只有分数/时间/岗位）的绝对路径。"""
     return os.path.join(data_dir(), "trail.json")
+
+
+def pilot_files_path() -> str:
+    """试点导入文件台账（只记 sha256 与结果，不存文件原文）。"""
+    return os.path.join(data_dir(), "pilot_files.json")
+
+
+def pilot_events_path() -> str:
+    """合并后的外部事件（JSON Lines；不含本机 self 事件）。"""
+    return os.path.join(data_dir(), "pilot_events.jsonl")

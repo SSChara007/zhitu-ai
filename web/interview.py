@@ -225,6 +225,8 @@ def register(app, deps=None):
             "interview",
             report.get("overall_score"),
             job_title_from_jd(data.get("jd")),
+            mode=data.get("followup_mode") or "deep",
+            question_count=len(questions),
         )
         # 新报告 → 旧的逐题训练对话失效（重新开练）
         data.pop("train", None)

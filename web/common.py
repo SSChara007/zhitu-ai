@@ -42,16 +42,19 @@ def job_title_from_jd(jd, limit: int = 40) -> str:
     return ""
 
 
-def safe_append_trail(kind: str, score, job_title: str = "") -> None:
+def safe_append_trail(kind: str, score, job_title: str = "", **extra) -> None:
     """成功后追加一个分数点；任何异常都吞掉，绝不影响主流程。
 
     分数轨迹只是成长曲线的底料。磁盘满/无权限/文件被占用时，用户仍然应该
     正常拿到面试报告或诊断结果——统计失败是次要问题，不能让它变成 500。
+
+    **extra 原样转给 store.trail.append（mode / question_count / cache_hit）。
+    旧调用不传这些参数也完全不受影响。
     """
     try:
         from store import trail
 
-        trail.append(kind, score, job_title)
+        trail.append(kind, score, job_title, **extra)
     except Exception:
         pass
 

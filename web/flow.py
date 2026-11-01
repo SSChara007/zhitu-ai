@@ -51,7 +51,9 @@ def register(app, deps=None):
             return _flash_redirect(str(e), "resume_page")
         data["diagnosis"] = result
         # 诊断成功即累积一个分数点（成长曲线的另一条线）。写入失败不影响诊断结果。
-        safe_append_trail("diagnosis", result.get("score"))
+        # cache_hit 必须带出去：同一份简历第二次诊断只是复用结果，不该在试点汇总里
+        # 被当成「又做了一次练习」拉高样本量。
+        safe_append_trail("diagnosis", result.get("score"), cache_hit=_hit)
         elapsed = round(time.time() - t0, 1)
         return render_template("diagnosis.html", diagnosis=result, elapsed=elapsed)
 

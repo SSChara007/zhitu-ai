@@ -162,7 +162,12 @@ def register(app, deps=None):
             if _cachedD:
                 runlog.record("diagnose", duration_ms=0, ok=True, cache_hit=True)
         # 异步诊断与同步路由同一口径：成功即记一个分数点；写失败不影响结果。
-        safe_append_trail("diagnosis", (data.get("diagnosis") or {}).get("score"))
+        # 缓存命中同样要标出来，否则试点汇总会把「复用结果」重复计入样本。
+        safe_append_trail(
+            "diagnosis",
+            (data.get("diagnosis") or {}).get("score"),
+            cache_hit=_cachedD,
+        )
         if _cachedD:
             thinking.mark_cached(task_id)
         thinking.set_stage(task_id, 2)
@@ -257,10 +262,13 @@ def register(app, deps=None):
         with runlog.action("evaluate"):
             data["report"] = evaluate_answers(questions, answers)
         # 异步评估与同步 /interview/submit 同一口径：成功后累积面试分数。
+        # mode/question_count 让汇总能区分「深度追问」与「快速模式」的样本构成。
         safe_append_trail(
             "interview",
             (data.get("report") or {}).get("overall_score"),
             job_title_from_jd(data.get("jd")),
+            mode=data.get("followup_mode") or "deep",
+            question_count=len(questions),
         )
         data.pop("train", None)          # 对齐同步路径 web/interview.py 的 interview_submit，避免旧深度训练残留
         thinking.set_stage(task_id, 2)
