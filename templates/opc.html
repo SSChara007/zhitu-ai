@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}开发者端{% endblock %}
+{% block content %}
+<style>
+  /* 开发者端样式：只在本页生效，颜色/间距/圆角全部复用 :root 里已有的 token，
+     不新增一套配色。红/黄/绿沿用 .badge.red / --warn-* / --primary。 */
+  .opc-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4);
+  }
+  .opc-head h2 { margin: 0; }
+  .opc-mode-line {
+    margin-top: var(--space-2);
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-pill);
+    color: var(--primary-dark, #67e8f9);
+    background: rgba(34,211,238,.08);
+    font-size: var(--fs-sm); font-weight: 600;
+  }
+  .opc-mode-line .opc-dot { width: 8px; height: 8px; }
+
+  .opc-preflight {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-2); margin: var(--space-3) 0 var(--space-5);
+  }
+  .opc-check {
+    display: flex; align-items: flex-start; gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03);
+  }
+  .opc-dot {
+    flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%;
+    margin-top: 7px; background: var(--primary);
+    box-shadow: 0 0 8px var(--primary-glow);
+  }
+  .opc-check.amber .opc-dot { background: var(--warn-border); box-shadow: 0 0 8px rgba(245,158,11,.5); }
+  .opc-check.red .opc-dot { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,.55); }
+  .opc-check-label { font-size: var(--fs-sm); font-weight: 700; color: var(--text); }
+  .opc-check-msg { font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.6; }
+  .opc-check.red .opc-check-msg { color: #fca5a5; }
+  .opc-check.amber .opc-check-msg { color: var(--warn-text); }
+
+  .opc-stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: var(--space-3); margin-bottom: var(--space-5);
+  }
+  .opc-stat {
+    padding: var(--space-4);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+    background: rgba(255,255,255,.04);
+  }
+  .opc-stat-label { font-size: var(--fs-sm); color: var(--text-muted); }
+  .opc-stat-value { font-size: 30px; font-weight: 800; line-height: 1.3; color: var(--primary-dark, #67e8f9); }
+  .opc-stat-sub { font-size: var(--fs-xs); color: var(--color-hint); }
+
+  .opc-sec-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2);
+  }
+  .opc-sec-head h3 { margin: 0; }
+
+  .opc-table td, .opc-table th { padding: var(--space-2) var(--space-3); }
+  .opc-table tr.opc-fail td { color: #fca5a5; }
+  .opc-ts { white-space: nowrap; color: var(--text-muted); font-size: var(--fs-sm); }
+  .opc-note { color: var(--color-hint); font-size: var(--fs-sm); }
+
+  .opc-entries {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: var(--space-3); margin-top: var(--space-4);
+  }
+  .opc-entry {
+    display: block; padding: var(--space-4);
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+    background: rgba(255,255,255,.04); text-decoration: none; color: var(--text);
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .opc-entry:hover { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.06); }
+  .opc-entry-title { font-weight: 700; font-size: var(--fs-md); }
+  .opc-entry-desc { font-size: var(--fs-xs); color: var(--color-hint); margin-top: var(--space-1); }
+  .opc-entry-tag { font-size: var(--fs-xs); color: var(--warn-text); }
+</style>
+
+<div class="card">
+  <div class="opc-head">
+    <div>
+      <h2>🛠 开发者端</h2>
+      <div class="opc-mode-line"><span class="opc-dot"></span>开发者端 · 只在 --dev 启动时存在</div>
+    </div>
+    <p class="hint" style="margin:0;max-width:360px">
+      本地运行账本，只记动作、耗时与成败；不记录提示词、回答、简历或 JD 的任何片段。
+    </p>
+  </div>
+
+  {# 1. 演示预检条：五个状态点 #}
+  <div class="opc-preflight">
+    {% for c in preflight %}
+    <div class="opc-check {{ c.level }}">
+      <span class="opc-dot"></span>
+      <div>
+        <div class="opc-check-label">{{ c.label }}</div>
+        <div class="opc-check-msg">{{ c.message }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {# 2. 三个数字卡：今日调用 / 缓存命中率 / 平均响应 #}
+  <div class="opc-stats">
+    <div class="opc-stat">
+      <div class="opc-stat-label">今日调用</div>
+      <div class="opc-stat-value">{{ stats.calls }}</div>
+      <div class="opc-stat-sub">成功 {{ stats.success }} · 失败 {{ stats.failed }}</div>
+    </div>
+    <div class="opc-stat">
+      <div class="opc-stat-label">缓存命中率</div>
+      <div class="opc-stat-value">{{ stats.hit_rate }}%</div>
+      <div class="opc-stat-sub">命中 {{ stats.hits }} / 事件 {{ stats.events }}</div>
+    </div>
+    <div class="opc-stat">
+      <div class="opc-stat-label">平均响应</div>
+      <div class="opc-stat-value">{% if stats.calls %}{{ stats.avg_ms }}<span style="font-size:15px;font-weight:600"> ms</span>{% else %}—{% endif %}</div>
+      <div class="opc-stat-sub">最慢一次 {% if stats.calls %}{{ stats.max_ms }} ms{% else %}—{% endif %}</div>
+    </div>
+  </div>
+
+  {# 3. 运行账本：失败行标红，缓存行标「命中」 #}
+  <div class="opc-sec-head">
+    <h3>运行账本</h3>
+    <span class="hint">最近 {{ ledger_limit }} 条 · 数据来自 %USERPROFILE%\.zhitu_ai\runlog.jsonl</span>
+  </div>
+  {% if ledger %}
+  <table class="opc-table">
+    <thead>
+      <tr>
+        <th>时间</th><th>动作</th><th>耗时</th><th>结果</th>
+        <th>失败类型</th><th>缓存</th><th>备注</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in ledger %}
+      <tr class="{{ 'opc-fail' if not r.ok else '' }}">
+        <td class="opc-ts">{{ r.ts|replace('T', ' ') }}</td>
+        <td>{{ r.action }}</td>
+        <td>{{ r.duration_ms }} ms</td>
+        <td>
+          {% if r.ok %}<span class="badge green">成功</span>
+          {% else %}<span class="badge red">失败</span>{% endif %}
+        </td>
+        <td>{{ r.error_kind or '—' }}</td>
+        <td>{% if r.cache_hit %}<span class="badge blue">命中</span>{% else %}—{% endif %}</td>
+        <td class="opc-note">{{ r.note or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint" style="margin:var(--space-4) 0">
+    还没有记录。在开发者模式下调用一次模型（诊断、匹配、出题等），这里就会出现一行。
+  </p>
+  {% endif %}
+
+  {# 4. 三个后续子页入口：先占位，后面几块再实现 #}
+  <div class="opc-entries">
+    <a class="opc-entry" href="/__dev/pilot">
+      <div class="opc-entry-title">试点数据</div>
+      <div class="opc-entry-desc">上传/诊断/匹配的试点统计与真实样例回放。</div>
+      <div class="opc-entry-tag">待第 2 块实现</div>
+    </a>
+    <a class="opc-entry" href="/__dev/questions">
+      <div class="opc-entry-title">出题质量</div>
+      <div class="opc-entry-desc">题库骨架命中率、模型改写通过率与兜底条数。</div>
+      <div class="opc-entry-tag">待第 3 块实现</div>
+    </a>
+    <a class="opc-entry" href="/__dev/kb">
+      <div class="opc-entry-title">知识库</div>
+      <div class="opc-entry-desc">三库 schema、命中预览与开发者侧编辑入口。</div>
+      <div class="opc-entry-tag">待第 4 块实现</div>
+    </a>
+  </div>
+</div>
+{% endblock %}

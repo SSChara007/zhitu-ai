@@ -382,6 +382,24 @@ web.system.register(app, deps=_APP_DEPS)
 routes_analyze.register(app, deps=_APP_DEPS)
 
 
+def _register_dev_console(app, deps=None) -> bool:
+    """开发者端门控：关闭时连模块都不 import，/__dev 不存在 → 标准 404。
+
+    为什么把 import 放进函数：只要顶层写了 `import web.opc`，无论是否注册，
+    模块里的路由/模板路径/依赖就已经进了进程；「门控」就只剩下一个 URL 判断，
+    以后任何一次误注册都会把开发者端暴露给普通用户。
+    """
+    if not config.DEV_MODE:
+        return False
+    import web.opc
+
+    web.opc.register(app, deps=deps or _APP_DEPS)
+    return True
+
+
+_DEV_CONSOLE_ON = _register_dev_console(app, _APP_DEPS)
+
+
 # ---------- 入口 ----------
 if __name__ == "__main__":
     # 打包 exe / 源码运行：无论是否有 Key，服务都照常启动。
@@ -400,6 +418,16 @@ if __name__ == "__main__":
             f"已自动改用端口 {port} 启动。\n\n"
             "为避免误连旧缓存，建议：关闭之前打开的所有职途AI窗口，再重新双击启动。",
         )
+
+    # 开发者端提示：只在门控真的打开时打印，避免普通用户误以为进了开发模式。
+    # 打包 exe 是 --windowed（无控制台），这行看不到；因此 /__dev 页面顶部还有
+    # 一条常驻的「开发者端 · 只在 --dev 启动时存在」，两种运行方式都不会误判。
+    if config.DEV_MODE:
+        print("", flush=True)
+        print("=" * 64, flush=True)
+        print(f"[DEV] 开发者端已开启：http://127.0.0.1:{port}/__dev", flush=True)
+        print("      这是开发模式；不带 --dev 或 ZT_DEV=1 启动时该地址不存在。", flush=True)
+        print("=" * 64, flush=True)
 
     # 打包/常驻运行时自动打开浏览器（选中端口）；debug 模式不自动开（便于开发）
     if not app.debug:

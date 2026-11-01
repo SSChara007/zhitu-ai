@@ -9,7 +9,7 @@ import time
 
 from flask import redirect, render_template, request, session as flask_session, url_for
 
-from services import cache_util
+from services import cache_util, runlog
 from services.session_keys import invalidate
 from services.viz import health_card
 from web.common import safe_append_trail, unpack_deps
@@ -41,7 +41,12 @@ def register(app, deps=None):
         sid = flask_session.get("sid")
         t0 = time.time()
         try:
-            result, _hit = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
+            # action 只是给运行账本标动作：命中缓存时没有 chat 调用，由这里补记一行
+            # cache_hit（duration_ms=0）；未命中时由 llm.chat 自己记录真实耗时。
+            with runlog.action("diagnose"):
+                result, _hit = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
+                if _hit:
+                    runlog.record("diagnose", duration_ms=0, ok=True, cache_hit=True)
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
         data["diagnosis"] = result
@@ -126,7 +131,10 @@ def register(app, deps=None):
             cache_util.drop_sid(sid)
         t0 = time.time()
         try:
-            result, _hit = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
+            with runlog.action("match"):
+                result, _hit = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
+                if _hit:
+                    runlog.record("match", duration_ms=0, ok=True, cache_hit=True)
         except LLMError as e:
             return _flash_redirect(str(e), "jd_page")
         data["jd"] = jd

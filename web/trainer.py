@@ -10,7 +10,7 @@ data["train"] 完全隔离。
 """
 from flask import jsonify, redirect, render_template, request, url_for
 
-from services import trainer
+from services import runlog, trainer
 from services.trainer import CATEGORIES, FOLLOWUP_LIMIT
 from web.common import unpack_deps
 
@@ -152,7 +152,10 @@ def register(app, deps=None):
         text = (request.form.get("answer") or "").strip()
         if not text:
             return _flash_redirect("还没写内容，写一句再提交吧。", "train_question")
-        trainer.submit(data, text)
+        # 训练场的首答/追问答都会做一次「还要不要追问」的模型判定；
+        # 跳过/已达轮数上限时不会调模型，因此也不会产生账本行。
+        with runlog.action("followup"):
+            trainer.submit(data, text)
         data["trainer"] = state
         return redirect(url_for("train_question"))
 
@@ -182,7 +185,8 @@ def register(app, deps=None):
         from services.interview import generate_model_answer
 
         try:
-            answer = generate_model_answer(state.get("q") or {}, state.get("turns") or [])
+            with runlog.action("answer"):
+                answer = generate_model_answer(state.get("q") or {}, state.get("turns") or [])
         except LLMError as e:
             return jsonify({"error": str(e)}), 502
         if not answer:

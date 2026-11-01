@@ -20,6 +20,7 @@ from flask import (
     url_for,
 )
 
+from services import runlog
 from services.session_keys import invalidate
 from web.common import job_title_from_jd, safe_append_trail
 
@@ -123,8 +124,12 @@ def register(app, deps=None):
         data["trunc_note"] = trunc_note(len(raw))
         _invalidate_after_resume(data)
         thinking.set_stage(task_id, 1)
-        # 缓存命中时跳过真实抽取（同 sid 同简历二次进入直接复用）
-        structured, _cached = cache_util.cached(sid, "extract", (raw,), lambda: extract_structured(raw))
+        # 缓存命中时跳过真实抽取（同 sid 同简历二次进入直接复用）。
+        # 命中分支没有 chat 调用，由这里补记一行 cache_hit；未命中由 llm.chat 记录。
+        with runlog.action("extract"):
+            structured, _cached = cache_util.cached(sid, "extract", (raw,), lambda: extract_structured(raw))
+            if _cached:
+                runlog.record("extract", duration_ms=0, ok=True, cache_hit=True)
         if _cached:
             thinking.mark_cached(task_id)
         # 大模型返回后、写结果前，推进到「匹配知识库/生成结果」阶段，
@@ -152,7 +157,10 @@ def register(app, deps=None):
             raise LLMError("请先上传简历。", kind="error")
         thinking.set_stage(task_id, 1)
         # 缓存命中时跳过真实诊断（同简历二次诊断直接复用）
-        data["diagnosis"], _cachedD = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
+        with runlog.action("diagnose"):
+            data["diagnosis"], _cachedD = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
+            if _cachedD:
+                runlog.record("diagnose", duration_ms=0, ok=True, cache_hit=True)
         # 异步诊断与同步路由同一口径：成功即记一个分数点；写失败不影响结果。
         safe_append_trail("diagnosis", (data.get("diagnosis") or {}).get("score"))
         if _cachedD:
@@ -181,7 +189,10 @@ def register(app, deps=None):
             # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废
             invalidate(data, "jd")
         # 缓存命中时跳过真实匹配（同简历+同 JD 二次匹配直接复用）
-        data["match"], _cachedM = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
+        with runlog.action("match"):
+            data["match"], _cachedM = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
+            if _cachedM:
+                runlog.record("match", duration_ms=0, ok=True, cache_hit=True)
         if _cachedM:
             thinking.mark_cached(task_id)
         thinking.set_stage(task_id, 2)
@@ -202,7 +213,10 @@ def register(app, deps=None):
             raise LLMError("请先粘贴岗位 JD。", kind="error")
         thinking.set_stage(task_id, 1)
         # 缓存命中时跳过真实生成（同简历+同 JD 二次生成直接复用）
-        data["questions"], _cachedQ = cache_util.cached(sid, "questions", (plain, jd), lambda: generate_questions(plain, jd))
+        with runlog.action("questions"):
+            data["questions"], _cachedQ = cache_util.cached(sid, "questions", (plain, jd), lambda: generate_questions(plain, jd))
+            if _cachedQ:
+                runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
         if _cachedQ:
             thinking.mark_cached(task_id)
         # 新题目 → 初始化逐题对话状态、失效旧回答/旧报告/旧训练
@@ -240,7 +254,8 @@ def register(app, deps=None):
 
         thinking.set_stage(task_id, 1)
         data["answers"] = answers
-        data["report"] = evaluate_answers(questions, answers)
+        with runlog.action("evaluate"):
+            data["report"] = evaluate_answers(questions, answers)
         # 异步评估与同步 /interview/submit 同一口径：成功后累积面试分数。
         safe_append_trail(
             "interview",
@@ -262,7 +277,8 @@ def register(app, deps=None):
         if not plain:
             raise LLMError("请先上传简历。", kind="error")
         thinking.set_stage(task_id, 1)
-        data["optimized"] = optimize_resume(plain, jd)
+        with runlog.action("optimize"):
+            data["optimized"] = optimize_resume(plain, jd)
         thinking.set_stage(task_id, 2)
         return url_for("optimize_result")
 
@@ -277,7 +293,8 @@ def register(app, deps=None):
             raise LLMError("请至少填写一个板块（基本信息/教育/经历/技能/奖项/自我评价）。", kind="error")
         data = _session_data(sid)
         thinking.set_stage(task_id, 1)
-        text = build_resume(answers)
+        with runlog.action("build"):
+            text = build_resume(answers)
         thinking.set_stage(task_id, 2)
         data["resume_plain"] = text
         data["resume_raw"] = text

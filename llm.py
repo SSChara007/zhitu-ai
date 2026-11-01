@@ -9,12 +9,16 @@ import re
 import time
 
 import config
+from services import runlog
 
 # 统一错误类型：给前端展示可读信息
 class LLMError(Exception):
-    def __init__(self, message: str, kind: str = "error"):
+    def __init__(self, message: str, kind: str = "error", *, detail: str = ""):
         super().__init__(message)
         self.kind = kind  # "no_key" | "auth" | "quota" | "network" | "timeout" | "error"
+        # detail 只给运行账本用：kind 表达「怎么失败」，detail 进一步区分
+        # 空响应 / JSON 截断（两者在 kind 上都是 error，但排查方式完全不同）。
+        self.detail = detail
 
 
 _client = None
@@ -85,6 +89,16 @@ def _parse_content(raw: str):
     return str(raw)
 
 
+def _elapsed_ms(started: float) -> int:
+    """本次调用的墙钟耗时（毫秒）。只给账本用，不参与业务判断。"""
+    return max(0, round((time.perf_counter() - started) * 1000))
+
+
+def _retry_note(retries: int) -> str:
+    """账本备注：只在真的发生预算翻倍时写，正常一次过留空。"""
+    return f"重试 {retries} 次" if retries else ""
+
+
 def chat(
     system: str,
     user: str,
@@ -105,56 +119,98 @@ def chat(
     Returns:
         模型生成的文本。json_mode=True 时可能返回包在 ```json 代码块中的文本，
         由调用方自行解析剥离。
+
+    运行账本：调用方用 `with runlog.action("diagnose"):` 包住，这里就能拿到动作名；
+    一次调用只记一行（含预算翻倍重试的次数），不改函数签名。
     """
-    client = _get_client()
+    started = time.perf_counter()
+    action_name = runlog.current_action() or "llm"
+    retries = 0
+    try:
+        client = _get_client()
 
-    kwargs = dict(
-        model=config.MODEL_NAME,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
-    if json_mode:
-        kwargs["response_format"] = {"type": "json_object"}
+        kwargs = dict(
+            model=config.MODEL_NAME,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
 
-    last_err = None
-    for attempt in range(config.LLM_MAX_RETRIES):
-        try:
-            resp = client.chat.completions.create(**kwargs)
-            text = _parse_content(resp.choices[0].message)
-            budget = kwargs.get("max_tokens", 0)
+        last_err = None
+        for attempt in range(config.LLM_MAX_RETRIES):
+            try:
+                resp = client.chat.completions.create(**kwargs)
+                text = _parse_content(resp.choices[0].message)
+                budget = kwargs.get("max_tokens", 0)
 
-            # 两种情况都是"输出预算不够"，翻倍重试，最多到 4000：
-            #   1) 空响应：实测 DeepSeek 官网 deepseek-flash 在 max_tokens=700 时
-            #      对诊断提示词直接返回空串（同样提示词 1600 才出结果）。
-            #   2) JSON 被截断：结尾没有 } 或 ]，解析必然失败（长报告最容易踩）。
-            empty = not (text or "").strip()
-            truncated = bool(json_mode and text) and not text.strip().endswith(("}", "]"))
-            if (empty or truncated) and budget < 4000:
-                last_err = RuntimeError("模型输出被截断或为空（输出预算不足）")
-                kwargs["max_tokens"] = min(budget * 2 or 2000, 4000)
-                continue
+                # 两种情况都是"输出预算不够"，翻倍重试，最多到 4000：
+                #   1) 空响应：实测 DeepSeek 官网 deepseek-flash 在 max_tokens=700 时
+                #      对诊断提示词直接返回空串（同样提示词 1600 才出结果）。
+                #   2) JSON 被截断：结尾没有 } 或 ]，解析必然失败（长报告最容易踩）。
+                empty = not (text or "").strip()
+                truncated = bool(json_mode and text) and not text.strip().endswith(("}", "]"))
+                if (empty or truncated) and budget < 4000:
+                    last_err = RuntimeError("模型输出被截断或为空（输出预算不足）")
+                    kwargs["max_tokens"] = min(budget * 2 or 2000, 4000)
+                    retries += 1
+                    continue
 
-            if empty:
-                raise LLMError(
-                    "AI 没有返回内容，请重试；若反复出现，请把 SILICONFLOW_MODEL 换成更快的模型。",
-                    kind="error",
+                if empty:
+                    raise LLMError(
+                        "AI 没有返回内容，请重试；若反复出现，请把 SILICONFLOW_MODEL 换成更快的模型。",
+                        kind="error",
+                        detail="empty",
+                    )
+                if truncated:
+                    # 预算已经到顶仍被截断：这段 JSON 调用方一定解析不了，按失败上报，
+                    # 不再把半截文本当成成功（账本里也能直接看出是 truncated 而不是 shape）。
+                    raise LLMError(
+                        "AI 输出被截断（内容超长），请重试或缩短输入。",
+                        kind="error",
+                        detail="truncated",
+                    )
+                runlog.record(
+                    action_name,
+                    duration_ms=_elapsed_ms(started),
+                    ok=True,
+                    note=_retry_note(retries),
                 )
-            return text
-        except LLMError:
-            raise  # 我们自己的错误直接抛出
-        except Exception as e:
-            last_err = e
-            # 401 类鉴权错误不重试，直接抛出
-            if "401" in str(e):
-                raise _normalize_error(e)
-            if attempt < config.LLM_MAX_RETRIES - 1:
-                time.sleep(1.5 * (attempt + 1))
-    raise _normalize_error(last_err)
-
+                return text
+            except LLMError:
+                raise  # 我们自己的错误直接抛出
+            except Exception as e:
+                last_err = e
+                # 401 类鉴权错误不重试，直接抛出
+                if "401" in str(e):
+                    raise _normalize_error(e)
+                if attempt < config.LLM_MAX_RETRIES - 1:
+                    time.sleep(1.5 * (attempt + 1))
+        raise _normalize_error(last_err)
+    except LLMError as e:
+        # 失败也记一行：error_kind 从 LLMError 的 kind/detail 与文案收敛，
+        # 账本只留分类，不留模型返回的正文。
+        runlog.record(
+            action_name,
+            duration_ms=_elapsed_ms(started),
+            ok=False,
+            error_kind=runlog.error_kind_for(e),
+            note=_retry_note(retries),
+        )
+        raise
+    except Exception:
+        runlog.record(
+            action_name,
+            duration_ms=_elapsed_ms(started),
+            ok=False,
+            error_kind="other",
+            note=_retry_note(retries),
+        )
+        raise
 
 def reset_client():
     """清空缓存的 OpenAI 客户端（更换/重置 API Key 后调用，使新 Key 立即生效）。"""
@@ -171,9 +227,16 @@ def chat_stream(system: str, user: str, *, max_tokens: int = 800, temperature: f
 
     注意：流式不做「空响应翻倍重试」——一旦已经吐字出去就没法重来。所以调用方
     要给足预算（这里默认 800），并且自己处理异常（抛 LLMError）。
+
+    运行账本：在 finally 里记一行。调用方提前停止消费/关闭生成器时也会记，
+    此时 ok=True——流已经开始且没有抛错，按「这次调用没失败」处理。
     """
-    client = _get_client()
+    started = time.perf_counter()
+    action_name = runlog.current_action() or "llm"
+    ok = True
+    error_kind = ""
     try:
+        client = _get_client()
         stream = client.chat.completions.create(
             model=config.MODEL_NAME,
             messages=[
@@ -192,10 +255,22 @@ def chat_stream(system: str, user: str, *, max_tokens: int = 800, temperature: f
             piece = getattr(delta, "content", None) if delta is not None else None
             if piece:
                 yield piece
-    except LLMError:
+    except LLMError as e:
+        ok = False
+        error_kind = runlog.error_kind_for(e)
         raise
     except Exception as exc:  # 网络/鉴权/超时统一归一化
-        raise _normalize_error(exc)
+        ok = False
+        err = _normalize_error(exc)
+        error_kind = runlog.error_kind_for(err)
+        raise err
+    finally:
+        runlog.record(
+            action_name,
+            duration_ms=_elapsed_ms(started),
+            ok=ok,
+            error_kind=error_kind,
+        )
 
 
 # ---------- 公共工具：JSON 兜底解析 ----------

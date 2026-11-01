@@ -10,6 +10,7 @@ import time
 
 from flask import redirect, render_template, request, session as flask_session, url_for
 
+from services import runlog
 from services.export import text_to_docx, text_to_pdf
 from services.session_keys import invalidate
 from web.common import download_bytes, unpack_deps
@@ -128,7 +129,8 @@ def register(app, deps=None):
 
         t0 = time.time()
         try:
-            structured = extract_structured(raw)
+            with runlog.action("extract"):
+                structured = extract_structured(raw)
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
         data["structured"] = structured
@@ -244,7 +246,8 @@ def register(app, deps=None):
 
         t0 = time.time()
         try:
-            text = build_resume(answers)
+            with runlog.action("build"):
+                text = build_resume(answers)
         except LLMError as e:
             return _flash_redirect(str(e), "resume_build_start")
         data["resume_plain"] = text
@@ -300,7 +303,8 @@ def register(app, deps=None):
 
         t0 = time.time()
         try:
-            optimized = optimize_resume(plain, jd)
+            with runlog.action("optimize"):
+                optimized = optimize_resume(plain, jd)
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
         data["optimized"] = optimized

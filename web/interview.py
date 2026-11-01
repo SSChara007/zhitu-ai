@@ -13,7 +13,7 @@ import time
 
 from flask import jsonify, redirect, render_template, request, session as flask_session, url_for
 
-from services import cache_util
+from services import cache_util, runlog
 from services.interview import FOLLOWUP_LIMITS, init_state
 from services.interview_flow import (
     advance,
@@ -64,9 +64,12 @@ def register(app, deps=None):
         sid = flask_session.get("sid")
         t0 = time.time()
         try:
-            questions, _hit = cache_util.cached(
-                sid, "questions", (plain, jd), lambda: generate_questions(plain, jd)
-            )
+            with runlog.action("questions"):
+                questions, _hit = cache_util.cached(
+                    sid, "questions", (plain, jd), lambda: generate_questions(plain, jd)
+                )
+                if _hit:
+                    runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
         except LLMError as e:
             return _flash_redirect(str(e), "jd_page")
         data["questions"] = questions
@@ -134,7 +137,10 @@ def register(app, deps=None):
         text = (request.form.get("answer", "") or "").strip()
         if not text and not skip:
             return _flash_redirect("还没写内容，写一句再提交吧。", "interview_play")
-        submit_answer(data, state, text, skip)
+        # 这里可能触发一次「还要不要追问」的模型判定；skip/空文本不会调模型，
+        # 因此不会产生账本行（账本按真实调用记，不按动作范围记）。
+        with runlog.action("followup"):
+            submit_answer(data, state, text, skip)
         data["interview_state"] = state
         return redirect(url_for("interview_play"))
 
@@ -147,7 +153,8 @@ def register(app, deps=None):
             return _flash_redirect("请先进入模拟面试。", "interview_start")
         skip = request.form.get("skip") == "1"
         text = (request.form.get("answer", "") or "").strip()
-        submit_followup(data, state, text, skip)
+        with runlog.action("followup"):
+            submit_followup(data, state, text, skip)
         data["interview_state"] = state
         return redirect(url_for("interview_play"))
 
@@ -205,7 +212,10 @@ def register(app, deps=None):
 
         t0 = time.time()
         try:
-            report = evaluate_answers(questions, answers)
+            # 评估内部可能自己重试一次（两次 chat 调用）——账本按真实模型调用
+            # 各记一行，而不是把整段评估合并成一行。
+            with runlog.action("evaluate"):
+                report = evaluate_answers(questions, answers)
         except LLMError as e:
             return _flash_redirect(str(e), "interview_start")
         data["report"] = report
@@ -342,7 +352,8 @@ def register(app, deps=None):
         if not q:
             return jsonify({"error": "未知的面试题目。"}), 400
 
-        submit_answer(data, state, text, False)
+        with runlog.action("followup"):
+            submit_answer(data, state, text, False)
         # 这个接口只负责取追问、不负责翻页：旧实现在判定后把 idx 钉回当前题，
         # 这里保持同样结果（submit_answer 的 advance 先走、随后被覆盖）。
         state["idx"] = idx

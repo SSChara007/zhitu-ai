@@ -8,7 +8,7 @@ URL、endpoint 名与处理逻辑均保持不变。
 
 from flask import jsonify, request, session as flask_session
 
-from services import cache_util
+from services import cache_util, runlog
 from services.export import report_to_text, text_to_docx, text_to_pdf
 from web.common import download_bytes, sse, stream_response, unpack_deps
 
@@ -55,9 +55,10 @@ def register(app, deps=None):
         def gen():
             acc = []
             try:
-                for piece in generate_train_reply_stream(q, turns):
-                    acc.append(piece)
-                    yield sse({"delta": piece})
+                with runlog.action("train"):
+                    for piece in generate_train_reply_stream(q, turns):
+                        acc.append(piece)
+                        yield sse({"delta": piece})
             except LLMError as e:
                 turns.pop()          # 回滚这句，避免留下没人答的问题
                 yield sse({"error": str(e)})
@@ -81,6 +82,10 @@ def register(app, deps=None):
 
         cache = data.setdefault("demo_answers", {})
         if cache.get(qid):
+            # 这是会话级范文缓存命中：没有 chat 调用，补记一行 cache_hit，
+            # 否则账本里的命中率会漏掉流式路径。
+            runlog.record("answer", duration_ms=0, ok=True, cache_hit=True)
+
             def cached():
                 yield sse({"delta": cache[qid]})
                 yield sse({"done": True, "cached": True})
@@ -96,9 +101,10 @@ def register(app, deps=None):
         def gen():
             acc = []
             try:
-                for piece in generate_model_answer_stream(q, a.get("turns") or []):
-                    acc.append(piece)
-                    yield sse({"delta": piece})
+                with runlog.action("answer"):
+                    for piece in generate_model_answer_stream(q, a.get("turns") or []):
+                        acc.append(piece)
+                        yield sse({"delta": piece})
             except LLMError as e:
                 yield sse({"error": str(e)})
                 return
@@ -133,7 +139,8 @@ def register(app, deps=None):
         from services.interview import generate_train_reply
 
         try:
-            reply = generate_train_reply(q, turns)
+            with runlog.action("train"):
+                reply = generate_train_reply(q, turns)
         except LLMError as e:
             # 回滚本次 user turn，避免残留下一条没人答的问题
             turns.pop()
@@ -185,9 +192,12 @@ def register(app, deps=None):
         # 同一道题反复点开是对照改答案的常见操作，命中的就是“点开即出”。
         sid = flask_session.get("sid")
         try:
-            text, hit = cache_util.cached(
-                sid, "answer", (qid, q.get("q") or "", convo_text), _compute_answer
-            )
+            with runlog.action("answer"):
+                text, hit = cache_util.cached(
+                    sid, "answer", (qid, q.get("q") or "", convo_text), _compute_answer
+                )
+                if hit:
+                    runlog.record("answer", duration_ms=0, ok=True, cache_hit=True)
         except LLMError as e:
             return jsonify({"error": str(e)}), 502
 
