@@ -245,7 +245,7 @@ body {
 .topbar .tagline { font-size: 13px; opacity: .85; }
 
 /* ---------- 布局 ---------- */
-.container { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+.container { max-width: 1160px; margin: 24px auto; padding: 0 16px; }
 .footer {
   text-align: center; color: var(--text-muted); font-size: 13px;
   padding: 24px 16px 32px;
@@ -371,6 +371,9 @@ textarea:focus, input:focus { outline: none; border-color: var(--primary); box-s
   box-shadow: 0 0 18px -4px var(--primary-glow);
 }
 .score-box .desc { font-size: 14px; flex: 1; min-width: 240px; }
+/* 内容区加宽后，评分旁的整块结论段（诊断一句话总结 / 匹配结论）单行会到 ~72 个汉字，
+   只给这两页的该段限宽，避免中文长行；表格与卡片网格不受影响。 */
+.score-box > div > p { max-width: 72ch; }
 /* A4 结果页评分进度条：数值化一眼可读 */
 .score-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 14px; }
 .score-bar > i {
@@ -511,9 +514,13 @@ ul.result-list li { margin: 6px 0; }
 }
 .hero-badge:hover { background: rgba(34, 211, 238, .16); border-color: rgba(34, 211, 238, .55); }
 .feature-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  /* 固定 3 列：auto-fit 在 1160 宽下会挤成 4 列，第二行只剩 2 张、右边空一块。
+     窄屏用下面的媒体查询降列，不要回到 auto-fit。 */
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px; margin: 20px 0;
 }
+@media (max-width: 900px) { .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .feature-grid { grid-template-columns: 1fr; } }
 .feature-grid .feat {
   background: var(--card); border: 1px solid var(--border); border-radius: 14px;
   padding: 18px 16px;
@@ -1411,22 +1418,7 @@ tr:hover td { background: rgba(255,255,255,.03); }
 }
 
 /* ===== 结果页可视化（服务端 SVG，零前端图表库） ===== */
-/* 这三张图是按 1120 宽的画布设计的。若塞在正文栏（约 880）里会被压到 0.78 倍，
-   12-13px 的字缩成 10px，读起来费劲。所以让它们"破格"成一条更宽的带：
-   宽度取 min(1120, 视口-56)，用 translateX 居中（父容器比它窄也不会歪）。 */
-.viz-card {
-  width: min(1120px, calc(100vw - 56px));
-  margin: 18px 0 22px;
-  margin-left: 50%;
-  transform: translateX(-50%);
-}
+/* 内容区已加宽到 1160（实际约 1128），1120 宽的三张图直接铺满即可，
+   不再需要此前那段“破格”绕法，卡片与上下内容左右边缘自然对齐。 */
+.viz-card { margin: 18px 0 22px; }
 .viz-card svg { display: block; width: 100%; height: auto; }
-/* 窄屏就别破格了，老老实实跟着正文走 */
-@media (max-width: 1000px) {
-  .viz-card {
-    width: auto;
-    margin: 18px 0 22px;
-    margin-left: 0;
-    transform: none;
-  }
-}
