@@ -168,7 +168,7 @@ python -m PyInstaller --noconfirm 职途AI.spec
 
 ```
 app.py            # Flask 入口 + 装配 + 内存会话 + context_processor + 端口自检
-routes_main.py    # 主流程 5 步路由 + /kb 知识库（index/resume/jd/interview/optimize/progress/reset/api_key）
+web/              # 按流程拆分的路由包：home / resume / flow / interview / report / system
 routes_analyze.py # 异步思考流：POST /api/analyze + GET /api/analyze/<task_id> 轮询 + 后台 handler
 config.py         # 环境变量读取（API Key / 模型）
 llm.py            # 硅基流动统一封装：超时/重试/错误归一化/JSON兜底解析

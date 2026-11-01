@@ -1,0 +1,208 @@
+# -*- coding: utf-8 -*-
+"""面试评估报告的逐题深度训练、满分范文与 Word/PDF 导出。
+
+负责：/report/train/<qid>{,/stream}、
+/report/answer/<qid>{,/stream}、/report/download/{docx,pdf}。
+URL、endpoint 名与处理逻辑均保持不变。
+"""
+
+from flask import jsonify, request
+
+from services.export import report_to_text, text_to_docx, text_to_pdf
+from web.common import download_bytes, sse, stream_response, unpack_deps
+
+
+def register(app, deps=None):
+    """注册报告页全部路由。app 为已构造的 Flask 实例。
+
+    deps: _get_session / _flash_redirect 由 app.py 注入，与其它 web 模块共用
+          同一份会话存储（禁止反向导入 app 模块）。
+    """
+    d = unpack_deps(deps, "_get_session", "_flash_redirect")
+    _get_session = d._get_session
+    _flash_redirect = d._flash_redirect
+
+    # ---------- 流式（SSE）：聊天类输出边生成边显示 ----------
+    # 只给"聊天类"上流式：追问、深度训练、满分范文本来就是一段话，适合逐字长出来；
+    # 诊断/匹配/评估输出的是 JSON，要先解析成卡片，流出来是一堆括号反而难看。
+    #
+    # 现状（2026-11-01）：三个接口已实现并通过后端实测（首块 2.8-3.7s，远早于整段完成），
+    # 但前端接线在真浏览器里没跑通（气泡能长出来，结束后没切到下一状态），已回滚到
+    # 同步 + 打字机的稳定路径。保留接口供下一轮重做接线用，前端当前不调用它们。
+
+    @app.route("/report/train/<qid>/stream", methods=["POST"])
+    def report_train_stream(qid):
+        """深度训练（流式版）：先落用户这句，边生成边推，结束后落教练这轮回应。"""
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告，再进入逐题训练。"}), 400
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+        msg = (request.form.get("msg", "") or "").strip()
+        if not msg:
+            return jsonify({"error": "写一句你的困惑再发送吧。"}), 400
+
+        trains = data.setdefault("train", {})
+        turns = trains.setdefault(qid, {}).setdefault("turns", [])
+        turns.append({"role": "user", "text": msg})
+
+        from llm import LLMError
+        from services.interview import generate_train_reply_stream
+
+        def gen():
+            acc = []
+            try:
+                for piece in generate_train_reply_stream(q, turns):
+                    acc.append(piece)
+                    yield sse({"delta": piece})
+            except LLMError as e:
+                turns.pop()          # 回滚这句，避免留下没人答的问题
+                yield sse({"error": str(e)})
+                return
+            turns.append({"role": "assistant", "text": "".join(acc)})
+            data["train"] = trains
+            yield sse({"done": True})
+
+        return stream_response(gen)
+
+    @app.route("/report/answer/<qid>/stream", methods=["POST"])
+    def report_answer_stream(qid):
+        """满分范文（流式版）：点开就开写，边写边显示，结束后写进会话缓存。"""
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告。"}), 400
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+
+        cache = data.setdefault("demo_answers", {})
+        if cache.get(qid):
+            def cached():
+                yield sse({"delta": cache[qid]})
+                yield sse({"done": True, "cached": True})
+
+            return stream_response(cached)
+
+        answers = data.get("answers") or []
+        a = next((x for x in answers if x.get("id") == qid), {}) or {}
+
+        from llm import LLMError
+        from services.interview import generate_model_answer_stream
+
+        def gen():
+            acc = []
+            try:
+                for piece in generate_model_answer_stream(q, a.get("turns") or []):
+                    acc.append(piece)
+                    yield sse({"delta": piece})
+            except LLMError as e:
+                yield sse({"error": str(e)})
+                return
+            cache[qid] = "".join(acc).strip()
+            yield sse({"done": True})
+
+        return stream_response(gen)
+
+    @app.route("/report/train/<qid>", methods=["POST"])
+    def report_train(qid):
+        """报告页逐题深度训练：追加一条求职者回答 → 生成面试官下一步回应。
+
+        同步等待 LLM（短回复，失败时 llm.py 超时兜底）。**问答型，绝不进 LLM 缓存。**
+        只读 report 校验；训练对话存 session[\"train\"]。返回 {reply} 或 {error}+错误状态码。
+        """
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告，再进入逐题训练。"}), 400
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+        msg = (request.form.get("msg", "") or "").strip()
+        if not msg:
+            return jsonify({"error": "还没写内容。"}), 400
+
+        trains = data.setdefault("train", {})
+        turns = trains.setdefault(qid, {}).setdefault("turns", [])
+        turns.append({"role": "user", "text": msg})  # 先暂存，失败则回滚
+
+        from llm import LLMError
+        from services.interview import generate_train_reply
+
+        try:
+            reply = generate_train_reply(q, turns)
+        except LLMError as e:
+            # 回滚本次 user turn，避免残留下一条没人答的问题
+            turns.pop()
+            if not turns and qid in trains:
+                trains.pop(qid, None)
+            return jsonify({"error": str(e)}), 500
+        turns.append({"role": "assistant", "text": reply})
+        data["train"] = trains
+        return jsonify({"reply": reply})
+
+    @app.route("/report/answer/<qid>", methods=["POST"])
+    def report_answer(qid):
+        """按需生成某题的满分示范回答（报告页「点开再生成」）。
+
+        背景：评估报告原先要求 6 题各写 200 字范文，一次要吐 2000+ token，
+        实测 41 秒。模板里范文本来就是折叠的，所以拆成懒加载：
+        报告先出（10-15 秒），用户点开某题再单独调一次（3-6 秒），结果缓存在会话里。
+        """
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告。"}), 400
+
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+
+        cache = data.setdefault("demo_answers", {})
+        if cache.get(qid):
+            return jsonify({"answer": cache[qid], "cached": True})
+
+        answers = data.get("answers") or []
+        a = next((x for x in answers if x.get("id") == qid), {}) or {}
+
+        from llm import LLMError
+        from services.interview import generate_model_answer
+
+        try:
+            text = generate_model_answer(q, a.get("turns") or [])
+        except LLMError as e:
+            return jsonify({"error": str(e)}), 502
+        if not text:
+            return jsonify({"error": "AI 没有返回内容，请重试。"}), 502
+
+        cache[qid] = text
+        return jsonify({"answer": text})
+
+    @app.route("/report/download/docx")
+    def report_download_docx():
+        """下载面试评估报告（Word）。"""
+        data = _get_session()
+        report = data.get("report")
+        if not report:
+            return _flash_redirect("请先生成面试评估报告。", "interview_result")
+        try:
+            b = text_to_docx(report_to_text(report), title="职途AI · 模拟面试评估报告")
+        except Exception as e:
+            return _flash_redirect(f"Word 导出失败（{e}），请改用 txt 或 PDF 下载。", "interview_result")
+        return download_bytes(b, "interview_report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    @app.route("/report/download/pdf")
+    def report_download_pdf():
+        """下载面试评估报告（PDF）。"""
+        data = _get_session()
+        report = data.get("report")
+        if not report:
+            return _flash_redirect("请先生成面试评估报告。", "interview_result")
+        try:
+            b = text_to_pdf(report_to_text(report), title="职途AI · 模拟面试评估报告")
+        except Exception as e:
+            return _flash_redirect(f"PDF 导出失败（{e}），请改用 txt 或 Word 下载。", "interview_result")
+        return download_bytes(b, "interview_report.pdf", "application/pdf")
+

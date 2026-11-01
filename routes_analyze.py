@@ -238,7 +238,7 @@ def register(app, deps=None):
         thinking.set_stage(task_id, 1)
         data["answers"] = answers
         data["report"] = evaluate_answers(questions, answers)
-        data.pop("train", None)          # 对齐同步路径 routes_main.py:565，避免旧深度训练残留
+        data.pop("train", None)          # 对齐同步路径 web/interview.py 的 interview_submit，避免旧深度训练残留
         thinking.set_stage(task_id, 2)
         return url_for("interview_result")
 

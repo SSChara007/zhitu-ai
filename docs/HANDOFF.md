@@ -108,7 +108,7 @@ git add -A; git commit -m "fix: ..."
 ```
 D:\我的项目\zhitu-ai\
   app.py             Flask 入口、依赖注入装配、内存会话、context_processor、端口自检
-  routes_main.py     主流程 5 步 + /kb + /progress 路由
+  web/               按流程拆分的路由：home/resume/flow/interview/report/system
   routes_analyze.py  异步思考流：POST /api/analyze + 轮询 GET
   config.py          环境变量 + APP_VERSION（版本唯一来源）
   llm.py             模型调用封装：超时 / 重试 / 错误归一化 / JSON 兜底

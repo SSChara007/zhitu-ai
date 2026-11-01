@@ -1,0 +1,81 @@
+# -*- coding: utf-8 -*-
+"""首页、API 连通性检查与求职进度回溯。
+
+负责：/、/health、/progress。
+URL、endpoint 名与处理逻辑均保持不变。
+"""
+
+import config
+from flask import flash, redirect, render_template, url_for
+
+from web.common import unpack_deps
+
+
+def register(app, deps=None):
+    """注册首页相关路由。app 为已构造的 Flask 实例。
+
+    deps: 与其它 web 模块同一份依赖字典。这三个路由不直接读写会话
+          （/progress 的步骤状态由 app.py 的 context_processor 注入），
+          因此不取任何会话依赖；仍统一经 unpack_deps 入口校验。
+    """
+    unpack_deps(deps)
+
+    # ---------- 首页 ----------
+
+    @app.route("/")
+    def index():
+        return render_template(
+            "index.html",
+            can_start=bool(config.SILICONFLOW_API_KEY),
+            has_api_key=bool(config.SILICONFLOW_API_KEY),
+        )
+
+    @app.route("/health")
+    def health():
+        """API 连通性检查页：调用一次模型验证 Key 与网络。"""
+        from llm import LLMError, chat
+
+        if not config.SILICONFLOW_API_KEY:
+            # 提示语复用 config.check_api_key()：它会按当前服务商说明去哪拿 Key，
+            # 避免在 DeepSeek 环境下让人去找 SILICONFLOW_API_KEY 这个变量名。
+            _ok, hint = config.check_api_key()
+            flash(hint, "error")
+            return redirect(url_for("index"))
+        try:
+            reply = chat(
+                "你是一个连通性测试助手，只用一句话回答。",
+                "你好，请回复：连接正常。",
+                max_tokens=20,
+                temperature=0,
+            )
+            return render_template("health.html", result=reply.strip())
+        except LLMError as e:
+            flash(str(e), "error")
+            return redirect(url_for("index"))
+
+    # ---------- 步骤回溯路由（只读会话渲染结果页，不重新调用大模型） ----------
+
+    @app.route("/progress")
+    def progress_result():
+        """回溯：5 步求职进度时间线（只读会话，不调用大模型）。
+
+        用 context_processor 注入的 step_states（done/link 由会话结果实时判定）
+        渲染时间线：已完成步骤打勾可点回看，未完成步骤给下一步引导按钮。
+        首页「我的求职进度」卡片入口指向此页。
+        """
+        # 每步的引导：未完成时给出「为什么去这里 + 按钮」，已完成则只回看。
+        guides = {
+            1: {"desc": "把简历（PDF/Word/文本）交给 AI，是全流程的起点。",
+                "btn": "去上传简历", "endpoint": "resume_page"},
+            2: {"desc": "AI 逐段拆解简历，找出缺量化/排版/关键词硬伤。",
+                "btn": "去简历诊断", "endpoint": "step_diagnosis"},
+            3: {"desc": "粘贴目标岗位 JD，AI 对比给出匹配度与缺失项。",
+                "btn": "去粘贴 JD", "endpoint": "jd_page"},
+            4: {"desc": "基于简历 + JD 生成针对性面试问题并模拟作答。",
+                "btn": "去模拟面试", "endpoint": "interview_start"},
+            5: {"desc": "按目标岗位重写关键段落，让简历更贴合 JD。",
+                "btn": "去简历优化", "endpoint": "resume_optimize"},
+        }
+        # 针对步骤 2：必须已有简历；步骤 3/4：需要简历（+JD）。模板用 next_target 判断。
+        return render_template("progress.html", guides=guides)
+

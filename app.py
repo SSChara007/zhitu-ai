@@ -9,8 +9,8 @@
 - 页面全局展示“AI 生成内容仅供参考，请人工复核”警示。
 
 本文件为「入口 + 装配」层（瘦身版）：
-- 路由 handler 已拆分到 routes_main.py（主流程，含知识库 /kb 用户端）/
-  routes_analyze.py（异步思考流）。
+- 路由 handler 已拆分到 web/ 包（home/resume/flow/interview/report/system，
+  按业务流程划分）与 routes_analyze.py（异步思考流）。
 - 拆零原则保持行为不变：view function 名与 URL 路径一字未改，
   模块只在 app 构造完成后在「模块顶层」调用 register(app) 装配。
   因自动化测试均 `import app as app_module` 再 `.app.test_client()`，
@@ -334,10 +334,12 @@ def _open_browser(port: int = 5000):
 
 
 # ---------- 路由装配（import 阶段执行，测试依赖 `import app` 拿到完整路由） ----------
-# 三个 routes 模块顶层不 import app（避免循环依赖），各自暴露 register(app, deps)，
-# 仅在 app 构造完成后被这里调用，把 handler 挂到同一个 Flask 实例。
+# web/ 各流程模块与 routes_analyze 顶层不 import app（避免循环依赖），
+# 各自暴露 register(app, deps)，仅在 app 构造完成后被这里调用，
+# 把 handler 挂到同一个 Flask 实例。
 #
-# 依赖注入（deps）：routes_* 内部一律不再 `from app import ...`，改为从 deps 取。
+# 依赖注入（deps）：web/ 与 routes_analyze 内部一律不再 `from app import ...`，
+# 改为从 deps 取。
 # 根治「python app.py 双模块副本」：app.py 以 __main__ 执行时若 routes 模块内部
 # `from app import _get_session` 会触发 app.py 作为 app 模块二次执行，产生两套
 # _SESSIONS —— 路由写入一份、context_processor(inject_globals) 读另一份，
@@ -356,10 +358,20 @@ _APP_DEPS = {
     "_default_tmp_dir": _default_tmp_dir,
 }
 
-import routes_main
+import web.home
+import web.resume
+import web.flow
+import web.interview
+import web.report
+import web.system
 import routes_analyze
 
-routes_main.register(app, deps=_APP_DEPS)
+web.home.register(app, deps=_APP_DEPS)
+web.resume.register(app, deps=_APP_DEPS)
+web.flow.register(app, deps=_APP_DEPS)
+web.interview.register(app, deps=_APP_DEPS)
+web.report.register(app, deps=_APP_DEPS)
+web.system.register(app, deps=_APP_DEPS)
 routes_analyze.register(app, deps=_APP_DEPS)
 
 

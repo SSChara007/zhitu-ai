@@ -142,7 +142,7 @@ ZhiTu AI is a **monolithic Flask application** with a clean internal separation 
                                  │  HTTP (server-rendered HTML + JSON API)
                  ┌───────────────▼────────────────────────────────────┐
    Flask app  ──▶│  Routes layer (app.py)                             │
-                 │   ├─ routes_main.py   5-step flow · /kb · progress │
+                 │   ├─ web/ (home/resume/flow/interview/report/system) │
                  │   └─ routes_analyze.py   async typewriter flow     │
                  └───────────────┬────────────────────────────────────┘
                                  │  deps injection (single shared state)
@@ -302,7 +302,7 @@ Output: `dist/职途AI.exe` (~76 MB), with a custom icon, template/static/exampl
 
 ```
 app.py                # Flask entry, DI assembly, in-memory sessions, context processor, port self-check
-routes_main.py        # 5-step flow + /kb: index / resume / jd / interview / optimize / progress / reset / api_key
+web/                  # Routes split by stage: home / resume / flow / interview / report / system
 routes_analyze.py     # Async thinking flow: POST /api/analyze + polling GET + background handlers
 config.py             # Env-driven configuration (API key / model / timeouts)
 llm.py                # Unified SiliconFlow client: timeout / retry / error normalization / JSON fallback

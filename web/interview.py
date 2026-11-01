@@ -1,0 +1,351 @@
+# -*- coding: utf-8 -*-
+"""模拟面试：出题、逐题对话、评估提交、本机复盘与流式答题接口。
+
+负责：/interview、/interview/{start,play,answer,
+followup_answer,skip_followup,mode,next,submit,answer_stream}、
+/interview/history{,/save,/delete}。URL、endpoint 名与处理逻辑均保持不变。
+
+状态迁移全部委托给 services/interview_flow.py；本模块只负责
+「取参数 → 调状态机 → 写回会话 → 跳转」。
+"""
+
+import time
+
+from flask import jsonify, redirect, render_template, request, url_for
+
+from services.interview import FOLLOWUP_LIMITS, init_state
+from services.interview_flow import (
+    advance,
+    current_index,
+    ensure_exchange,
+    set_mode,
+    skip_followup,
+    submit_answer,
+    submit_followup,
+)
+from services.viz import followup_timeline, score_strip
+from web.common import sse, stream_response, unpack_deps
+
+
+def register(app, deps=None):
+    """注册模拟面试全部路由。app 为已构造的 Flask 实例。
+
+    deps: _get_session / _flash_redirect 由 app.py 注入，与 context_processor
+          及其它 web 模块共用同一份会话存储（禁止反向导入 app 模块）。
+    """
+    d = unpack_deps(deps, "_get_session", "_flash_redirect")
+    _get_session = d._get_session
+    _flash_redirect = d._flash_redirect
+
+    @app.route("/interview/start")
+    def interview_start():
+        """生成面试问题。"""
+        data = _get_session()
+        plain = data.get("resume_plain") or data.get("resume_raw", "")
+        jd = data.get("jd", "")
+        if not plain.strip():
+            return _flash_redirect("请先上传简历。", "resume_page")
+        if not jd.strip():
+            return _flash_redirect("请先粘贴岗位 JD。", "jd_page")
+
+        from llm import LLMError
+        from services.interview import generate_questions, init_state
+
+        t0 = time.time()
+        try:
+            questions = generate_questions(plain, jd)
+        except LLMError as e:
+            return _flash_redirect(str(e), "jd_page")
+        data["questions"] = questions
+        data["interview_state"] = init_state(questions)  # 逐题对话状态初始化
+        # 模式是会话级偏好：用户切过就一直沿用，没切过默认深度追问。
+        data.setdefault("followup_mode", "deep")
+        # 新题目 → 旧回答/旧报告/旧训练失效
+        data.pop("answers", None)
+        data.pop("report", None)
+        data.pop("train", None)
+        elapsed = round(time.time() - t0, 1)
+        return redirect(url_for("interview_play"))
+
+    # ---------- v3.0 反馈3：逐题对话式模拟面试 ----------
+
+    @app.route("/interview/play")
+    def interview_play():
+        """逐题对话页：展示当前题 + 已完成对话历史 + 回答框 + 追问/下一题按钮。"""
+        data = _get_session()
+        # 快照方案：读方浅拷贝（R7）。渲染时后台线程可能仍在写 interview_state
+        # （评估的 background 线程 / 另一标签页答题），浅拷贝隔离顶层 list/dict
+        # 引用，保证 idx / current / done 取自同一时刻，避免读到半截状态。
+        import copy
+
+        state = copy.copy(data.get("interview_state") or {})
+        exchanges = list(state.get("exchanges") or [])
+        if not exchanges:
+            # 没有访谈态：引导先生成问题（若已有旧 questions 则重建状态）
+            questions = data.get("questions", [])
+            if questions:
+                data["interview_state"] = init_state(questions)
+                state = data["interview_state"]
+                exchanges = list(state.get("exchanges") or [])
+            else:
+                return _flash_redirect("请先生成面试问题。", "interview_start")
+        idx = current_index(state)
+        cur = exchanges[idx] if exchanges else None
+        # 旧会话没有 followups/rounds/pending：渲染前补齐，模板与状态机读到同一套字段。
+        for ex in exchanges:
+            ensure_exchange(ex)
+        mode = data.get("followup_mode")
+        if mode not in FOLLOWUP_LIMITS:
+            mode = "deep"
+        return render_template(
+            "interview.html",
+            state=state,
+            exchanges=exchanges,
+            current=cur,
+            idx=idx,
+            total=len(exchanges),
+            done=bool(state.get("done")),
+            followup_mode=mode,
+            followup_limit=FOLLOWUP_LIMITS[mode],
+            report=data.get("report"),
+        )
+
+    @app.route("/interview/answer", methods=["POST"])
+    def interview_answer():
+        """保存当前题首次作答，状态迁移交给 interview_flow.submit_answer。"""
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        if not (state.get("exchanges") or []):
+            return _flash_redirect("请先进入模拟面试。", "interview_start")
+        skip = request.form.get("skip") == "1"
+        text = (request.form.get("answer", "") or "").strip()
+        if not text and not skip:
+            return _flash_redirect("还没写内容，写一句再提交吧。", "interview_play")
+        submit_answer(data, state, text, skip)
+        data["interview_state"] = state
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/followup_answer", methods=["POST"])
+    def interview_followup_answer():
+        """提交追问回答；继续追问还是收尾推进由 interview_flow.submit_followup 决定。"""
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        if not (state.get("exchanges") or []):
+            return _flash_redirect("请先进入模拟面试。", "interview_start")
+        skip = request.form.get("skip") == "1"
+        text = (request.form.get("answer", "") or "").strip()
+        submit_followup(data, state, text, skip)
+        data["interview_state"] = state
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/skip_followup", methods=["POST"])
+    def interview_skip_followup():
+        """用户点「够了，进入下一题」：结束本题追问并直接推进。"""
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        if not (state.get("exchanges") or []):
+            return _flash_redirect("请先进入模拟面试。", "interview_start")
+        skip_followup(state)
+        data["interview_state"] = state
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/mode", methods=["POST"])
+    def interview_mode():
+        """切换追问模式。只认 fast/deep，非法值静默忽略（保持当前设置）。"""
+        data = _get_session()
+        set_mode(data, (request.form.get("mode") or "").strip())
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/next", methods=["POST"])
+    def interview_next():
+        """推进到下一题（或最后一题答完标记 done）。纯会话操作，不调模型。"""
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        if not (state.get("exchanges") or []):
+            return _flash_redirect("请先进入模拟面试。", "interview_start")
+        advance(state, current_index(state))
+        data["interview_state"] = state
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/submit", methods=["POST"])
+    def interview_submit():
+        """提交面试回答 → 生成评估报告。（v3.0 支持多轮对话；兼容旧单轮全量表单）"""
+        data = _get_session()
+        questions = data.get("questions", [])
+        if not questions:
+            return _flash_redirect("请先进入模拟面试。", "interview_start")
+        from services.interview import collect_answers, evaluate_answers
+        import copy
+        # 快照方案：浅拷贝（R7）。评估是「读后生成」，不写访谈态；拷贝隔离顶层，
+        # 避免与并发答题线程读到同一份正在被 append 的 exchanges，保证 answers 一致。
+        state = copy.copy(data.get("interview_state") or {})
+        answers = collect_answers(questions, state, request.form)
+        # 防御：一条作答都没有时不要生成报告（否则产出基于空答案的错误结论），对齐异步 _run_evaluate
+        if not any((a.get("turns") or (a.get("answer") or "").strip()) for a in answers):
+            return _flash_redirect(
+                "还没有作答内容，先答一题再生成报告吧（如果题目是上一次会话留下的，重新生成一次题目即可）。",
+                "interview_start",
+            )
+        data["answers"] = answers
+
+        from llm import LLMError
+
+        t0 = time.time()
+        try:
+            report = evaluate_answers(questions, answers)
+        except LLMError as e:
+            return _flash_redirect(str(e), "interview_start")
+        data["report"] = report
+        # 新报告 → 旧的逐题训练对话失效（重新开练）
+        data.pop("train", None)
+        elapsed = round(time.time() - t0, 1)
+        exchanges = state.get("exchanges") or []
+        return render_template(
+            "report.html",
+            report=report,
+            elapsed=elapsed,
+            questions=questions,
+            train=data.get("train", {}),
+            viz_strip=score_strip(report, questions),
+            viz_timeline=followup_timeline(exchanges),
+        )
+
+    # ---------- 面试复盘：可选的本地历史 ----------
+    # 只有用户在报告页显式勾选（enabled=1）才会写盘；未勾选时明确告知「没有保存」。
+
+    def _history_answer_text(answer: dict) -> str:
+        """把一题的作答整理成纯文本：多轮时只取用户说的话，不含 AI 追问。"""
+        answer = answer if isinstance(answer, dict) else {}
+        turns = answer.get("turns") or []
+        texts = [
+            (t.get("text") or "").strip()
+            for t in turns
+            if isinstance(t, dict) and t.get("role") == "user"
+        ]
+        texts = [t for t in texts if t]
+        if texts:
+            return "\n".join(texts)
+        return (answer.get("answer") or "").strip()
+
+    @app.route("/interview/history/save", methods=["POST"])
+    def interview_history_save():
+        """把当前会话的面试结果保存到本机（用户勾选后才落盘）。"""
+        data = _get_session()
+        if not data.get("report"):
+            return _flash_redirect(
+                "当前没有可保存的评估报告，请先完成一次模拟面试。", "interview_start"
+            )
+        if request.form.get("enabled") != "1":
+            return _flash_redirect(
+                "未勾选「保存到本机」，本次没有写入任何记录。", "interview_result"
+            )
+
+        from services.history import append_record
+
+        questions = data.get("questions") or []
+        answers = data.get("answers") or []
+        answer_texts = [
+            _history_answer_text(answers[i] if i < len(answers) else {})
+            for i in range(len(questions))
+        ]
+        # 只截 JD 前 80 字做「目标岗位」标识，目的不是保存 JD 全文。
+        job_title = " ".join((data.get("jd") or "").split())[:80]
+        append_record(
+            {
+                "job_title": job_title,
+                "questions": [
+                    (q.get("q") or "") if isinstance(q, dict) else str(q)
+                    for q in questions
+                ],
+                "answers": answer_texts,
+                "report": data.get("report"),
+            }
+        )
+        return _flash_redirect(
+            "已保存到本机，可在「面试复盘」查看", "interview_result", category="ok"
+        )
+
+    @app.route("/interview/history/delete", methods=["POST"])
+    def interview_history_delete():
+        """删除单条或全部本地记录：id 为空表示删全部。"""
+        from services.history import delete_all, delete_one
+
+        record_id = (request.form.get("id") or "").strip()
+        if record_id:
+            delete_one(record_id)
+        else:
+            delete_all()
+        return redirect(url_for("interview_history_page"))
+
+    @app.route("/interview/history")
+    def interview_history_page():
+        """面试复盘页：只读本机 JSON，不调用模型、不发网络请求。"""
+        from services.history import load_all
+
+        return render_template("history.html", records=load_all())
+
+    @app.route("/interview/answer_stream", methods=["POST"])
+    def interview_answer_stream():
+        """答题 → 追问（流式版）。前端当前未接线，接口形状保留。
+
+        多轮判定要先看完整对话与已问列表，模型返回的是「问不问 + 问什么」的 JSON，
+        没法逐字边判边吐，所以这里同步判定完再把追问作为一整块 SSE 推回去。
+        """
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        exchanges = state.get("exchanges") or []
+        if not exchanges:
+            return jsonify({"error": "请先进入模拟面试。"}), 400
+
+        text = (request.form.get("answer", "") or "").strip()
+        if not text:
+            return jsonify({"error": "还没写内容，写一句再提交吧。"}), 400
+
+        idx = current_index(state)
+        ex = ensure_exchange(exchanges[idx])
+        q = next((x for x in data.get("questions", []) if x.get("id") == ex.get("qid")), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+
+        submit_answer(data, state, text, False)
+        # 这个接口只负责取追问、不负责翻页：旧实现在判定后把 idx 钉回当前题，
+        # 这里保持同样结果（submit_answer 的 advance 先走、随后被覆盖）。
+        state["idx"] = idx
+        data["interview_state"] = state
+        prompt = ex.get("followup_prompt") if ex.get("pending") else ""
+
+        def gen():
+            if prompt:
+                yield sse({"delta": prompt})
+            yield sse({"done": True, "no_followup": not prompt})
+
+        return stream_response(gen)
+
+    @app.route("/interview")
+    def interview_result():
+        """回溯：查看已完成的面试评估报告（未评估则提示先进入面试）。"""
+        data = _get_session()
+        if data.get("report"):
+            questions = data.get("questions", [])
+            exchanges = (data.get("interview_state") or {}).get("exchanges") or []
+            report = data.get("report")
+            return render_template(
+                "report.html",
+                report=report,
+                elapsed=0,
+                questions=questions,
+                train=data.get("train", {}),
+                viz_strip=score_strip(report, questions),
+                viz_timeline=followup_timeline(exchanges),
+            )
+        if data.get("questions"):
+            return _flash_redirect("尚未生成评估报告，请先完成面试作答。", "interview_play")
+        # 无面试问题：引导去补前置（简历 → JD → 生成问题），不写\"前序步骤：模拟面试\"自指。
+        plain = data.get("resume_plain") or data.get("resume_raw", "")
+        jd = data.get("jd", "")
+        if not plain.strip():
+            return _flash_redirect("请先上传简历，再进入模拟面试。", "resume_page")
+        if not jd.strip():
+            return _flash_redirect("请先粘贴岗位 JD，再进入模拟面试。", "jd_page")
+        return _flash_redirect("请先进入模拟面试生成问题，再回来查看评估报告。", "interview_start")
+

@@ -1,0 +1,184 @@
+# -*- coding: utf-8 -*-
+"""诊断、JD 匹配与简历优化的结果页。
+
+负责：/resume/diagnosis、/jd、/jd/match、/diagnosis、
+/match、/optimize。URL、endpoint 名与处理逻辑均保持不变。
+"""
+
+import time
+
+from flask import redirect, render_template, request, url_for
+
+from services.session_keys import invalidate
+from services.viz import health_card
+from web.common import unpack_deps
+
+
+def register(app, deps=None):
+    """注册诊断 / 匹配 / 优化流程路由。app 为已构造的 Flask 实例。
+
+    deps: _get_session / _flash_redirect 由 app.py 注入，与其它 web 模块
+          及 context_processor 共用同一份会话存储（禁止反向导入 app 模块）。
+    """
+    d = unpack_deps(deps, "_get_session", "_flash_redirect")
+    _get_session = d._get_session
+    _flash_redirect = d._flash_redirect
+
+    @app.route("/resume/diagnosis")
+    def step_diagnosis():
+        """简历诊断页。"""
+        data = _get_session()
+        plain = data.get("resume_plain") or data.get("resume_raw", "")
+        if not plain.strip():
+            return _flash_redirect("请先上传简历。", "resume_page")
+
+        from llm import LLMError
+        from services.diagnosis import diagnose
+
+        t0 = time.time()
+        try:
+            result = diagnose(plain)
+        except LLMError as e:
+            return _flash_redirect(str(e), "resume_page")
+        data["diagnosis"] = result
+        elapsed = round(time.time() - t0, 1)
+        return render_template("diagnosis.html", diagnosis=result, elapsed=elapsed)
+
+    @app.route("/jd")
+    def jd_page():
+        """粘贴岗位 JD。"""
+        data = _get_session()
+        jd = data.get("jd", "")
+        return render_template("jd.html", jd=jd)
+
+    @app.route("/jd/match", methods=["POST"])
+    def jd_match():
+        """JD 岗位匹配分析。"""
+        data = _get_session()
+        plain = data.get("resume_plain") or data.get("resume_raw", "")
+        if not plain.strip():
+            return _flash_redirect("请先上传简历。", "resume_page")
+
+        # 文本长度/文件守卫（与简历一致）：内存解析、类型/大小守卫、超长拒绝、截断提示
+        from resume_parser import (
+            MAX_RESUME_CHARS,
+            MAX_UPLOAD_BYTES,
+            ParseError,
+            extract_docx_text,
+            extract_pdf_text,
+            trunc_note,
+        )
+
+        # JD 输入来源二选一：上传的 PDF/Word 文件，或直接粘贴文本（与简历一致：内存解析、类型/大小守卫）
+        jd = ""
+        if "file" in request.files and request.files["file"].filename:
+            f = request.files["file"]
+            fname = f.filename.lower()
+            is_pdf = fname.endswith(".pdf")
+            is_docx = fname.endswith(".docx")
+            if not (is_pdf or is_docx):
+                return _flash_redirect("JD 文件仅支持 .pdf / .docx，请重新上传或直接粘贴。", "jd_page")
+            raw_bytes = f.read()
+            if not raw_bytes:
+                return _flash_redirect("上传的 JD 文件为空，请重新上传。", "jd_page")
+            if len(raw_bytes) > MAX_UPLOAD_BYTES:
+                return _flash_redirect(
+                    f"JD 文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴 JD 文本。",
+                    "jd_page",
+                )
+            try:
+                jd = extract_pdf_text(raw_bytes) if is_pdf else extract_docx_text(raw_bytes)
+            except ParseError as e:
+                return _flash_redirect(str(e), "jd_page")
+            except Exception as e:
+                return _flash_redirect(f"JD 文件解析失败：{e}\n（如反复失败，请直接粘贴 JD 文本。）", "jd_page")
+        else:
+            jd = request.form.get("jd", "").strip()
+
+        if not jd.strip():
+            return _flash_redirect("请上传 JD 文件或直接粘贴岗位 JD。", "jd_page")
+        # 文本长度守卫（与简历一致）：超过硬上限直接拒绝并提示精简，避免超长文本撑爆 LLM 上下文。
+        if len(jd) > MAX_RESUME_CHARS:
+            return _flash_redirect(
+                f"JD 文本过长（{len(jd)} 字，上限 {MAX_RESUME_CHARS} 字）。"
+                "请精简 JD 内容后重试，或将最核心的职责/要求写在前面。",
+                "jd_page",
+            )
+        # 超过 LLM 截断点给用户明示「截取前 N 字」，由匹配结果页展示。
+        data["trunc_note"] = trunc_note(len(jd))
+
+        from llm import LLMError
+        from services.matching import match_jd
+
+        t0 = time.time()
+        try:
+            result = match_jd(plain, jd)
+        except LLMError as e:
+            return _flash_redirect(str(e), "jd_page")
+        # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
+        jd_changed = (data.get("jd") or "").strip() != jd.strip()
+        data["jd"] = jd
+        if jd_changed:
+            # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废
+            invalidate(data, "jd")
+        data["match"] = result
+        elapsed = round(time.time() - t0, 1)
+        return render_template(
+            "match_result.html",
+            match=result,
+            elapsed=elapsed,
+            viz_health=health_card(data.get("diagnosis") or {}, result),
+        )
+
+    @app.route("/diagnosis")
+    def diagnosis_result():
+        """回溯：查看已完成的简历诊断结果。"""
+        data = _get_session()
+        if not data.get("diagnosis"):
+            # 查看简历诊断的前提是已上传简历、完成了诊断 —— 空会话/未诊断时
+            # 直接引导去上传简历（这是该流程第一步，而非自指"先完成简历诊断"）。
+            return _flash_redirect("请先上传简历并完成简历诊断，再回来查看结果。", "resume_page")
+        return render_template(
+            "diagnosis.html",
+            diagnosis=data.get("diagnosis"),
+            elapsed=0,  # 回溯查看，不重新计算耗时
+        )
+
+    @app.route("/match")
+    def match_result():
+        """回溯：查看已完成的岗位匹配结果。"""
+        data = _get_session()
+        if not data.get("match"):
+            # 查看匹配结果的前置是「简历 + JD」：缺哪个就引导去补哪个，不写\"前序步骤：岗位匹配\"自指。
+            plain = data.get("resume_plain") or data.get("resume_raw", "")
+            if not plain.strip():
+                return _flash_redirect("请先上传简历，再去做岗位匹配。", "resume_page")
+            if not (data.get("jd") or "").strip():
+                return _flash_redirect("请先粘贴岗位 JD，再去做岗位匹配。", "jd_page")
+            return _flash_redirect("请先完成岗位匹配，再回来查看结果。", "jd_page")
+        match = data.get("match")
+        return render_template(
+            "match_result.html",
+            match=match,
+            elapsed=0,
+            viz_health=health_card(data.get("diagnosis") or {}, match or {}),
+        )
+
+    @app.route("/optimize")
+    def optimize_result():
+        """回溯：查看已完成的简历优化结果。"""
+        data = _get_session()
+        if not (data.get("optimized") and str(data.get("optimized")).strip()):
+            # 查看优化结果的前置是「已上传简历」（最好已有 JD）：缺简历跳上传，不写\"前序步骤：简历优化\"自指。
+            plain = data.get("resume_plain") or data.get("resume_raw", "")
+            if not plain.strip():
+                return _flash_redirect("请先上传简历，再做简历优化。", "resume_page")
+            if not (data.get("jd") or "").strip():
+                return _flash_redirect("请先粘贴岗位 JD，再做简历优化。", "jd_page")
+            return _flash_redirect("请先完成简历优化，再回来查看结果。", "resume_optimize")
+        return render_template(
+            "optimized.html",
+            optimized=data.get("optimized"),
+            elapsed=0,
+        )
+
