@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block title %}简历诊断{% endblock %}
+{# 诊断结果需要逐条阅读：背景放慢、偏折减半 #}
+{% block scene_mode %}calm{% endblock %}
 {% block content %}
 {{ steps_bar(current=2) }}
 

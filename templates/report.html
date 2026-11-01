@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block title %}面试评估报告{% endblock %}
+{# 报告页以阅读为主：背景放慢、偏折减半，避免动效抢走对分数的注意力 #}
+{% block scene_mode %}calm{% endblock %}
 {% block content %}
 {{ steps_bar(current=4) }}
 

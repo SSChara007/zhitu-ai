@@ -7,7 +7,7 @@
   <title>{% block title %}职途 AI{% endblock %} · 职途 AI</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body>
+<body data-scene="{% block scene_mode %}full{% endblock %}">
   <!-- 深空科技感背景层：渐变底 + 发光网格 + 缓慢飘落星点（纯 CSS/内联，零外部依赖） -->
   <div class="zt-bg" aria-hidden="true"></div>
   <div class="zt-grid" aria-hidden="true"></div>
@@ -355,5 +355,8 @@
       wrap.appendChild(frag);
     })();
   </script>
+
+  <!-- 等值线背景层：defer 到 DOM 解析完再插入 canvas，位置在 .zt-bg 之后 -->
+  <script src="{{ url_for('static', filename='js/scene.js') }}" defer></script>
 </body>
 </html>

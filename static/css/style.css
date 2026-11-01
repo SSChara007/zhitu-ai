@@ -319,7 +319,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--primary); box-s
   display: inline-block;
   background: linear-gradient(120deg, #0891b2 0%, #22d3ee 55%, #a78bfa 100%);
   color: #0b1026;
-  border: none; border-radius: 10px; padding: 10px 24px; font-size: 15px;
+  border: none; border-radius: var(--radius-btn); padding: 10px 24px; font-size: 15px;
   font-weight: 700; cursor: pointer; text-decoration: none; margin: 12px 8px 4px 0;
   box-shadow: 0 4px 16px -4px var(--primary-glow);
   transition: transform .14s ease, box-shadow .2s ease, filter .2s ease;
@@ -1292,6 +1292,21 @@ p a, .hint a { text-decoration: underline; text-decoration-color: rgba(34, 211, 
   --fs-hero-h1: clamp(34px, 3.4vw, 46px);
 }
 
+/* 设计 token 阶梯：把近期新增样式里重复的字号/间距/圆角收成变量。
+   只做等价替换（值一点不改），避免以后改一个观感要翻十几处。
+   单独开 :root 块而不改上面两块，是为了保留原来的回退边界。 */
+:root {
+  /* 间距阶梯：4 的倍数 */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
+  --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  /* 圆角阶梯 */
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-pill: 999px;
+  /* 按钮专用 10px：它不在 8/12/16 阶梯上，单列 token 才能既收敛又不改按钮手感 */
+  --radius-btn: 10px;
+  /* 字号阶梯（已有 --fs-body/--lh-body/--fs-hint 的保持不动，这里补齐） */
+  --fs-xs: 11.5px; --fs-sm: 12.5px; --fs-base: 13.5px; --fs-md: 15px; --fs-lg: 18px; --fs-xl: 22px;
+}
+
 /* 1. 字级阶梯 */
 body { font-size: var(--fs-body); line-height: var(--lh-body); }
 .hint { font-size: var(--fs-hint); line-height: 1.7; color: var(--color-hint); }
@@ -1303,7 +1318,7 @@ body { font-size: var(--fs-body); line-height: var(--lh-body); }
 .card {
   background: rgba(255,255,255,.04);
   border: 1px solid rgba(255,255,255,.09);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.05),
               0 24px 60px -42px rgba(0,0,0,.95);
 }
@@ -1316,8 +1331,8 @@ body { font-size: var(--fs-body); line-height: var(--lh-body); }
 
 /* 3. 步骤条：方块 → 单行胶囊 */
 .step {
-  border-radius: 999px;
-  padding: 7px 16px;
+  border-radius: var(--radius-pill);
+  padding: 7px var(--space-4);
   background: transparent;
   border: 1px solid rgba(255,255,255,.10);
   color: var(--text-muted);
@@ -1340,7 +1355,7 @@ td { font-size: 13.5px; line-height: 1.7; padding: 13px 12px; }
 tr:hover td { background: rgba(255,255,255,.03); }
 
 /* 5. 按钮：主按钮更沉，次按钮退成幽灵态 */
-.btn { border-radius: 10px; font-weight: 600; }
+.btn { border-radius: var(--radius-btn); font-weight: 600; }
 .btn.secondary {
   background: transparent;
   color: var(--text-muted);
@@ -1355,7 +1370,7 @@ tr:hover td { background: rgba(255,255,255,.03); }
 
 /* 6. 合规横幅：警告条 → 一行细提示（文案原样保留，仅压视觉权重） */
 .notice-bar {
-  padding: 4px 14px;
+  padding: var(--space-1) 14px;
   font-size: 11.5px;
   line-height: 1.55;
   background: rgba(255,255,255,.02);
