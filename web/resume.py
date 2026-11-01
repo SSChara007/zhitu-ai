@@ -8,7 +8,7 @@
 
 import time
 
-from flask import redirect, render_template, request, url_for
+from flask import redirect, render_template, request, session as flask_session, url_for
 
 from services.export import text_to_docx, text_to_pdf
 from services.session_keys import invalidate
@@ -111,7 +111,7 @@ def register(app, deps=None):
 
         data["resume_raw"] = raw_text
         # 换了简历：结构化、诊断、JD 匹配、面试报告等全部下游结果都失效
-        invalidate(data, "resume")
+        invalidate(data, "resume", sid=flask_session.get("sid"))
 
         return redirect(url_for("resume_extract"))
 
@@ -218,7 +218,7 @@ def register(app, deps=None):
         data["resume_plain"] = edited
         data["resume_raw"] = edited
         # 人工改了简历正文，与重新上传同等对待：旧诊断/匹配/面试报告不能继续沿用
-        invalidate(data, "resume")
+        invalidate(data, "resume", sid=flask_session.get("sid"))
         return redirect(url_for("step_diagnosis"))
 
     # ---------- 提问式简历生成（从零生成，纯文本，不调用语音） ----------
@@ -252,7 +252,7 @@ def register(app, deps=None):
         data["resume_origin"] = "build"  # 标记由问卷生成，便于溯源说明
 
         # 换了简历，下游所有旧结果全部失效（build 与 resume 同一套依赖）
-        invalidate(data, "build")
+        invalidate(data, "build", sid=flask_session.get("sid"))
 
         elapsed = round(time.time() - t0, 1)
         return render_template("build_result.html", plain=text, elapsed=elapsed)

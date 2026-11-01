@@ -76,6 +76,8 @@ def _get_session() -> dict:
 def _cleanup_expired():
     """惰性清理过期会话（30 分钟无活动即回收）。锁内遍历 + 逐删，避免与
     并发 get-or-create 争抢 _SESSIONS（R5：迭代期间被改尺寸报 RuntimeError）。"""
+    from services.cache_util import drop_sid
+
     now = time.time()
     with _SESSIONS_LOCK:
         expired = [
@@ -85,6 +87,9 @@ def _cleanup_expired():
         ]
         for sid in expired:
             _SESSIONS.pop(sid, None)
+            # 缓存与 _SESSIONS 同生命周期，但存在两个独立的 dict 里：只回收会话
+            # 会让该 sid 的缓存变成再也拿不到的孤儿，长跑进程里越积越多。
+            drop_sid(sid)
 
 
 def _flash_redirect(msg: str, endpoint: str, *, category: str = "error", **kwargs):

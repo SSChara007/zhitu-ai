@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""会话级 LLM 结果缓存（判定型 4 action：extract / diagnose / match / questions）。
+"""会话级 LLM 结果缓存（判定型 5 action：extract / diagnose / match / questions / answer）。
 
-只缓存「判定型」结果（输入相同、输出应稳定——抽/诊/配/面）。
+只缓存「判定型」结果（输入相同、输出应稳定——抽/诊/配/面/逐题范文）。
 绝不缓存 optimize（改写全文）/ build（问卷生成）：用户改一个字必须重算。
 
 设计（对齐项目既有铁律）：
@@ -19,7 +19,12 @@ import threading
 import config
 
 # 判定型 action 白名单：命中才查/写缓存；其余 action 一律直通（误伤保护）
-CACHED_ACTIONS = {"extract", "diagnose", "match", "questions"}
+# answer = 报告页逐题范文（同一题反复点开是对照改答案的常见操作）
+CACHED_ACTIONS = {"extract", "diagnose", "match", "questions", "answer"}
+
+# 每个 sid 最多缓存的条目数：长会话（反复换 JD/反复点范文）不能无限堆积内存。
+# 淘汰策略是 FIFO——dict 保持插入顺序，直接丢最早写入的那条。
+MAX_ENTRIES_PER_SID = 32
 
 # 会话级缓存放哪：sid -> {cache_key: payload}
 # 不落盘、随会话 TTL 由 app._cleanup_expired 惰性回收（对齐 _SESSIONS 模式）
@@ -57,9 +62,15 @@ def get(sid: str, key: str):
 
 
 def put(sid: str, key: str, payload) -> None:
-    """写缓存（覆盖；同 key 同结果，幂等）。"""
+    """写缓存（覆盖；同 key 同结果，幂等）。超过单会话上限时淘汰最早写入的一条。"""
     with _CACHE_LOCK:
-        _CACHE.setdefault(sid, {})[key] = payload
+        bucket = _CACHE.setdefault(sid, {})
+        # 覆盖已有 key 不算新增，不能误伤别的条目。
+        # 命中不重排（不做 LRU）：判定型结果本来就是“写完就不再变”，
+        # 用 FIFO 足够，且读路径不需要改 dict 结构。
+        if key not in bucket and len(bucket) >= MAX_ENTRIES_PER_SID:
+            bucket.pop(next(iter(bucket)))
+        bucket[key] = payload
 
 
 def drop_sid(sid: str) -> None:

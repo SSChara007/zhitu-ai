@@ -7,8 +7,9 @@
 
 import time
 
-from flask import redirect, render_template, request, url_for
+from flask import redirect, render_template, request, session as flask_session, url_for
 
+from services import cache_util
 from services.session_keys import invalidate
 from services.viz import health_card
 from web.common import safe_append_trail, unpack_deps
@@ -35,9 +36,12 @@ def register(app, deps=None):
         from llm import LLMError
         from services.diagnosis import diagnose
 
+        # 与异步路径同源：sid 由 _get_session 写入 flask session，命中判定型缓存
+        # 时直接复用上次结果，用户第二次进入诊断页就是“秒开”。
+        sid = flask_session.get("sid")
         t0 = time.time()
         try:
-            result = diagnose(plain)
+            result, _hit = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
         data["diagnosis"] = result
@@ -112,16 +116,24 @@ def register(app, deps=None):
         from llm import LLMError
         from services.matching import match_jd
 
-        t0 = time.time()
-        try:
-            result = match_jd(plain, jd)
-        except LLMError as e:
-            return _flash_redirect(str(e), "jd_page")
         # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
         jd_changed = (data.get("jd") or "").strip() != jd.strip()
+        sid = flask_session.get("sid")
+        if jd_changed:
+            # 换 JD 时先清缓存再计算：旧岗位的匹配/问答结果已无复用价值，
+            # 且必须赶在 compute 之前清——否则刚算出的新结果会被后面的
+            # invalidate 顺手连锅端掉，白白 miss 一次。
+            cache_util.drop_sid(sid)
+        t0 = time.time()
+        try:
+            result, _hit = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
+        except LLMError as e:
+            return _flash_redirect(str(e), "jd_page")
         data["jd"] = jd
         if jd_changed:
-            # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废
+            # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废。
+            # 这里刻意不传 sid —— 缓存在 compute 之前已经清过，传了会把刚写进去的
+            # 新匹配结果一起删掉。
             invalidate(data, "jd")
         data["match"] = result
         elapsed = round(time.time() - t0, 1)

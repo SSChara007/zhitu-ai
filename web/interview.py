@@ -11,8 +11,9 @@ followup_answer,skip_followup,mode,next,submit,answer_stream}、
 
 import time
 
-from flask import jsonify, redirect, render_template, request, url_for
+from flask import jsonify, redirect, render_template, request, session as flask_session, url_for
 
+from services import cache_util
 from services.interview import FOLLOWUP_LIMITS, init_state
 from services.interview_flow import (
     advance,
@@ -58,9 +59,14 @@ def register(app, deps=None):
         from llm import LLMError
         from services.interview import generate_questions, init_state
 
+        # 同简历 + 同 JD 再次生成必须命中缓存：题目是判定型结果，
+        # 重新出题既慢又没有意义，还会把用户已答的内容清掉。
+        sid = flask_session.get("sid")
         t0 = time.time()
         try:
-            questions = generate_questions(plain, jd)
+            questions, _hit = cache_util.cached(
+                sid, "questions", (plain, jd), lambda: generate_questions(plain, jd)
+            )
         except LLMError as e:
             return _flash_redirect(str(e), "jd_page")
         data["questions"] = questions

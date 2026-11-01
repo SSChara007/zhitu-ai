@@ -42,12 +42,17 @@ _DEPENDENCIES = {
 }
 
 
-def invalidate(data: dict, source: str) -> list[str]:
+def invalidate(data: dict, source: str, sid: str | None = None) -> list[str]:
     """按来源作废下游结果，返回实际被清掉的键。
 
     source:
       - resume / build：简历正文变了，依赖简历的全部下游结果都不可信
       - jd：JD 变了，依赖 JD 的下游结果不可信
+
+    sid：可选的会话 id。调用方传了且确实清掉了至少一个键时，顺带清空该会话的
+    LLM 缓存——旧输入的判定结果已经没人会用，留着只是占内存。**必须“真的清掉了
+    键”才清缓存**：同一份简历/JD 重跑时 invalidate 会返回空列表，此时清缓存会
+    让下一次诊断/匹配白白 miss，反而变慢。
     """
     try:
         keys = _DEPENDENCIES[source]
@@ -59,4 +64,9 @@ def invalidate(data: dict, source: str) -> list[str]:
         if key in data:
             data.pop(key, None)
             removed.append(key)
+    if removed and sid:
+        # 延迟导入：session_keys 是纯依赖表，不该在模块加载期把缓存实现拖进来。
+        from services import cache_util
+
+        cache_util.drop_sid(sid)
     return removed

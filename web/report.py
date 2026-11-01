@@ -6,8 +6,9 @@
 URL、endpoint 名与处理逻辑均保持不变。
 """
 
-from flask import jsonify, request
+from flask import jsonify, request, session as flask_session
 
+from services import cache_util
 from services.export import report_to_text, text_to_docx, text_to_pdf
 from web.common import download_bytes, sse, stream_response, unpack_deps
 
@@ -160,25 +161,41 @@ def register(app, deps=None):
         if not q:
             return jsonify({"error": "未知的面试题目。"}), 400
 
-        cache = data.setdefault("demo_answers", {})
-        if cache.get(qid):
-            return jsonify({"answer": cache[qid], "cached": True})
-
         answers = data.get("answers") or []
         a = next((x for x in answers if x.get("id") == qid), {}) or {}
+        turns = a.get("turns") or []
+        # 对话全文参与指纹：用户补充/修改过答案后，范文必须跟着重算。
+        # 带上 role 是为了区分「用户说的」和「AI 追问的」，避免两段拼接撞键。
+        convo_text = "\n".join(
+            f"{t.get('role', '')}：{t.get('text', '')}"
+            for t in turns
+            if isinstance(t, dict)
+        )
 
         from llm import LLMError
         from services.interview import generate_model_answer
 
+        def _compute_answer():
+            text = generate_model_answer(q, turns)
+            if not text:
+                # 空结果宁可不写缓存：否则用户重试也永远拿到空，只能重启会话。
+                raise LLMError("AI 没有返回内容，请重试。")
+            return text
+
+        # 同一道题反复点开是对照改答案的常见操作，命中的就是“点开即出”。
+        sid = flask_session.get("sid")
         try:
-            text = generate_model_answer(q, a.get("turns") or [])
+            text, hit = cache_util.cached(
+                sid, "answer", (qid, q.get("q") or "", convo_text), _compute_answer
+            )
         except LLMError as e:
             return jsonify({"error": str(e)}), 502
-        if not text:
-            return jsonify({"error": "AI 没有返回内容，请重试。"}), 502
 
+        # 仍写回 demo_answers：流式接口（/report/answer/<qid>/stream）按它做本会话缓存，
+        # 两层缓存共享同一份结果，迁移期间不会出现“同步刚生成、流式又重算”。
+        cache = data.setdefault("demo_answers", {})
         cache[qid] = text
-        return jsonify({"answer": text})
+        return jsonify({"answer": text, "cached": bool(hit)})
 
     @app.route("/report/download/docx")
     def report_download_docx():
