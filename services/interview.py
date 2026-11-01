@@ -4,13 +4,20 @@ from llm import chat, chat_stream, extract_json, LLMError
 from kb import search_questions as _kb_search_questions
 from resume_parser import JD_JOINT_LIMIT, RESUME_JOINT_LIMIT
 
-# ---------- 面试对话状态机（v3.0：逐题作答，AI 实时追问 1 次后进入下一题） ----------
+# ---------- 面试对话状态机（v3.1：AI 自适应追问，快速 1 轮 / 深度最多 5 轮） ----------
+# 会话级字段 data["followup_mode"]：deep（默认）或 fast。
 # 会话字段 interview_state：
 #   { idx: 当前题下标, done: 是否已全部答完,
-#     exchanges: [{ qid, q, category, focus, turns:[{role,text}],
-#                   followup_prompt: AI 追问文本, followup_answered: 追问已作答 }] }
-# 与 data["questions"]（回溯页用）保持共存；新访谈态驱动逐题 UI。
-# 防死循环：每题至多追问 1 次（followup_prompt 写入后不再触发第二次）。
+#     exchanges: [{ qid, q, category, focus,
+#                   turns:[{role,text}],        # 完整对话，含追问与回答
+#                   followups:[str],            # 本题已问过的追问（去重 + 展示）
+#                   rounds:int,                 # 已追问轮数
+#                   pending:bool,               # 有一条已问出但还没作答的追问
+#                   followup_prompt:str,        # 最近一条待答追问；无待答时置空
+#                   followup_answered:bool }] } # = not pending，兼容旧模板
+# 为什么要区分 pending 和 followup_answered：旧模板只有后者，无法表达
+# 「追问已问出、等作答」与「本轮已收尾」这两种都会 turns 非空的状态。
+FOLLOWUP_LIMITS = {"fast": 1, "deep": 5}
 
 
 def init_state(questions: list[dict]) -> dict:
@@ -25,10 +32,32 @@ def init_state(questions: list[dict]) -> dict:
                 "category": q.get("category", "行为面"),
                 "focus": q.get("focus", ""),
                 "turns": [],
+                "followups": [],
+                "rounds": 0,
+                "pending": False,
+                "followup_prompt": "",
+                "followup_answered": True,
             }
             for q in questions
         ],
     }
+
+
+def ensure_exchange(ex: dict) -> dict:
+    """补齐旧会话缺失的追问字段，避免升级后读到上一版的内存状态就崩。
+
+    旧数据只有 followup_prompt / followup_answered：借它们推导 pending 与 rounds，
+    让「已问出待作答」的旧会话仍能沿着新状态机继续走。
+    """
+    ex.setdefault("turns", [])
+    prompt = str(ex.get("followup_prompt") or "").strip()
+    ex.setdefault("followups", [prompt] if prompt else [])
+    if "pending" not in ex:
+        ex["pending"] = bool(prompt) and not bool(ex.get("followup_answered", False))
+    ex.setdefault("rounds", max(len(ex.get("followups") or []), 1 if prompt else 0))
+    ex.setdefault("followup_prompt", "")
+    ex.setdefault("followup_answered", not ex["pending"])
+    return ex
 
 
 def material_for_eval(questions: list[dict], state: dict) -> list[dict]:
@@ -197,10 +226,10 @@ def _train_user_prompt(question: dict, history: list[dict]) -> str:
     )
 
 
-# ---------- 答题过程单次追问（复用 knowledge_base 的 followup 方向） ----------
-# 触发点：interview_answer 首次提交正文后，对「该题」做一次 AI 追问（每道题至多 1 次，
-# 追问完成后用户提交追问回答或选择跳过后，直接进入下一题 —— 防死循环）。
-FOLLOWUP_PROMPT = """你是资深面试官，正对求职者刚才的回答做一次追问（只追一次，不要连续追问）。
+# ---------- 旧版单条追问生成（仅为兼容保留，新状态机不再调用） ----------
+# 现在的多轮追问走下面的 decide_followup：先判断「还要不要问」，再给追问正文。
+# 这两个函数保留是因为报告/脚本等旧调用方可能还在引用；不要在面试状态机里再接回来。
+FOLLOWUP_PROMPT = """你是资深面试官，正针对求职者刚才的回答生成一条追问。
 
 结合【题目考察点】与【追问方向】，针对求职者【刚刚的回答】里的一个可深挖点，生成一条简短、具体的追问。
 
@@ -271,6 +300,76 @@ def _looks_like_question(text: str) -> bool:
     if not text or len(text) < 10:
         return False
     return text.rstrip().endswith(("？", "?"))
+
+
+# ---------- 多轮追问的「是否继续」判定 ----------
+# 单条追问的生成（上面 generate_followup）只管「问什么」；这里管「还要不要问」。
+# 分开的原因：多轮追问必须先看完整对话与已问列表，再由模型决定停/续，
+# 否则会反复问同一个角度，或在该收尾时硬凑问题。
+FOLLOWUP_DECIDE_PROMPT = """你是资深面试官，正在针对求职者当前这道面试题做多轮追问。请根据题目、考察点和到目前为止的完整对话，判断是否还需要再追问一轮。
+
+停止条件（任一满足就不要再问）：
+- 回答里已经有具体场景、具体动作和具体结果；
+- 已经追问到没有新的深挖角度；
+- 还能追问的轮数为 0；
+- 求职者明确表示不清楚或不想继续回答。
+
+继续条件：回答仍停留在职责罗列、形容词或笼统结论，并且还有可追问的具体缺口——缺数字、缺取舍、缺失败、缺边界、缺协作细节。
+
+新一轮追问不得与「已问过的追问」里任何一条重复，也不要换个说法问同一件事。追问不超过 40 字，口语化，像真人在现场追问。
+
+只输出合法 JSON，不要解释文字或代码块标记：
+{"need": true, "question": "追问正文"}
+"""
+
+
+def _decide_user_prompt(question: dict, turns: list[dict], asked: list[str], remaining: int) -> str:
+    """拼给判定模型的材料：题目、考察点、完整对话、已问列表、剩余轮数。"""
+    q = question or {}
+    conv = "\n".join(
+        ("求职者" if t.get("role") == "user" else "面试官") + "：" + str(t.get("text") or "")
+        for t in (turns or [])
+    )
+    asked_lines = [str(a).strip() for a in (asked or []) if str(a).strip()]
+    return (
+        "=== 面试题目 ===\n"
+        + (q.get("q") or "")
+        + "\n（类型：" + (q.get("category") or "行为面")
+        + "，考察点：" + (q.get("focus") or "综合能力") + "）\n\n"
+        + "=== 到目前为止的完整对话 ===\n"
+        + (conv or "（求职者还没有作答）")
+        + "\n\n=== 已问过的追问 ===\n"
+        + ("\n".join(f"- {a}" for a in asked_lines) or "（暂无）")
+        + f"\n\n=== 还能追问的轮数 ===\n{remaining}\n\n"
+        + "请判断是否继续追问，并按 JSON 输出。"
+    )
+
+
+def decide_followup(question: dict, turns: list[dict], asked: list[str], remaining: int) -> dict:
+    """判断是否再追问一轮。返回 {"need": bool, "question": str}。
+
+    任何异常都按「不再追问」处理：追问是锦上添花，不能因为它卡住答题流程。
+    """
+    try:
+        raw = chat(
+            FOLLOWUP_DECIDE_PROMPT,
+            _decide_user_prompt(question, turns, asked, remaining),
+            json_mode=True,
+            max_tokens=400,
+            temperature=0.4,
+        )
+        data = extract_json(raw)
+        if not isinstance(data, dict):
+            return {"need": False, "question": ""}
+        text = str(data.get("question") or "").strip()
+        if not data.get("need") or not text:
+            return {"need": False, "question": ""}
+        # 模型偶尔会原样重复上一轮；这条不算新角度，直接收尾。
+        if any(text == str(a).strip() for a in (asked or [])):
+            return {"need": False, "question": ""}
+        return {"need": True, "question": text}
+    except Exception:
+        return {"need": False, "question": ""}
 
 
 # ---------- 回答评估 ----------

@@ -358,12 +358,21 @@ TL_NODE_X = (330, 410, 490, 570)
 TL_NODE_LABELS = ("问", "答", "追问", "补答")
 
 
+def _followup_list(exchange: dict) -> list[str]:
+    """取本题已问过的追问。旧数据没有 followups，就用 followup_prompt 判断 0/1 条。"""
+    raw = exchange.get("followups")
+    if isinstance(raw, list):
+        return [_text(x) for x in raw if _text(x)]
+    prompt = _text(exchange.get("followup_prompt"))
+    return [prompt] if prompt else []
+
+
 def _has_followup(exchange: dict) -> bool:
-    return bool(_text(exchange.get("followup_prompt")))
+    return bool(_followup_list(exchange))
 
 
 def followup_timeline(exchanges: list[dict]) -> str:
-    """报告页：每题一行，展示问/答/追问/补答四个节点与追问正文。"""
+    """报告页：每题一行，展示问/答/追问/补答四个节点与最后一轮追问正文。"""
     exchanges = [x for x in exchanges if isinstance(x, dict)] if isinstance(exchanges, list) else []
     if not exchanges:
         return ""
@@ -385,7 +394,8 @@ def followup_timeline(exchanges: list[dict]) -> str:
 
     for i, ex in enumerate(exchanges):
         top = TL_TOP + i * TL_ROW_H
-        has_follow = _has_followup(ex)
+        followups = _followup_list(ex)
+        has_follow = bool(followups)
         node_y = top + 34
 
         # 题型胶囊（固定宽 66，超长题型截断）
@@ -411,14 +421,18 @@ def followup_timeline(exchanges: list[dict]) -> str:
             f'y2="{node_y}" stroke="rgba(255,255,255,.12)" stroke-width="1"/>'
         )
         active = (True, True, has_follow, has_follow)
-        for x, label, is_on in zip(TL_NODE_X, TL_NODE_LABELS, active):
+        # 追问节点带上轮数，一眼能看出这道题被深挖了几轮；0 轮仍只写「追问」。
+        labels = (TL_NODE_LABELS[0], TL_NODE_LABELS[1],
+                  f"追问×{len(followups)}" if has_follow else TL_NODE_LABELS[2],
+                  TL_NODE_LABELS[3])
+        for x, label, is_on in zip(TL_NODE_X, labels, active):
             fill = CYAN if is_on else "rgba(255,255,255,.18)"
             parts.append(f'<circle cx="{x}" cy="{node_y}" r="5" fill="{fill}"/>')
             parts.append(_txt(x, node_y + 24, label, 11, MUTED, anchor="middle"))
 
-        # 右侧：追问正文，或「未追问」说明
+        # 右侧：最后一轮追问正文（多轮时前面几轮不再铺开，避免一行挤爆）
         if has_follow:
-            prompt = _truncate(ex.get("followup_prompt"), 29)
+            prompt = _truncate(followups[-1], 29)
             parts.append(_txt(620, top + 32, f"「{prompt}」", 12.5, FOLLOWUP_TEXT))
             parts.append(_txt(620, top + 52, "—— 面试官针对你这句话追问", 11.5, MUTED))
         else:
@@ -431,7 +445,7 @@ def followup_timeline(exchanges: list[dict]) -> str:
         _txt(
             24,
             height - 24,
-            "每题最多追问一次；追问回答可跳过，不影响后续题目与评估。",
+            "快速模式每题最多追问 1 轮，深度模式最多 5 轮；追问回答可跳过，不影响后续题目与评估。",
             12,
             MUTED,
         )

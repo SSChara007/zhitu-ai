@@ -8,7 +8,15 @@
 {% endwith %}
 
 <div class="card">
-  <h2>模拟面试</h2>
+  <div class="interview-head">
+    <h2>模拟面试</h2>
+    <form class="mode-switch" action="{{ url_for('interview_mode') }}" method="post" aria-label="追问模式">
+      <button type="submit" name="mode" value="fast"
+              class="mode-pill{% if followup_mode == 'fast' %} active{% endif %}">快速（每题 1 轮追问）</button>
+      <button type="submit" name="mode" value="deep"
+              class="mode-pill{% if followup_mode != 'fast' %} active{% endif %}">深度（最多 5 轮追问）</button>
+    </form>
+  </div>
   <p class="hint">基于你的简历和目标岗位 JD 生成。一次一题作答，答完进入下一题；这题暂时没思路，点「这题先跳过」就好，不影响后面的题。全部答完统一生成评估报告。报告页每题下方都能「深度训练」——说出你对这道题的困惑，AI 帮你把这类题弄懂。已完成的题目，可随时到报告页回看与复盘。</p>
 
   {% if done %}
@@ -31,9 +39,12 @@
           {% if current.focus %} · 考察：{{ current.focus }}{% endif %}
         </div>
       </div>
-      {# 已有多轮（追问 + 回答交替） #}
+      {# 已有多轮（追问 + 回答交替）。pending 时最后一条 assistant 就是待答追问。 #}
       {% for t in current.turns %}
         {% if t.role == 'assistant' %}
+          {% if current.pending and loop.last %}
+            <div class="chat-meta followup-round">第 {{ current.rounds }}/{{ followup_limit }} 轮追问</div>
+          {% endif %}
           <div class="chat-item interviewer"><div class="chat-bubble">{{ t.text }}</div></div>
         {% else %}
           <div class="chat-item candidate"><div class="chat-bubble candidate-bubble">{{ t.text }}</div></div>
@@ -44,28 +55,33 @@
       {% endif %}
     </div>
 
-    {# 回答输入 + 操作（三态）：①待答追问 ②未收尾可作答 ③本题已收尾 —— 均由 exchange 的
-       followup_prompt / followup_answered 推导，与后端状态机严格一致。 #}
-    {% if current.followup_prompt and not current.followup_answered %}
-      {# ① 待答追问：AI 已追问，等待用户对追问作答；提交 → 下一题；也可「没有追问」直接跳过 #}
+    {# 回答输入 + 操作（三态）：①待答追问 ②本题已收尾 ③首次作答。
+       判据是 pending / turns，而不是 followup_answered —— 新 exchange 初始就把它设为 True，
+       与「本轮已收尾」共用，单看它会把首次作答也误判成已完成。 #}
+    {% if current.pending %}
+      {# ① 待答追问：AI 已追问，等待用户补充；提交后可能继续追问，也可能就此收尾 #}
       <form action="{{ url_for('interview_followup_answer') }}" method="post" class="answer-form" id="followupForm">
         <label for="answer">针对面试官的追问，写下你的补充回答</label>
         <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="补充具体细节 / 数据 / 结果 / 决策依据……"></textarea>
         <div class="qa-actions">
-          <button type="submit" class="btn" id="submitFollowup">提交回答，去下一题 →</button>
-          <button type="submit" class="btn secondary" name="skip" value="1">这条先不补充，下一题 →</button>
+          <button type="submit" class="btn" id="submitFollowup">提交回答</button>
+          {# formaction 让这个按钮走 skip_followup，同时不用把表单拆成嵌套结构 #}
+          <button type="submit" class="btn secondary" formaction="{{ url_for('interview_skip_followup') }}" formnovalidate>够了，进入下一题 →</button>
         </div>
       </form>
-    {% elif current.followup_answered %}
-      {# ③ 本题已收尾（已答追问 / 无追问回落 / 跳过）：显示「下一题」入口 #}
+    {% elif current.turns %}
+      {# ② 本题已收尾（追问到上限 / AI 判断无需再追问）：显示原因与「下一题」入口 #}
       <div class="notice-inline ok" style="margin-bottom:10px">✅ 本题已完成，进入下一题。</div>
+      <p class="hint" style="margin-bottom:10px">
+        {% if current.rounds >= followup_limit %}已追问 {{ current.rounds }} 轮，先到这里{% else %}面试官没有再追问（这条回答已经足够具体）{% endif %}
+      </p>
       <form action="{{ url_for('interview_next') }}" method="post" class="answer-form" id="nextForm">
         <div class="qa-actions">
           <button type="submit" class="btn" id="nextQuestion">下一题 →</button>
         </div>
       </form>
     {% else %}
-      {# ② 未收尾可作答：首次回答或旧会话恢复；提交后触发单次 AI 追问（后端防死循环） #}
+      {# ③ 首次作答（或旧会话恢复）：提交后由 AI 判断是否追问，可能连续追多轮 #}
       <form action="{{ url_for('interview_answer') }}" method="post" class="answer-form" id="answerForm">
         <label for="answer">你的回答</label>
         <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="用 STAR 结构作答：情境 → 任务 → 行动 → 结果……"></textarea>
@@ -79,9 +95,9 @@
 </div>
 
 <script>
-/* 逐题作答。只有「提交回答」这一步会调模型（生成追问），所以只有它走流式：
-   点提交 → 气泡立刻出现「正在输入」→ 第一块文字到达就开始长 → 结束后无刷新换状态。
-   「跳过」「下一题」「提交追问」都不调模型，保持原生提交（快且稳）。 */
+/* 逐题作答。首次回答与追问回答都会请 AI 判断是否继续追问，耗时在模型这一侧：
+   点提交 → 气泡先显示「面试官正在输入…」→ 页面随后带着结果回来。
+   「跳过」「下一题」「够了」不调模型，保持原生提交（快且稳）。 */
 (function () {
   var log = document.querySelector('.chat-log');
   if (log) log.scrollTop = log.scrollHeight;   // 追问多了以后，自动停在最新一条
@@ -115,14 +131,13 @@
   }
 
   /* 提交回答：先顶一个「面试官正在输入」气泡，然后走原生提交。
-     流式（/interview/answer_stream）后端已就绪、首字也量过，但前端接线在真浏览器里
-     没跑通（气泡能长出来，结束后没切到追问表单）。决赛前不上没验证过的链路，
-     先回到稳定路径；流式接线留到下一轮重做。 */
+     followupForm 现在也会调模型判断「还要不要再追」，所以一并显示等待态；
+     带 formaction 的「够了」按钮和 skip=1 的跳过按钮直接离开，不显示。 */
   document.addEventListener('submit', function (e) {
     var form = e.target;
-    if (!form || form.id !== 'answerForm') return;
+    if (!form || (form.id !== 'answerForm' && form.id !== 'followupForm')) return;
     var submitter = e.submitter;
-    if (submitter && submitter.value === '1') return;
+    if (submitter && (submitter.value === '1' || submitter.getAttribute('formaction'))) return;
     showTyping();
   });
 

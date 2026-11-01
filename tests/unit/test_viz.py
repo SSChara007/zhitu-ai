@@ -154,8 +154,8 @@ class TestFollowupTimeline(unittest.TestCase):
         self.assertIn("—— 面试官针对你这句话追问", svg)
         self.assertIn("未追问", svg)
         self.assertIn("—— 这题的回答没有可深挖的具体点", svg)
-        self.assertIn("每题最多追问一次", svg)
-        for label in ("问", "答", "追问", "补答"):
+        self.assertIn("快速模式每题最多追问 1 轮", svg)
+        for label in ("问", "答", "追问×1", "补答"):
             self.assertIn(f">{label}</text>", svg)
 
     def test_timeline_nodes_use_cyan_for_followup(self):

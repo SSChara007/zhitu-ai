@@ -139,16 +139,24 @@ def main(argv: list[str] | None = None) -> int:
         state = _session_data(client).get("interview_state") or {}
         idx = min(int(state.get("idx") or 0), max(0, len(state.get("exchanges") or []) - 1))
         ex = (state.get("exchanges") or [{}])[idx] if state.get("exchanges") else {}
-        has_followup = bool(ex.get("followup_prompt"))
+        has_followup = bool(ex.get("pending"))
         if has_followup:
             followups += 1
-            client.post("/interview/followup_answer", data={"answer": "追问的回答：按 STAR 补充了具体数据和取舍。"},
-                        follow_redirects=True)
-        else:
-            client.post("/interview/next", data={}, follow_redirects=True)
-        print(f"[5.{i + 1} 作答] {dt}s 追问={'有' if has_followup else '无'}")
+            # 多轮追问：一直补答到本题收尾（最多 5 轮，与 deep 模式上限一致），再点下一题。
+            rounds = 0
+            while ex.get("pending") and rounds < 5:
+                client.post("/interview/followup_answer",
+                            data={"answer": "追问的回答：按 STAR 补充了具体数据和取舍。"},
+                            follow_redirects=True)
+                state = _session_data(client).get("interview_state") or {}
+                ex = (state.get("exchanges") or [{}])[idx]
+                rounds += 1
+        client.post("/interview/next", data={}, follow_redirects=True)
+        print(f"[5.{i + 1} 作答] {dt}s 追问={'有' if has_followup else '无'} 轮数={rounds if has_followup else 0}")
 
-    check("每题都触发过 AI 追问", followups == limit, f"{followups}/{limit}")
+    # 追问是自适应的：回答已经足够具体时 AI 会主动收手，所以不能要求"每题都有"。
+    # 这里只验证机制真的在跑（至少两题追问过），避免把"AI 判断得准"当成失败。
+    check("追问机制生效（至少 2 题触发）", followups >= 2, f"{followups}/{limit} 题有追问")
     play = client.get("/interview/play")
     save("05_interview", play)
 

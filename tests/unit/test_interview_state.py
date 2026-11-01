@@ -75,9 +75,9 @@ class TestInterviewFlow(unittest.TestCase):
         return app_module._SESSIONS[sid]["data"]
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)
-    @mock.patch("services.interview.generate_followup", return_value="")
+    @mock.patch("services.interview.decide_followup", return_value={"need": False, "question": ""})
     def test_full_sync_flow(self, _gen, _fup):
-        """（generate_followup 返回空 → 视为无追问 → 直接下一题，保持原流程断言不变）"""
+        """（decide_followup 返回 need=False → 视为无追问 → 自动进入下一题）"""
         self._new_sid()
         self._seed_resume_jd()
 
@@ -102,20 +102,13 @@ class TestInterviewFlow(unittest.TestCase):
         self.assertEqual(data["interview_state"]["exchanges"][0]["turns"][-1]["role"], "user")
         self.assertIn("A 方案", data["interview_state"]["exchanges"][0]["turns"][-1]["text"])
 
-        # play 页应出现回答气泡
-        r = self.client.get("/interview/play")
-        self.assertIn("A 方案", r.data.decode("utf-8", "replace"))
-
-        # 第 1 题答毕 → 下一题
-        r = self.client.post("/interview/next")
-        self.assertEqual(r.status_code, 302)
+        # 无追问 → 自动进入第 2 题（用户不必再点「下一题」）
         data = self._session_data()
         self.assertEqual(data["interview_state"]["idx"], 1)
         self.assertFalse(data["interview_state"]["done"])
 
-        # 第 2 题作答 → 再 next → done
+        # 第 2 题作答 → 同样无追问 → 末题收尾，直接 done
         self.client.post("/interview/answer", data={"answer": "HTTPS 有证书加密，HTTP 明文"})
-        r = self.client.post("/interview/next")
         data = self._session_data()
         self.assertTrue(data["interview_state"]["done"])
 
@@ -130,52 +123,57 @@ class TestInterviewFlow(unittest.TestCase):
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)
     def test_answer_triggers_one_followup_then_advance(self, _gen):
-        """首次提交正文 → 触发 AI 追问（assistant turn + followup_prompt），不推进 idx；
-        提交追问回答 → 追加 user turn + followup_answered=True → 推进下一题。"""
+        """首次提交正文 → AI 追问（assistant turn + pending），不推进 idx；
+        追问回答后若 AI 判断收尾 → 仍停留本题，由「下一题」推进。"""
         self._new_sid()
         self._seed_resume_jd()
         self.client.get("/interview/start")
         data = self._session_data()
 
-        with mock.patch(
-            "services.interview.generate_followup",
-            return_value="追问：重试机制失败时怎么判定？",
-        ) as _fup:
-            r = self.client.post("/interview/answer", data={"answer": "我用了重试机制"})
-            self.assertEqual(r.status_code, 302)
+        decisions = [
+            {"need": True, "question": "重试机制失败时怎么判定？"},
+            {"need": False, "question": ""},
+            {"need": True, "question": "怎么判断最终成功？"},
+            {"need": False, "question": ""},
+        ]
+        with mock.patch("services.interview.decide_followup", side_effect=decisions) as _fup:
+            self.client.post("/interview/answer", data={"answer": "我用了重试机制"})
             # 追问已写入 turns（assistant），且停留在本题不前进
             ex = data["interview_state"]["exchanges"][0]
             self.assertEqual(len(ex["turns"]), 2)
             self.assertEqual(ex["turns"][0]["role"], "user")
             self.assertEqual(ex["turns"][1]["role"], "assistant")
-            self.assertEqual(ex["turns"][1]["text"], "追问：重试机制失败时怎么判定？")
-            self.assertEqual(ex["followup_prompt"], "追问：重试机制失败时怎么判定？")
+            self.assertEqual(ex["turns"][1]["text"], "重试机制失败时怎么判定？")
+            self.assertEqual(ex["followup_prompt"], "重试机制失败时怎么判定？")
+            self.assertTrue(ex["pending"])
             self.assertFalse(ex["followup_answered"])
+            self.assertEqual(ex["rounds"], 1)
             self.assertEqual(data["interview_state"]["idx"], 0)
 
-        # 提交追问回答 → 追加 user turn → 推进到第 2 题
-        r = self.client.post("/interview/followup_answer", data={"answer": "失败重试 3 次，有指数退避"})
-        self.assertEqual(r.status_code, 302)
-        ex = data["interview_state"]["exchanges"][0]
-        self.assertEqual(len(ex["turns"]), 3)
-        self.assertEqual(ex["turns"][2]["role"], "user")
-        self.assertEqual(ex["turns"][2]["text"], "失败重试 3 次，有指数退避")
-        self.assertTrue(ex["followup_answered"])
-        self.assertEqual(data["interview_state"]["idx"], 1)
-        self.assertFalse(data["interview_state"]["done"])
+            # 提交追问回答 → AI 判断无需再追 → 本题收尾，但停在本题等用户点下一题
+            self.client.post("/interview/followup_answer", data={"answer": "失败重试 3 次，有指数退避"})
+            ex = data["interview_state"]["exchanges"][0]
+            self.assertEqual(len(ex["turns"]), 3)
+            self.assertEqual(ex["turns"][2]["role"], "user")
+            self.assertEqual(ex["turns"][2]["text"], "失败重试 3 次，有指数退避")
+            self.assertTrue(ex["followup_answered"])
+            self.assertFalse(ex["pending"])
+            # 不再追问 → 自动进入第 2 题
+            self.assertEqual(data["interview_state"]["idx"], 1)
+            self.assertFalse(data["interview_state"]["done"])
 
-        # 末题（第 2 题）同样可追问 → 提交后 done
-        with mock.patch("services.interview.generate_followup", return_value="追问2：怎么判断最终成功？") as _fup2:
-            r = self.client.post("/interview/answer", data={"answer": "第 2 题回答"})  # idx 已在第 2 题（下标 1）
+            # 末题（第 2 题）同样可追问 → 收尾后 done
+            self.client.post("/interview/answer", data={"answer": "第 2 题回答"})
             ex = data["interview_state"]["exchanges"][1]
             self.assertEqual(ex["turns"][-1]["role"], "assistant")
-            self.assertEqual(data["interview_state"]["idx"], 1)  # 追问未推进
-        r = self.client.post("/interview/followup_answer", data={"answer": "看返回码"})
-        self.assertTrue(data["interview_state"]["done"])
+            self.assertEqual(data["interview_state"]["idx"], 1)  # 有追问时停本题
+            self.client.post("/interview/followup_answer", data={"answer": "看返回码"})
+            self.assertTrue(data["interview_state"]["done"])
+            self.assertEqual(_fup.call_count, 4)
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)
     def test_followup_fail_falls_back_to_next(self, _gen):
-        """LLM 追问失败（抛 LLMError）→ 视为无追问 → 标记本题收尾并停留本题，不卡流程。"""
+        """判定异常 → 视为无追问 → 标记本题收尾并自动进入下一题，不卡流程。"""
         self._new_sid()
         self._seed_resume_jd()
         self.client.get("/interview/start")
@@ -183,7 +181,7 @@ class TestInterviewFlow(unittest.TestCase):
 
         from llm import LLMError
         with mock.patch(
-            "services.interview.generate_followup",
+            "services.interview.decide_followup",
             side_effect=LLMError("模型超时", kind="error"),
         ):
             r = self.client.post("/interview/answer", data={"answer": "我用了重试机制"})
@@ -193,48 +191,35 @@ class TestInterviewFlow(unittest.TestCase):
             self.assertEqual(len(ex["turns"]), 1)
             self.assertEqual(ex["turns"][0]["role"], "user")
             self.assertTrue(ex.get("followup_answered", False))
-            self.assertNotIn("followup_prompt", ex)
-            self.assertEqual(data["interview_state"]["idx"], 0)
+            self.assertFalse(ex.get("pending"))
+            self.assertEqual(ex.get("followup_prompt"), "")
+            # 判定失败按"无追问"处理 → 自动进入下一题，流程不卡
+            self.assertEqual(data["interview_state"]["idx"], 1)
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)
-    def test_followup_never_reattempted(self, _gen):
-        """防死循环：每道题至多追问 1 次。追问未收尾前，重复提交同题正文不会二次触发。
-
-        验证：首次正文触发 1 次追问；已有 followup_prompt 的题重复提交时仅记录作答、
-        追加零个 assistant 追问，且 generate_followup 只被调用 1 次。
-        """
+    def test_followup_can_continue_for_multiple_rounds(self, _gen):
+        """多轮追问：追问回答提交后 AI 仍判断 need=true → 追加下一条追问，继续停在本题。"""
         self._new_sid()
         self._seed_resume_jd()
         self.client.get("/interview/start")
         data = self._session_data()
 
-        calls = {"n": 0}
-
-        def fake_followup(q, text):
-            calls["n"] += 1
-            return "追问：失败怎么判定？"
+        decisions = [
+            {"need": True, "question": "失败怎么判定？"},
+            {"need": True, "question": "几次失败才触发熔断？"},
+        ]
+        with mock.patch("services.interview.decide_followup", side_effect=decisions) as _fup:
+            self.client.post("/interview/answer", data={"answer": "我用了重试机制"})
+            self.client.post("/interview/followup_answer", data={"answer": "看返回码和超时"})
 
         ex = data["interview_state"]["exchanges"][0]
-        # 构造：该题已经被追问过（followup_prompt 已写、未收尾）——模拟追问后异常重复提交
-        ex["turns"] = [
-            {"role": "user", "text": "第一次回答"},
-            {"role": "assistant", "text": "追问：失败怎么判定？"},
-        ]
-        ex["followup_prompt"] = "追问：失败怎么判定？"
-        ex["followup_answered"] = False
-
-        with mock.patch("services.interview.generate_followup", side_effect=fake_followup) as _fup:
-            # 重复提交正文 → 已有 followup_prompt → 不应再触发追问（calls 仍为 0）
-            r = self.client.post("/interview/answer", data={"answer": "再次回答"})
-            self.assertEqual(calls["n"], 0)
-            # 只追加了一条 user turn，不追加第二个 assistant 追问
-            self.assertEqual(len([t for t in ex["turns"] if t["role"] == "assistant"]), 1)
-            self.assertEqual(ex["turns"][-1]["role"], "user")
-            # 停留本题（idx 未推进），前端仍有「下一题」出口
-            self.assertEqual(data["interview_state"]["idx"], 0)
-
-        # 仍是未收尾状态（followup_answered 仍 False），无残留重复追问
-        self.assertFalse(ex["followup_answered"])
+        self.assertEqual(ex["rounds"], 2)
+        self.assertEqual(ex["followups"], ["失败怎么判定？", "几次失败才触发熔断？"])
+        self.assertTrue(ex["pending"])
+        self.assertEqual(ex["followup_prompt"], "几次失败才触发熔断？")
+        self.assertEqual(ex["turns"][-1], {"role": "assistant", "text": "几次失败才触发熔断？"})
+        self.assertEqual(data["interview_state"]["idx"], 0)
+        self.assertEqual(_fup.call_count, 2)
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)
     def test_answer_skip_marks_dont_know(self, _gen):

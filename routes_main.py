@@ -48,7 +48,7 @@ def register(app, deps=None):
 
     import config
     from services.export import report_to_text, text_to_docx, text_to_pdf
-    from services.interview import init_state
+    from services.interview import FOLLOWUP_LIMITS, ensure_exchange, init_state
     from services.viz import followup_timeline, health_card, score_strip
 
     # ---------- 首页 ----------
@@ -451,6 +451,8 @@ def register(app, deps=None):
             return _flash_redirect(str(e), "jd_page")
         data["questions"] = questions
         data["interview_state"] = init_state(questions)  # 逐题对话状态初始化
+        # 模式是会话级偏好：用户切过就一直沿用，没切过默认深度追问。
+        data.setdefault("followup_mode", "deep")
         # 新题目 → 旧回答/旧报告/旧训练失效
         data.pop("answers", None)
         data.pop("report", None)
@@ -482,6 +484,12 @@ def register(app, deps=None):
                 return _flash_redirect("请先生成面试问题。", "interview_start")
         idx = min(int(state.get("idx") or 0), max(0, len(exchanges) - 1))
         cur = exchanges[idx] if exchanges else None
+        # 旧会话没有 followups/rounds/pending：渲染前补齐，模板与状态机读到同一套字段。
+        for ex in exchanges:
+            ensure_exchange(ex)
+        mode = data.get("followup_mode")
+        if mode not in FOLLOWUP_LIMITS:
+            mode = "deep"
         return render_template(
             "interview.html",
             state=state,
@@ -490,6 +498,8 @@ def register(app, deps=None):
             idx=idx,
             total=len(exchanges),
             done=bool(state.get("done")),
+            followup_mode=mode,
+            followup_limit=FOLLOWUP_LIMITS[mode],
             report=data.get("report"),
         )
 
@@ -503,12 +513,60 @@ def register(app, deps=None):
         else:
             state["idx"] = nxt
 
+    def _finish_exchange(ex):
+        """本题追问收尾：清掉待答状态，同时同步兼容字段，旧模板逻辑仍可推导。"""
+        ex["pending"] = False
+        ex["followup_prompt"] = ""
+        ex["followup_answered"] = True
+
+    def _maybe_followup(data, state, ex, q) -> bool:
+        """按当前轮数上限与 AI 判断，决定是否再追一轮；不改 idx。
+
+        返回值 = 现在是否还有一条待答追问。调用方据此决定「停在本题」还是
+        「进入下一题」：统一成"不再追问就自动往下走"，用户不必每题都点一次
+        「下一题」（旧的单轮版本就是这样，改多轮时别把它改回去）。
+        """
+        from services.interview import decide_followup  # 延迟导入：测试可 patch 模块属性
+
+        ex = ensure_exchange(ex)
+        mode = data.get("followup_mode")
+        if mode not in FOLLOWUP_LIMITS:
+            mode = "deep"
+        limit = FOLLOWUP_LIMITS[mode]
+        rounds = int(ex.get("rounds") or 0)
+
+        if not q or rounds >= limit:
+            _finish_exchange(ex)
+            return False
+
+        # 判定异常时 decide_followup 自己会返回 need=False，这里再兜一层，
+        # 保证任何意料之外的问题都不会把「答题」卡死。
+        try:
+            decision = decide_followup(
+                q, ex.get("turns") or [], ex.get("followups") or [], limit - rounds
+            )
+        except Exception:
+            decision = {"need": False, "question": ""}
+
+        question = str((decision or {}).get("question") or "").strip()
+        if (decision or {}).get("need") and question:
+            ex["turns"].append({"role": "assistant", "text": question})
+            ex["followups"].append(question)
+            ex["rounds"] = rounds + 1
+            ex["pending"] = True
+            ex["followup_prompt"] = question
+            ex["followup_answered"] = False
+            return True
+        _finish_exchange(ex)
+        return False
+
     @app.route("/interview/answer", methods=["POST"])
     def interview_answer():
-        """保存当前题作答并触发单次 AI 追问。
+        """保存当前题首次作答，并让 AI 判断是否继续追问。
 
-        - 首次提交正文：记录为 user turn → 调 generate_followup 生成一条追问（assistant turn）。若不跳题、已生成追问则不推进 idx。追问失败视为「无追问」→ 直接进下一题。
-        - 点「这题先跳过」：记特殊标记 → 永不追问 → 直接推进。
+        - 提交正文：记录 user turn → 调 _maybe_followup（可能连追多轮的第一轮）。
+          无论是否追问都停在本题，由用户点「下一题」推进。
+        - 点「这题先跳过」：记特殊标记 → 不做追问判断 → 直接推进。
         """
         data = _get_session()
         state = data.get("interview_state") or {}
@@ -520,50 +578,27 @@ def register(app, deps=None):
         text = (request.form.get("answer", "") or "").strip()
         if not text and not skip:
             return _flash_redirect("还没写内容，写一句再提交吧。", "interview_play")
-        ex = exchanges[idx]
-        turns = ex.setdefault("turns", [])
+        ex = ensure_exchange(exchanges[idx])
         if skip:
-            turns.append({"role": "user", "text": "（这题先跳过）"})
-            ex["followup_answered"] = True
+            ex["turns"].append({"role": "user", "text": "（这题先跳过）"})
+            _finish_exchange(ex)
             _advance_if_last(state, idx)
         else:
-            # 防死循环/重复触发：该题已有追问（followup_prompt 已写）或本轮已收尾
-            # （followup_answered=True）时，不再生成第二次追问 —— 只记录作答并停留本题。
-            already_followed = bool(ex.get("followup_prompt")) or bool(ex.get("followup_answered"))
-            turns.append({"role": "user", "text": text})
-            ex["followup_answered"] = False
-            if already_followed:
-                # 追问已发生过：本题不再追问；停留本题（前端仍显示「下一题」出口）
-                state["idx"] = idx
+            ex["turns"].append({"role": "user", "text": text})
+            q = next((x for x in data.get("questions", []) if x.get("id") == ex.get("qid")), None)
+            if _maybe_followup(data, state, ex, q):
+                state["idx"] = idx          # 有新一轮追问：停在本题让它被回答
             else:
-                # 触发 AI 单次追问（仅首次正文）
-                from services.interview import generate_followup
-                q = next((x for x in data.get("questions", []) if x.get("id") == ex.get("qid")), None)
-                if q:
-                    try:
-                        prompt = generate_followup(q, text)
-                    except Exception:
-                        prompt = ""
-                else:
-                    prompt = ""
-                if prompt:
-                    turns.append({"role": "assistant", "text": prompt})
-                    ex["followup_prompt"] = prompt
-                    # 不推进 idx，停留在本题，前端展示追问气泡 + 追问输入框
-                    state["idx"] = idx
-                else:
-                    # 无追问（生成失败 / 无对应题）→ 标记本题已收尾，仍停留本题，
-                    # 保持 v3 原有「答后停留 + 下一题按钮」流程（不破坏既有行为）
-                    ex["followup_answered"] = True
-                    state["idx"] = idx
+                _advance_if_last(state, idx)  # 不再追问：直接进下一题
         data["interview_state"] = state
         return redirect(url_for("interview_play"))
 
     @app.route("/interview/followup_answer", methods=["POST"])
     def interview_followup_answer():
-        """用户提交对 AI 追问的回答 → 追加 user turn → 本轮结束，推进下一题（或末题 done）。
+        """用户提交对当前追问的回答 → 再让 AI 判断是否继续追问（多轮来源）。
 
-        不答直接跳（表单带 skip=1）：记「（跳过追问）」标记，同样推进。永不二次触发追问。
+        有下一轮：停在本题展示新追问；已收尾：也停在本题，等用户点「下一题」，
+        避免回答刚提交就被页面跳走、还没看完就换了题。
         """
         data = _get_session()
         state = data.get("interview_state") or {}
@@ -571,17 +606,45 @@ def register(app, deps=None):
         if not exchanges:
             return _flash_redirect("请先进入模拟面试。", "interview_start")
         idx = min(int(state.get("idx") or 0), max(0, len(exchanges) - 1))
-        ex = exchanges[idx]
+        ex = ensure_exchange(exchanges[idx])
         skip = request.form.get("skip") == "1"
         text = (request.form.get("answer", "") or "").strip()
-        turns = ex.setdefault("turns", [])
-        if skip:
-            turns.append({"role": "user", "text": "（跳过追问）"})
+        ex["turns"].append({"role": "user", "text": "（跳过追问）" if skip else (text or "（跳过追问）")})
+        if skip or not text:
+            # 用户已经明确不补充了，等同于停止条件里的「表示不清楚」，不再消耗一次模型判断。
+            _finish_exchange(ex)
         else:
-            turns.append({"role": "user", "text": text or "（跳过追问）"})
-        ex["followup_answered"] = True
+            q = next((x for x in data.get("questions", []) if x.get("id") == ex.get("qid")), None)
+            if _maybe_followup(data, state, ex, q):
+                state["idx"] = idx
+            else:
+                _advance_if_last(state, idx)
+        data["interview_state"] = state
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/skip_followup", methods=["POST"])
+    def interview_skip_followup():
+        """用户点「够了，进入下一题」：结束本题追问并直接推进。"""
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        exchanges = state.get("exchanges") or []
+        if not exchanges:
+            return _flash_redirect("请先进入模拟面试。", "interview_start")
+        idx = min(int(state.get("idx") or 0), max(0, len(exchanges) - 1))
+        ex = ensure_exchange(exchanges[idx])
+        ex["turns"].append({"role": "user", "text": "（结束追问，进入下一题）"})
+        _finish_exchange(ex)
         _advance_if_last(state, idx)
         data["interview_state"] = state
+        return redirect(url_for("interview_play"))
+
+    @app.route("/interview/mode", methods=["POST"])
+    def interview_mode():
+        """切换追问模式。只认 fast/deep，非法值静默忽略（保持当前设置）。"""
+        data = _get_session()
+        mode = (request.form.get("mode") or "").strip()
+        if mode in FOLLOWUP_LIMITS:
+            data["followup_mode"] = mode
         return redirect(url_for("interview_play"))
 
     @app.route("/interview/next", methods=["POST"])
@@ -812,7 +875,11 @@ def register(app, deps=None):
 
     @app.route("/interview/answer_stream", methods=["POST"])
     def interview_answer_stream():
-        """答题 → 追问（流式版）：作答先落库，追问边生成边推，前端收到 done 再切换表单状态。"""
+        """答题 → 追问（流式版）。前端当前未接线，接口形状保留。
+
+        多轮判定要先看完整对话与已问列表，模型返回的是「问不问 + 问什么」的 JSON，
+        没法逐字边判边吐，所以这里同步判定完再把追问作为一整块 SSE 推回去。
+        """
         data = _get_session()
         state = data.get("interview_state") or {}
         exchanges = state.get("exchanges") or []
@@ -824,51 +891,22 @@ def register(app, deps=None):
             return jsonify({"error": "还没写内容，写一句再提交吧。"}), 400
 
         idx = min(int(state.get("idx") or 0), max(0, len(exchanges) - 1))
-        ex = exchanges[idx]
+        ex = ensure_exchange(exchanges[idx])
         q = next((x for x in data.get("questions", []) if x.get("id") == ex.get("qid")), None)
         if not q:
             return jsonify({"error": "未知的面试题目。"}), 400
 
-        turns = ex.setdefault("turns", [])
-        turns.append({"role": "user", "text": text})
-        ex["followup_answered"] = False
-
-        # 本题已经追问过：只记录作答，不再追问（防死循环），直接让前端切到「下一题」
-        already = bool(ex.get("followup_prompt"))
-        if already:
-            state["idx"] = idx
-            data["interview_state"] = state
-
-            def nothing():
-                yield _sse({"done": True, "no_followup": True})
-
-            return _stream_response(nothing)
-
-        from llm import LLMError
-        from services.interview import generate_followup_stream
+        ex["turns"].append({"role": "user", "text": text})
+        if not _maybe_followup(data, state, ex, q):
+            _advance_if_last(state, idx)
+        state["idx"] = idx
+        data["interview_state"] = state
+        prompt = ex.get("followup_prompt") if ex.get("pending") else ""
 
         def gen():
-            acc = []
-            try:
-                for piece in generate_followup_stream(q, text):
-                    acc.append(piece)
-                    yield _sse({"delta": piece})
-            except LLMError as e:
-                # 追问失败不阻塞流程：作答留着，标记本题收尾，前端切到「下一题」
-                ex["followup_answered"] = True
-                state["idx"] = idx
-                data["interview_state"] = state
-                yield _sse({"error": str(e)})
-                return
-            prompt = "".join(acc).strip()
             if prompt:
-                turns.append({"role": "assistant", "text": prompt})
-                ex["followup_prompt"] = prompt
-            else:
-                ex["followup_answered"] = True
-            state["idx"] = idx
-            data["interview_state"] = state
-            yield _sse({"done": True})
+                yield _sse({"delta": prompt})
+            yield _sse({"done": True, "no_followup": not prompt})
 
         return _stream_response(gen)
 
