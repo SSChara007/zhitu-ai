@@ -1,188 +1,382 @@
 # 职途 AI —— 大学生求职面试与简历优化 Agent
 
-> 面向大学生的求职面试与简历优化 Agent · 本地单机运行 · MIT 开源
+> 本地单用户、服务端渲染的求职 Agent：简历诊断 → 岗位匹配 → 自适应追问面试 → 评估报告 → 简历优化。跑在 `127.0.0.1`，无账号、无云端服务、无遥测；**本地优先，但不是在离线跑**——简历、JD 与面试作答的正文会发送给你自己配置的模型接口。
 
-一个面向大学生的求职面试与简历优化助手：上传简历 → AI 诊断 → 粘贴 JD → 匹配分析 → 模拟面试 → 评估报告 → 简历优化 → 导出。
+[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](docs/RELEASE.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 
-**合规说明**：数据不做云端持久化——本工具不运营服务器、无账号体系，输入内容存放在内存与临时文件中，处理完立即删除。落盘的只有三样：你填的 API Key、你改过的知识库 JSON、以及**你主动勾选「保存到本机」的面试复盘记录**（`%USERPROFILE%\.zhitu_ai\history.json`，默认不保存，最多 20 条，只存题目/作答/评分，不存简历正文，可随时删）。但请注意：**简历、JD 与面试作答的正文会以明文发送给你所配置的 AI 服务做语义分析，未做脱敏处理**。AI 生成内容仅供参考，页面全程展示人工复核提示。
+英文版见 [`README.md`](README.md)；分层规则、请求链路、逐文件职责表见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
-## v2.1 特性速览（相对 v2.0）
+---
 
-- **📰 首页「求职头条」轮播**：自包含 7 条求职技巧快讯，垂直交叉淡入 + 圆点导航 + 悬停暂停，今日内容锚定首位；零数据源、零网络请求（合规）。
-- **🧭 「我的求职进度」时间线页（`/progress`）**：5 步流程完成态打勾 ✓ 可一键回看结果，未完成步骤给出下一步引导按钮；只读会话、不重复调用大模型。
-- **🎲 示例一键速填**：上传/JD 页「填入示例简历（示例 JD）」按钮，10 秒内即可跑通完整流程，无需准备演示素材。
-- **📚 知识库可视化（`/kb`）**：普通用户可增删改/检索知识库三库（简历硬伤 / JD 关键词 / 高频面试题），随改随生效。
-- **🌌 深空科技感主题**：霓虹青/紫深空渐变底 + 呼吸网格 + 光晕星点飘落 + 玻璃拟态卡片 + 按钮流光；全程 `prefers-reduced-motion` 可降级。
-- 顶部步骤条可回溯（完成步 ✓ 可点回看）；诊断/匹配页改动画评分条 + 关键词 chip；上传页支持 docx。
+## 三张能力标签（也是答辩顺序）
 
-## 性能与验收表述
+1. **追问五层，不是一问一答。**
+   每答完一题，模型只做一个小判断：这个回答够不够具体，还有没有值得深挖的点？**深度模式最多追问 5 轮**，回答站得住就提前收尾；**快速模式最多 1 轮**。用户可以随时说“够了，进入下一题”。判断逻辑在 `services/interview.decide_followup()`，状态迁移在 `services/interview_flow.py`，两者都不长在 Flask 路由里。
+2. **数据不出本机——只有一处明确例外。**
+   上传文件在内存里解析，不写临时文件；落盘只有 API Key、用户主动改过的知识库、显式勾选的面试复盘、自动追加的分数轨迹四类，复盘和轨迹都只收白名单字段、**不含简历正文**。例外写在这里也写在代码里：简历 / JD / 作答正文会发给你自己配置的模型接口，未脱敏。除此之外没有账号、遥测、CDN 或第三方脚本。
+3. **从简历到复盘的闭环。**
+   上传 → 诊断 → 匹配 → 面试 → 报告 → 优化 → 复盘。报告不只给分数：首屏固定 3 条“下一步”，每题可继续“深度训练”，示范回答按需生成；面试复盘和分数轨迹让“下一次有没有进步”可验证。老手还可以跳过简历和 JD，直接进训练场一题一题刷。
 
-- 全程为**分步交互流程**（上传→诊断→匹配→面试→优化），每一步 AI 分析独立出结果。
-- **单步响应 ≤ 15 秒**（实测 72~17s，多数 5~12s），分步交互流程体验流畅。
-- 页面每个提交按钮均有「AI 正在分析中…」加载反馈，等待过程有明确提示。
-- AI 生成内容全程展示「仅供参考，请人工复核」提示；数据不持久化（无账号、无服务器存储），但简历/JD 正文会发送给所配置的 AI 服务做分析。
+另外两处容易被忽略的差异：
+
+- **出题不是纯自由生成，而是“题库打底 + 模型个性化 + 校验”。** 12 道稳定骨架负责“问什么”（题型 / 考察点 / 追问方向），模型只负责改写成贴合这份简历和这个岗位的问法；改写结果还要过黑名单、8–80 字长度、重复题校验，不合格先补生成一次，再不合格就回退骨架。这样质量有下限，不会时而冒出“请介绍一下你自己”。
+- **报告的三条动作由规则算，不再多调一次模型。** 最低分题 → 共性短板 → 提升方向，顺序固定、结果可复现；评估本身已经要等 10–15 秒，报告页不应该再插一次模型调用。
+
+---
+
+## 两个入口
+
+### 入口一：完整五步主流程
+
+顶部步骤条按五步记录完成态；评估报告在“模拟面试”这一步里产出，最后一步是简历优化。
+
+| 步骤 | 做什么 |
+|---|---|
+| **1. 上传简历** | 粘贴文本，或上传 PDF / DOCX / TXT。文件在内存中解析；超长或格式不支持会给可读提示。 |
+| **2. 简历诊断** | 输出评分与问题清单（缺量化 / 排版 / 关键词 / 表达），每条带原文引用与可执行建议。 |
+| **3. 岗位匹配** | 粘贴 JD，得到匹配度、缺失关键词与改进方向。 |
+| **4. 模拟面试** | 生成 6 道针对性问题（行为面 / 专业面 / 压力面各 2 道），一题一题作答并接受自适应多轮追问；全部处理完后生成逐题点评、表达与逻辑分析、专业建议和总分。 |
+| **5. 简历优化** | 一键重写关键段落，导出 `.txt` / `.docx` / `.pdf`。 |
+
+报告页还提供：
+
+- **三条下一步**：最低分题、跨题共性短板、报告里的第一条提升方向；位置固定，方便对照。
+- **逐题深度训练**：说出你对这道题的困惑，模型把这一类题讲透。
+- **按需示范回答**：点开某题才生成，避免一次评估吐 2000+ token。
+- **可选本机复盘**：勾选后才写入本机，之后可在复盘页逐条或全部删除。
+
+### 入口二：训练场 `/train`
+
+不需要简历，也不需要 JD。选方向（或不选、随机抽），答一题，最多 5 轮追问，收尾后看示范，再决定“再来一遍”还是“换一题”。
+
+训练场状态只写 `data["trainer"]`；报告页的深度训练聊天记录写 `data["train"]`——只差一个字母，但是两套完全独立的生命周期。
+
+### 辅助页面
+
+- `/progress`：五步进度时间线，已完成的步骤直接回看结果，不重复调模型。
+- `/interview/history`：本机面试复盘 + 分数轨迹；两个文件可以分别清空。
+- `/kb`：可视化编辑三份本地语料（简历硬伤 / JD 关键词 / 高频面试题）。
+- `/health`：用一句话检查模型是否连通，缺 Key / 余额 / 网络问题都有白话解释。
+- `/`：每日求职技巧轮播、双入口，以及首次运行的 API Key 设置。
+
+---
+
+## 怎么搭的
+
+```mermaid
+graph TD
+  B["浏览器<br/>服务端渲染页面"] --> T["页面层 · templates/<br/>Jinja2，无前端框架"]
+  T --> W["控制器层 · web/ + routes_analyze.py<br/>解析请求 → 调服务 → 渲染/重定向"]
+  W --> S["领域层 · services/<br/>状态机、LLM 编排、规则推导"]
+  W --> M["进程内会话<br/>_SESSIONS，30 分钟 TTL"]
+  W --> D["数据层 · store/<br/>本机 JSON 原子读写"]
+  S --> L["外部 · llm.py<br/>唯一出站：用户配置的模型"]
+  S --> K["knowledge_base/*.json<br/>题库 / 关键词 / 硬伤"]
+  D --> F["%USERPROFILE%/.zhitu_ai/<br/>config.json · history.json · trail.json"]
+```
+
+三句话记住改动该放哪：
+
+- **页面层**是服务端渲染的 Jinja2，没有前端构建步骤，也没有 JavaScript 框架。
+- **控制器层**（`web/*.py`）只做“解析请求 → 调服务 → 渲染或重定向”。“再追问一轮还是进入下一题”这类状态迁移在 `services/`。
+- **领域层**（`services/`）只操作普通 dict，可以脱离 Flask 单测；`store/` 负责本机持久化；`app.py` 只负责组装、注入共享对象和端口自检。
+
+完整的分层规则、`POST /interview/answer` 的逐步链路、每个文件的职责和行数，都在 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+
+<img src="docs/screenshots/architecture.png" alt="分层架构" width="900"/>
+
+图里每个模块都是真实存在的文件，行数也是实测的。
+
+---
+
+## 架构决策
+
+1. **依赖注入，禁止 `from app import ...`。**
+   `python app.py` 时入口模块名是 `__main__`；路由里再 `import app` 会让 `app.py` 以 `app` 模块名再执行一遍，产生两份 `_SESSIONS`。路由写一份、`context_processor` 读另一份，顶部步骤条就永远读不到完成态。现在由 `app.py` 组装 `_APP_DEPS`，每个路由模块通过 `register(app, deps)` 拿到同一份会话和同一把锁。
+
+2. **SSE 流式只保留在后端，前端接线回滚了。**
+   `llm.chat_stream()` 和 `/stream` 接口都在、也测过（本地首块约 3 秒出现），但真实浏览器里“流结束后切换页面状态”没有稳定跑通。现在上线的交互是同步调用 + 分阶段打字机进度面板；接口留在后端，等前端方案确定后再接，不是当前路径。
+
+3. **缓存按会话隔离，而且只缓存判定型动作。**
+   `extract` / `diagnose` / `match` / `questions` / `answer` 的输入相同、输出应稳定，才进缓存；键是 `sha256(action + 规范化输入 + 模型名)`，换模型或改一个字就 miss。`optimize` / `build` 这类改写动作永不缓存——用户改一个字就必须重算。单会话最多 32 条，随 30 分钟会话一起回收；会话过期和真实失效时都会调用 `cache_util.drop_sid()`，不留孤儿缓存。
+
+4. **面试复盘和分数轨迹拆成两个文件，不用 SQLite。**
+   `history.json` 最多 20 条，存题目 / 作答 / 评分 / 点评；`trail.json` 最多 500 个点，只存分数 / 时间 / 类型 / 可选岗位名（诊断时为空）。拆开的直接好处是：清空分数不会删掉复盘，清空复盘也不会删掉成长曲线；画曲线时不必把作答正文一起读进来。单用户本机应用用“先写 `.tmp` 再 `os.replace`”的原子 JSON 就够了，引入数据库只会多一层依赖和锁面。
+
+5. **只监听 `127.0.0.1` 是架构约束，不是部署选项。**
+   应用没有账号、没有登录、没有多租户：浏览器 Cookie 里只有一个随机 `sid`，`_SESSIONS` 是进程级 dict。把端口暴露到公网，拿到 `sid` 的客户端就能读到对应会话。它服务的前提就是“一台电脑、一个用户、一个浏览器会话”；要上公网必须先补身份与授权层。
+
+6. **报告先出，范文后生成。**
+   以前一次要求 6 题各 200 字范文，评估要 40 秒以上。现在评估提示词明确禁止输出 `model_answer`，报告约 10–15 秒先出来；用户点开某题时才走 `/report/answer/<qid>` 单独生成。报告里的三条下一步也用规则推导，不再多调一次模型。
+
+---
 
 ## 快速启动
 
-### 启动方式：命令行（Mac/Linux / 手动）
+### 环境要求
+
+- Python 3.10+
+- 以下任一服务商的 API Key：
+  - **硅基流动**（默认；有免费额度）：[cloud.siliconflow.cn](https://cloud.siliconflow.cn/)
+  - **DeepSeek 官网**：[platform.deepseek.com](https://platform.deepseek.com/api_keys)
+
+### 安装与启动
 
 ```bash
-# 1. 安装依赖
+git clone https://github.com/SSChara007/zhitu-ai.git
+cd zhitu-ai
+
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 2. 设置硅基流动 API Key
-export SILICONFLOW_API_KEY=sk-你的密钥   # Windows: set SILICONFLOW_API_KEY=sk-你的密钥
-python app.py
+# 方案 A：硅基流动
+export SILICONFLOW_API_KEY=sk-xxxx        # Windows: set SILICONFLOW_API_KEY=sk-xxxx
 
-# 3. 浏览器打开 http://127.0.0.1:5000
+# 方案 B：DeepSeek 官网
+# export DEEPSEEK_API_KEY=sk-xxxx
+# export ZHITU_PROVIDER=deepseek
+
+python app.py
 ```
 
-### 启动后自检（5 分钟跑通）
+浏览器打开 <http://127.0.0.1:5000>。5000 被占用时会在 5000–5019 内自动向后找，并在页脚显示实际端口。
 
-1. **检查 AI 连通性**：打开 `http://127.0.0.1:5000/health`
-   - 页面显示"模型已连通"并回一句话 → ✅ Key 与网络正常
-   - 页面报"未检测到 API Key" → 回到终端确认 `set SILICONFLOW_API_KEY=...` 已执行（每次新终端都要重新设置）
-   - 页面报"余额不足 / 网络失败" → 按提示充值与排查网络
-2. **跑一遍完整流程**（用 `examples/` 自带样例，不用准备真实简历）：
-   - 首页 →「上传简历」→ 粘贴 `examples/sample_resume.txt` 或运营版 → AI 解析出结构化信息
-   -「诊断」出评分+问题清单 →「粘贴 JD」（`examples/sample_jd*.txt`）→ 出匹配度+缺失关键词
-   -「模拟面试」生成 6 题 → 填 2-3 题回答 → 出评估报告
-   -「优化简历」→ 下载 txt
-3. **验收核对**：每一步单次等待 5-15 秒（按钮变灰显示"AI 正在分析中…"），全程顶部有"仅供参考"提示。
+> **启动时没有 Key？** 首页会显示设置框。Key 只写入 `%USERPROFILE%\.zhitu_ai\config.json`（Windows）或 `~/.zhitu_ai/config.json`，不写进源码、不上传。首页设置框跟随 `ZHITU_PROVIDER` 选择的服务商（默认硅基流动）；如果要走 DeepSeek 官网，请在首次启动前设置这个变量。
 
-> 可选环境变量：`SILICONFLOW_BASE_URL`（默认 `https://api.siliconflow.cn/v1`）、`SILICONFLOW_MODEL`（默认 `deepseek-ai/DeepSeek-V3`）。
+### 五分钟跑通
 
-> ⚠️ 模型选择提示：请使用 **DeepSeek-V3**（不是 V3.2/R1）。V3.2 带推理思考链，单次调用 40-100 秒，会导致全流程远超 30 秒验收标准。V3 紧凑输出下单步 3-8 秒，全流程可到 60-70 秒内（分步等待，每步独立出结果）。
+项目自带五套「简历 + JD」样例（另附一个测试上传 PDF），不需要准备真实素材：
 
-## 功能流程（P0）
+1. 首页 →「上传简历」→ 粘贴 `examples/sample_resume.txt`（或上传对应 PDF）。
+2.「诊断」→ 查看评分与问题清单。
+3.「粘贴 JD」→ 粘贴 `examples/sample_jd.txt` → 查看匹配度与缺失关键词。
+4.「模拟面试」→ 逐题回答或跳过 → 全部处理完后生成评估报告。
+5.「优化简历」→ 导出 `.txt` / `.docx` / `.pdf`。
 
-1. **上传简历** — 支持 PDF / Word / txt 或粘贴文本，文件在本机解析（解析后的正文会发送给所配置的 AI 服务做分析），处理完临时文件立即删除
-2. **结构化解析** — AI 抽取教育/实习/项目/技能，人工可编辑修正
-3. **简历诊断** — 问题清单（缺量化/排版/关键词/表达），逐条带原文引用与可执行建议
-4. **岗位匹配** — 粘贴 JD，输出匹配度评分、缺失关键词、改进方向
-5. **模拟面试** — 生成 5-8 个针对性问题（行为面/专业面/压力面）
-6. **面试评估** — 逐题点评 + 表达能力 + 逻辑漏洞 + 专业建议
-7. **简历优化** — 一键重写关键段落，下载 txt 导出
+样例覆盖技术岗、运营岗、有硬伤 vs 优秀简历对比、师范转产品四个场景。
 
-## 演示脚本（10 分钟）
+### 连通性自检
 
-第 1 段 · 作品概述（2 min）：痛点（简历不会写、面试紧张、请不起几百元辅导）→ 目标用户（在校生/应届/转行）→ 产品定位（一人 + 一个 Agent = 基础求职辅导团队，边际成本几乎为零）。
+打开 <http://127.0.0.1:5000/health>。它会发一次很小的模型调用；缺 Key、余额不足、网络失败都会给出白话提示。
 
-第 2 段 · 核心功能演示（6 min）：
-1. 首页 → 上传一份真实简历（PDF 或粘贴）
-2. 展示 AI 解析出的结构化简历（强调"可人工修正"）
-3. 简历诊断 → 展示问题清单与评分（强调"缺量化""缺关键词"等真实发现）
-4. 粘贴一份真实 JD → 展示匹配度、缺失关键词映射
-5. 进入模拟面试 → 展示问题分类 → 现场填 2-3 题回答 → 提交 → 展示评估报告三栏
-6. 一键优化 → 展示改写后的经历段落 → 下载 txt（强调【】占位需人工核对）
+---
 
-## 演示示例文件（examples/）
+## 配置
 
-项目自带**六套**可直接试用的样例，演示时无需准备真实简历。每套是「简历 + JD」一对，按不同演示目的组合使用：
+配置以环境变量为主，API Key 与服务商覆盖项可以从本机 `config.json` 兜底。
 
-### 1. 常规演示（完整流程走通）
-
-| 用例 | 文件 | 演示要点 |
+| 变量 | 默认值 | 作用 |
 |---|---|---|
-| 技术岗（后端开发） | `sample_resume.txt` + `sample_jd.txt` | 代码岗简历 + 后端实习 JD，主流程演示 |
-| 运营岗（新媒体/文科） | `sample_resume_ops.txt` + `sample_jd_ops.txt` | 运营简历 + 运营实习 JD，覆盖非技术岗 |
+| `SILICONFLOW_API_KEY` | 空 | OpenAI 兼容接口的 Key；未设置时读本机配置文件。 |
+| `DEEPSEEK_API_KEY` | 空 | DeepSeek 官网 Key；服务商解析为 `deepseek` 时使用。 |
+| `ZHITU_PROVIDER` | 自动推断 | `siliconflow` 或 `deepseek`。未设置时，只有 `DEEPSEEK_API_KEY` 的机器走 DeepSeek，否则走硅基流动。 |
+| `SILICONFLOW_BASE_URL` | 服务商默认 | 覆盖接口地址；也可指向自建 OpenAI 兼容端点。 |
+| `SILICONFLOW_MODEL` | 服务商默认 | 模型名。硅基流动默认 `deepseek-ai/DeepSeek-V3`，DeepSeek 官网默认 `deepseek-flash`。 |
+| `SESSION_TTL_SECONDS` | `1800` | 内存会话过期时间。 |
+| `LLM_TIMEOUT_SECONDS` | `60` | 单次模型调用超时。 |
+| `LLM_MAX_RETRIES` | `4` | 瞬时失败重试次数。 |
+| `ZT_DATA_DIR` | 未设置 | 把本机数据目录整体改到别处；测试 / 演示用。 |
+| `ZT_HEADLESS` | 关闭 | 不弹框、不自动开浏览器；自动化测试用。 |
 
-> 这两套覆盖文理两类岗位，演示时按需要选其一粘贴/上传即可走完「上传 → 诊断 → 匹配 → 面试 → 优化」全流程。
+**服务商解析顺序**：显式环境变量 → 本机 `config.json`（`api_key` / `provider` / `base_url` / `model`）→ 服务商默认值。网页保存 Key 时只会写 `api_key`；要固定服务商，可设置 `ZHITU_PROVIDER` 或手工在 `config.json` 里写 `provider`。
 
-### 2. 简历诊断对比（演示"诊断发现真实问题"）
+**模型选择**：不要用带长思考链的推理模型。实测同类型调用耗时波动很大（约 11–27 秒都出现过），演示要留余量；推荐非推理的 DeepSeek-V3 / `deepseek-flash`。
 
-| 用例 | 文件 | 演示要点 |
-|---|---|---|
-| 有硬伤的简历 | `sample_resume_flawed.txt` + `sample_jd_flawed.txt` | 简历存在缺量化、缺关键词、表达空泛等典型问题。演示时粘贴后直接看诊断结果，展示 AI 如何逐条指出"没有数字成果""缺少平台运营关键词""自我评价太空" |
-| 优秀的简历 | `sample_resume_excellent.txt` + `sample_jd_excellent.txt` | 全程量化（QPS 提升、耗时降低、覆盖率）、关键词齐全。粘贴后匹配度应明显更高，可与上一套对比，"优秀简历长什么样"一目了然 |
-
-> 建议演示顺序：先上传**有硬伤**简历 → 诊断出现实问题清单 → 再上传**优秀**简历 → 匹配度与问题数形成对比，直观体现产品的诊断价值。
-
-### 3. 转行用例（演示"跨行求职"诊断）
-
-| 用例 | 文件 | 演示要点 |
-|---|---|---|
-| 师范生 → 互联网产品经理 | `sample_resume_career_switch.txt` + `sample_jd_career_switch.txt` | 简历是师范背景（汉语言文学 + 教学实习），JD 是数据驱动方向的 C 端产品经理岗。匹配时 AI 会指出简历**缺少产品关键词（PRD、原型工具、埋点、SQL/Excel 数据能力）**，并给出把教学/学生会经历转化为产品能力的改写方向——正好展示"跨行求职缺什么、怎么补" |
-
-> 三套用例对应三种演示场景：**常规演示**（走通流程）、**诊断对比**（体现发现问题能力）、**转行诊断**（体现个性化建议）。演示视频可按顺序各取一段。
-
-**演示加速**：上传页 / JD 页提供「🎲 填入示例简历（演示用）」按钮，点击即填入内置示例，无需准备素材即可跑通流程；过程中可随时到 `/progress` 查看 5 步完成进度。
+---
 
 ## 跑测试
 
-单元测试不需要真实模型（全部 mock），在项目根目录一条命令跑完（19 个文件 / 189 条用例）：
+单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
+
+**当前基线：31 个文件 / 335 条用例。**
 
 ```bash
+# 全量（Windows：python -m unittest discover -s tests\unit -t .）
 python -m unittest discover -s tests/unit -t .
+
+# 也可以只跑一个文件
+python tests/unit/test_concurrency.py
+python tests/unit/test_interview_flow.py
 ```
 
-单独跑某一个文件也可以：`python tests/unit/test_interview_state.py`。
+覆盖重点：
 
-## 常见问题
+- **`test_concurrency.py`**：用 `threading.Barrier` 撞会话锁 / 任务锁 / 缓存锁，验证快照读取与丢失更新防护。
+- **`test_interview_flow.py` / `test_followup_rounds.py`**：逐题状态机、快速/深度上限、提前收尾、跳过路径、重复追问拦截。
+- **`test_question_bank.py`**：骨架选择、黑名单、长度校验、兜底与 `{keywords}` 填充。
+- **`test_report_actions.py`**：三条下一步的确定性推导与截断。
+- **`test_cache_util.py` / `test_cache_effective.py`**：命中/未命中、会话隔离、条目上限、`drop_sid()`。
+- **`test_history.py` / `test_trail.py` / `test_history_entry.py`**：字段白名单、条数上限、原子读写、独立清空。
+- **`test_eval_alignment.py`**：模型打乱 `per_question` 顺序时，报告仍按题目 id 对齐。
+- 其余覆盖 `trainer`、`viz`、`schema`、`export`、输入管线等。
 
-- **`ModuleNotFoundError: No module named 'flask'`，但依赖明明装了**：多半是 Python 装在盘根（如 `D:\python.exe`）。这种装法下 `sys.prefix` 会算成 `D:`，site-packages 变成按盘符解析的相对路径，只要在 D 盘目录里运行就找不到。项目根目录自带的 `sitecustomize.py` 会自动补回绝对路径；想彻底解决，把 Python 装进普通目录（如 `D:\Python314`）或用虚拟环境。
-- **5000 端口被占用 / 关掉浏览器页面还活着**：程序会从 5000 往后自动挑端口，页脚显示实际端口。双击版关浏览器不会退出进程，需在任务管理器结束「职途AI」再重启。
-- **导出的 PDF 里中文变方块**：reportlab 需要中文字体（Windows 用宋体/雅黑，Linux 用 Droid/Noto），缺字体时退回 Helvetica，中文渲染不出来。
+`tests/e2e_*.py`、`tests/real_e2e.py`、`tests/launch_smoke.py` 会启动真实服务并调用真实模型，需要有效 Key、会消耗 token，不属于提交前必跑项。
 
-## 打包为单文件 exe（可选交付）
+---
 
-> **当前推荐方式（2026-09-23 起）**：直接使用 spec 打包，一步到位、含图标：
+## 打包为单文件 exe
+
+已附带 PyInstaller spec：
 
 ```bash
 pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-产物：`dist/职途AI.exe`（约 76MB，**带自定义图标 ui.ico**）。
+产物：`dist/职途AI.exe`，当前实测 **79,870,353 字节（约 76 MB）**，构建于 2026-11-01，带图标，`templates/ static/ examples/ knowledge_base/` 已打进包内。打包产物不入库，建议放在源码目录之外。
 
-- spec 的 `datas` 已含 `templates/ static/ examples/ knowledge_base/`（知识库 3 个 JSON 仅 11KB，打包后经 `config.resource_path` 定位到 `_MEIPASS` 正常生效）。
-- exe 含思考流打字机（`/api/analyze` 轮询 + 前端队列播放）、全部 `services/`、`/kb` 知识库页面。
-- 图标由 `make_icon.py` 生成（多尺寸 ICO，深蓝渐变 + 「职」字 + 上升箭头），需要重生成时 `pip install pillow && python make_icon.py`。
+- exe 以 `--windowed` 运行；启动失败时用 `console=True` 重打看日志。
+- 首次打包约 3–8 分钟。
+- 首次运行会自动打开浏览器，并在首页提供 API Key 设置框。
 
-> 历史命令（spec 方式之前的命令行打包）见 git 历史；不再推荐，spec 已固化全部配置。
+---
 
-打包版行为：
-- **双击 exe 自动启动服务并打开浏览器**（http://127.0.0.1:5000）
-- **首次运行在首页设置 API Key**（无硬编码密钥）：首页顶部显示「设置 API Key」输入框 +「保存并启动」，Key 保存到本机 `%USERPROFILE%\.zhitu_ai\config.json`，不上传；保存后自动刷新可用
-- 合规提示保留：本工具不做云端持久化，但简历 / JD 正文会发送给所配置的 AI 服务做分析（未脱敏），AI 生成内容仅供参考
+## 截图
 
-> 注意：首次打包较慢（3-8 分钟）；exe 为 `--windowed`（无控制台），若启动报错需用 `--console` 重打包看日志。
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/home.png" alt="首页" width="400"/><br/>
+      <sub>首页：每日求职技巧 + 双入口</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/diagnosis.png" alt="简历诊断" width="400"/><br/>
+      <sub>简历诊断：评分 + 问题清单</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/jd_match.png" alt="岗位匹配" width="400"/><br/>
+      <sub>岗位匹配：匹配度 + 缺失关键词</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/interview.png" alt="模拟面试" width="400"/><br/>
+      <sub>模拟面试：自适应多轮追问</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/report.png" alt="评估报告" width="400"/><br/>
+      <sub>评估报告：三条下一步 + 逐题点评</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/optimized.png" alt="优化简历" width="400"/><br/>
+      <sub>优化简历：可导出 Word / PDF</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/training.png" alt="训练场" width="400"/><br/>
+      <sub>训练场：一次只练一道，不需要简历和 JD</sub>
+    </td>
+    <td align="center">
+      <sub>第二个入口。单题练到 5 轮追问，看示范回答对照，<br/>再决定重来还是换一题。</sub>
+    </td>
+  </tr>
+</table>
 
-### Windows 下分发 exe 给其他人试用
+---
 
-**只需拷贝 `dist/职途AI.exe` 这一个文件**（约 76MB），无需安装 Python、无需拷贝源码或 examples 目录——所有资源已打进单文件内。
+## 演示顺序建议
 
-1. **拷贝**：把 `职途AI.exe` 通过 U 盘 / 微信 / 网盘发给对方。
-2. **首次双击**：双击后自动打开浏览器首页，顶部显示「设置 API Key」输入框 → 让对方填入自己的硅基流动 Key（在 https://cloud.siliconflow.cn/ 控制台获取）→ 点「保存并启动」→ 页面自动刷新即可开始。Key 只存对方本机 `%USERPROFILE%\\.zhitu_ai\\config.json`，不上传也不跟着 exe 带走。
-3. **自动打开浏览器**：启动后自动打开 http://127.0.0.1:5000，按页面提示上传简历、粘贴 JD、走完 6 步流程。
-4. **演示注意**：
-   - 对方需能联网（要调用云端 API）。
-   - 若 5000 端口被其它程序占用，先关闭占用程序再双击 exe。
-   - 演示时页面全程有隐私与合规横幅（不做云端持久化、简历/JD 正文会发送给所配置的 AI 服务、AI 内容仅供参考），符合合规要求。
+答辩 / 录屏可以按“追问 → 数据边界 → 闭环”讲，而不是从功能清单开始：
 
-**演示结束后如何关闭**：
-- 直接把浏览器关掉，然后在任务栏右键该程序 →「关闭窗口」，或打开任务管理器（Ctrl+Shift+Esc）→ 找到「职途AI」进程 →「结束任务」。
-- 若想清除已填的 Key，删除 `%USERPROFILE%\\.zhitu_ai\\config.json` 即可，下次启动时首页会重新显示「设置 API Key」输入框。
+1. **先讲追问五层**：现场答一题，让 AI 追问；指出“回答够具体就提前收尾”“最多 5 轮”“随时可停”。这一步最能体现它不是固定问卷。
+2. **再讲数据边界**：上传的 PDF 在内存里解析；落盘只有四类白名单文件；唯一出站是用户自己的模型。强调“本地优先但非离线”，不回避模型调用。
+3. **最后讲闭环**：报告首屏的三条动作 → 逐题深度训练 → 优化导出 → 面试复盘 / 分数轨迹。用 `examples/` 里有硬伤 vs 优秀的简历做对比，诊断价值更直观。
+
+训练场可以作为“老手入口”补一段：不需要简历和 JD，一题一循环。
+
+---
 
 ## 目录结构
 
 ```
-app.py            # Flask 入口 + 装配 + 内存会话 + context_processor + 端口自检
-web/              # 按流程拆分的路由包：home / resume / flow / interview / report / system
-routes_analyze.py # 异步思考流：POST /api/analyze + GET /api/analyze/<task_id> 轮询 + 后台 handler
-config.py         # 环境变量读取（API Key / 模型）
-llm.py            # 硅基流动统一封装：超时/重试/错误归一化/JSON兜底解析
-thinking.py       # 异步任务状态机（new_task/complete_task/cleanup_expired）
-kb.py             # 知识库注入（诊断/匹配/面试前查库拼提示词）
-resume_parser.py  # PDF → 文本 → 清洗
-services/         # extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
-templates/        # Jinja2 页面（含 progress 时间线 / kb_admin）
-static/css/       # 样式（深空科技感主题，CSS 变量驱动）
-tests/            # 单测（tests/unit/*）+ e2e/冒烟脚本
-examples/         # 6 套演示样例（简历+JD 成对）+ test_upload.pdf
-knowledge_base/   # 知识库三库 JSON（打包进 exe）
+app.py                # Flask 入口、依赖注入装配、内存会话、context_processor、端口自检
+web/                  # 9 个文件：home / resume / flow / interview / report / trainer / system / common
+routes_analyze.py     # 异步思考流：POST /api/analyze + GET 轮询 + 后台 handler
+services/             # 17 个文件：领域逻辑与 LLM 编排（interview / question_bank / cache / report_actions …）
+store/                # 4 个模块：路径 / 原子 JSON / 面试复盘 / 分数轨迹
+templates/            # 18 个 Jinja2 页面
+static/               # 本地 CSS / JS（无 CDN、无前端构建）
+config.py             # 服务商解析、版本号、TTL、资源路径
+llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一化
+thinking.py           # 异步任务状态机 + 看门狗
+resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
+kb.py                 # 知识库注入提示词
+tests/unit/           # 31 个测试文件 / 335 条用例（不调真实模型）
+examples/             # 五套简历 + JD 样例 + test_upload.pdf
+knowledge_base/       # 三份 JSON 语料（打包进 exe）
+docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 ```
+
+逐文件职责与行数见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+
+---
+
+## 隐私与合规
+
+- **本地优先，但不是在离线跑。** 用户数据只存在于进程内存；上传文件直接从内存解析，不写临时副本。磁盘上只允许出现四类东西：① 你填的 API Key（`%USERPROFILE%\.zhitu_ai\config.json`）；② 你主动在 `/kb` 改过的 `knowledge_base/*.json`；③ **你显式勾选“保存到本机”** 的面试复盘（`%USERPROFILE%\.zhitu_ai\history.json`，默认不写，最多 20 条，只存题目 / 作答 / 评分点评与截断后的岗位标识（JD 前 80 字），**不含简历正文**，可逐条或全部删除）；④ **分数轨迹**（`%USERPROFILE%\.zhitu_ai\trail.json`，诊断/面试成功后自动追加，只存分数 / 时间 / 类型 / 可选岗位名（诊断时为空），**不含简历正文、题目或作答**，最多 500 点，可单独清空）。
+- **唯一出站是你配置的模型。** 简历、JD、面试作答的正文会以明文发送给你配置的 OpenAI 兼容接口（默认硅基流动或 DeepSeek 官网），用于语义分析，**未做脱敏**。如果这不可接受，可以把 `SILICONFLOW_BASE_URL` 指向自建端点，把数据留在自己的网络里。
+- **无账号、无遥测、无第三方脚本。** 当前浏览器会话只靠一个随机内存 `sid` 关联；没有跨会话身份，也没有分析或错误上报。页面与静态资源全部本地，没有 CDN。
+- **只监听环回地址。** 服务绑定 `127.0.0.1`，没有鉴权；不要用公网反向代理暴露它——内存会话模型的前提就是“一台可信的本机”。
+- 页面全程展示「AI 生成内容仅供参考，请人工复核」。
+
+---
+
+## 常见问题
+
+**装了依赖仍报 `ModuleNotFoundError: No module named 'flask'`。**
+多半是 Python 装在盘根（如 `D:\python.exe`）：`sys.prefix` 会算成 `D:`，site-packages 变成按盘符解析的相对路径。项目根目录的 `sitecustomize.py` 会自动补回绝对路径；根治办法是把 Python 装进普通目录（如 `D:\Python314`）或用虚拟环境。
+
+**5000 端口被占用 / 关掉浏览器页面还活着。**
+程序会在 5000–5019 内自动挑端口，页脚显示实际端口。双击版关浏览器不会退出进程，需在任务管理器结束「职途AI」再重启。
+
+**导出的 PDF 里中文变方块。**
+`reportlab` 需要中文字体（Windows 用宋体/雅黑，Linux 用 Droid/Noto）；缺字体时退回 Helvetica，中文渲染不出来。
+
+**某一步突然很慢。**
+模型延迟波动大，同类型调用实测 11–27 秒都出现过。页面用分阶段进度显示，不假装固定耗时；现场演示建议先跑一次预热并留出缓冲。
+
+---
 
 ## 技术边界（明确不做）
 
-不做账号系统、语音输入输出、自动投递岗位、招聘网站爬取；数据不落盘、不做云端存储（简历/JD 正文仍会发送给所配置的 AI 服务做分析）；前端零 JS 框架依赖（服务端渲染，最稳）。
+不做账号系统、多租户、语音输入输出、自动投递岗位、招聘网站爬取；不做云端存储（简历 / JD / 作答正文仍会发给用户配置的模型）；前端不引 JavaScript 框架，服务端渲染优先。
+
+---
+
+## Roadmap
+
+- [x] v2.0：五步主流程、本地优先合规表述
+- [x] v3.0：异步“打字机”进度、自适应多轮追问、报告看板、Word/PDF 导出
+- [x] 训练场 `/train`、题库出题管线、报告三条规则动作、会话级缓存
+- [x] 本机面试复盘与分数轨迹（可分别清空）
+- [x] `web/` + `services/` + `store/` 分层与依赖注入
+- [ ] 前端流式接线的收尾修复
+- [ ] 面试追问演示 GIF
+- [ ] 首次运行“三步拿到 Key”引导
+- [ ] 启动时中文字体自检，导出页给白话提示
+- [ ] 移动端面试练习视图
+- [ ] 更多可切换的模型服务商
+
+---
+
+## 参与开发
+
+1. Fork 并新建功能分支。
+2. 改动尽量小，风格与现有代码一致。
+3. 补/改单元测试，保证全量通过。
+4. 提交前跑 `python -m unittest discover -s tests/unit -t .`。
+5. 发 PR 时写清改了什么、为什么。
+
+发布清单见 [`docs/RELEASE.md`](docs/RELEASE.md)，当前内部状态与已知陷阱见 [`docs/HANDOFF.md`](docs/HANDOFF.md)。
+
+---
+
+## License
+
+[MIT](LICENSE) © ZhiTu AI contributors

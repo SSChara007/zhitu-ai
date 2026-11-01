@@ -86,6 +86,7 @@ docs/*
 !docs/screenshots/
 !docs/HANDOFF.md
 !docs/RELEASE.md
+!docs/ARCHITECTURE.md
 
 # ---------- 内部文件（已从开源仓库移除，杜绝误加回） ----------
 TASKS.md
