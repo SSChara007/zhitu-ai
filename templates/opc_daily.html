@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}每日工单{% endblock %}
+{% block content %}
+<style>
+  /* 每日工单页：首屏是「给开发者读的一句话」+ 行动表；颜色全部复用现有 token。 */
+  .daily-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .daily-head h2 { margin: 0; }
+  .daily-reader {
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm); font-weight: 600;
+  }
+  .daily-flash {
+    padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    font-size: var(--fs-sm);
+  }
+  .daily-flash.ok { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.08); color: var(--primary-dark); }
+  .daily-flash.error { border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); color: #fca5a5; }
+  .daily-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); }
+  .daily-checkers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
+  .daily-check { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: rgba(255,255,255,.03); }
+  .daily-check-title { font-size: var(--fs-sm); font-weight: 700; }
+  .daily-check-meta { font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.7; }
+  .daily-check.bad { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.08); }
+  .daily-table td, .daily-table th { padding: var(--space-2) var(--space-3); vertical-align: top; }
+  .daily-detail { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.7; }
+  .daily-files { font-size: var(--fs-xs); color: var(--text-muted); }
+  .daily-verify { font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-all; }
+  .daily-empty { color: var(--color-hint); padding: var(--space-4) 0; }
+</style>
+
+<div class="card">
+  <div class="daily-head">
+    <div>
+      <h2>🧭 每日工单</h2>
+      <div class="hint" style="margin-top:var(--space-1)">生成时间：{{ run.generated_at or '—' }}</div>
+    </div>
+    <p class="hint" style="margin:0;max-width:360px">
+      四个检查器并行跑：文档过时 / 调用慢 / 隐私表述 / 本机数据形状。
+      零网络、零模型调用，只读仓库。
+    </p>
+  </div>
+
+  <div class="daily-reader">这份工单是给开发者读的：每条都带落点文件和可直接执行的复现命令</div>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% for category, message in messages %}
+    <div class="daily-flash {{ 'error' if category == 'error' else 'ok' }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% if run.error %}
+  <div class="daily-flash error">工单生成失败：{{ run.error }}</div>
+  {% endif %}
+
+  <div class="daily-actions">
+    <form method="post" action="{{ url_for('dev_daily_run') }}">
+      <button type="submit" class="btn">立即重跑</button>
+    </form>
+    <a class="btn secondary" href="{{ url_for('dev_daily_markdown') }}">导出 Markdown</a>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+  </div>
+
+  <h3 style="margin-top:0">检查器</h3>
+  <div class="daily-checkers">
+    {% for name, result in run.results.items() %}
+    <div class="daily-check {{ '' if result.ok else 'bad' }}">
+      <div class="daily-check-title">
+        {% if not result.ok %}❌{% elif result['items'] %}⚠️{% else %}✅{% endif %}
+        {{ result.title or name }}
+      </div>
+      <div class="daily-check-meta">
+        {# 用中括号取键：result.items 会被 Jinja 解析成 dict.items 方法 #}
+        问题 {{ result['items']|length }} 条 · {{ result['elapsed_ms'] }} ms
+        {% if result.error %}<br>错误：{{ result.error }}{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <h3>行动表（按优先级）</h3>
+  {% if run.merged %}
+  <table class="daily-table" style="width:100%">
+    <thead>
+      <tr><th>#</th><th>优先级</th><th>行动</th><th>落点文件</th><th>复现命令</th></tr>
+    </thead>
+    <tbody>
+      {% for item in run.merged %}
+      <tr>
+        <td>{{ item.id }}</td>
+        <td><span class="badge {{ 'red' if item.priority == 'P0' else ('amber' if item.priority == 'P1' else '') }}">{{ item.priority }}</span></td>
+        <td>
+          <div>{{ item.title }}</div>
+          {% if item.detail %}<div class="daily-detail">{{ item.detail }}</div>{% endif %}
+          <div class="daily-files">来源：{{ item.checker_title }}</div>
+        </td>
+        <td class="daily-files">{% for file in item.files %}<div>{{ file }}</div>{% endfor %}</td>
+        <td><code class="daily-verify">{{ item.verify }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="daily-empty">今天没有必须做的事——适合补测试或打磨演示。</p>
+  {% endif %}
+</div>
+{% endblock %}

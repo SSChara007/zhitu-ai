@@ -12,6 +12,8 @@
 import json
 import os
 import re
+import shutil
+import time
 import uuid
 
 import config
@@ -72,6 +74,35 @@ LIBS = {
 _LIB_ORDER = ["pitfalls", "jd", "questions"]
 _ID_RE = re.compile(r"^[a-z0-9_]+$")
 
+# 整库校验一次最多回 20 条：坏文件往往从头坏到尾，几百条错误只会把页面刷爆，
+# 真正要修的还是前几处。
+MAX_VALIDATION_ERRORS = 20
+
+# 每次保存前留一份，最多 10 份：足够覆盖「刚写坏一次」的回滚窗口，
+# 又不会让备份目录无限增长。
+BACKUP_KEEP = 10
+
+# 备份目录跟其他本机数据放在一起；ZT_DATA_DIR 是测试/演示的统一覆盖点，
+# 与 store.paths.data_dir() 保持同一口径。
+_BACKUP_DIRNAME = "kb_backups"
+
+
+def _type_name(value) -> str:
+    """错误信息里的中文类型名（数字/字符串/列表/对象…），避免把 Python 类名甩给用户。"""
+    if value is None:
+        return "空值"
+    if isinstance(value, bool):
+        return "布尔值"
+    if isinstance(value, str):
+        return "字符串"
+    if isinstance(value, (int, float)):
+        return "数字"
+    if isinstance(value, list):
+        return "列表"
+    if isinstance(value, dict):
+        return "对象"
+    return type(value).__name__
+
 
 def _lib_spec(lib: str) -> dict:
     spec = LIBS.get(lib)
@@ -99,7 +130,8 @@ def _load_full(spec: dict) -> dict:
     return data
 
 
-def _save_full(spec: dict, data: dict, dry: bool = False) -> None:
+def _write_all(spec: dict, data: dict, dry: bool = False) -> None:
+    """把整份 JSON 写回磁盘。调用方必须先做过整库校验（见 _commit）。"""
     if dry:
         return
     with open(_path(spec), "w", encoding="utf-8") as f:
@@ -107,10 +139,338 @@ def _save_full(spec: dict, data: dict, dry: bool = False) -> None:
         f.write("\n")
 
 
+# ---------- 整库校验 ----------
+
+
+def _validate_content(spec: dict, data) -> tuple[bool, list[str]]:
+    """校验一份「已经解析成 Python 对象」的库内容。
+
+    抽成独立函数是为了让两条路径共用同一套规则：
+    - validate_library() 校验磁盘上的当前文件；
+    - restore() 校验备份文件（恢复前必须证明备份本身是好的）。
+    错误最多 20 条，超出的不再追加（见 MAX_VALIDATION_ERRORS）。
+    """
+    errors: list[str] = []
+
+    def add(message: str) -> None:
+        if len(errors) < MAX_VALIDATION_ERRORS:
+            errors.append(message)
+
+    if not isinstance(data, dict):
+        add(f"顶层必须是 JSON 对象，实际是{_type_name(data)}")
+        return False, errors
+
+    data_key = spec["data_key"]
+    if data_key not in data:
+        add(f"缺少列表键「{data_key}」")
+        return False, errors
+
+    items = data[data_key]
+    if not isinstance(items, list):
+        add(f"列表键「{data_key}」必须是列表，实际是{_type_name(items)}")
+        return False, errors
+
+    for index, item in enumerate(items, 1):
+        if len(errors) >= MAX_VALIDATION_ERRORS:
+            break
+        if not isinstance(item, dict):
+            add(f"第 {index} 条：必须是对象，实际是{_type_name(item)}")
+            continue
+
+        for field in spec["fields"]:
+            key = field["key"]
+            label = field.get("label") or key
+            # 必填只看「键是否存在」；空串交给 validate_fields 的 UI 校验，
+            # 整库校验的目的是防止出题时 ctrl+F 到不存在的字段直接崩。
+            if key not in item:
+                if field.get("required"):
+                    add(f"第 {index} 条：缺少必填字段 {key}（{label}）")
+                continue
+
+            value = item[key]
+            if value is None:
+                add(f"第 {index} 条：字段 {key} 不能为 null")
+                continue
+
+            if field["type"] == "list":
+                if not isinstance(value, list):
+                    add(
+                        f"第 {index} 条：字段 {key} 应为字符串列表，"
+                        f"实际是{_type_name(value)}"
+                    )
+                    continue
+                bad = next(
+                    (
+                        (pos, elem)
+                        for pos, elem in enumerate(value, 1)
+                        if not isinstance(elem, str)
+                    ),
+                    None,
+                )
+                if bad is not None:
+                    pos, elem = bad
+                    add(
+                        f"第 {index} 条：字段 {key} 必须是字符串列表，"
+                        f"第 {pos} 项是{_type_name(elem)}"
+                    )
+            else:
+                if not isinstance(value, str):
+                    add(
+                        f"第 {index} 条：字段 {key} 应为字符串，"
+                        f"实际是{_type_name(value)}"
+                    )
+
+    return not errors, errors
+
+
+def validate_library(lib: str) -> tuple[bool, list[str]]:
+    """整库校验：顶层结构、列表类型、每条的必填字段与类型。
+
+    返回 (ok, errors)；errors 每条形如
+    「第 3 条：字段 score 应为字符串，实际是数字」。
+    """
+    spec = _lib_spec(lib)
+    path = _path(spec)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return False, [f"文件不存在：{spec['filename']}"]
+    except json.JSONDecodeError as exc:
+        return False, [
+            f"JSON 解析失败：第 {exc.lineno} 行第 {exc.colno} 列：{exc.msg}"
+        ]
+    except Exception as exc:  # noqa: BLE001 —— 读文件失败要给原因，不能把 /kb 打成 500
+        return False, [f"无法读取 {spec['filename']}：{type(exc).__name__}: {exc}"]
+    return _validate_content(spec, data)
+
+
+# ---------- 自动备份 / 回滚 ----------
+
+
+def _backup_root() -> str:
+    override = os.environ.get("ZT_DATA_DIR")
+    if override:
+        base = override
+    else:
+        home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        base = os.path.join(home, "." + config.APP_DIR_NAME)
+    return os.path.join(base, _BACKUP_DIRNAME)
+
+
+def _backup_dir(lib: str) -> str:
+    return os.path.join(_backup_root(), lib)
+
+
+def _backup_seq(name: str) -> int:
+    """同一秒内多次保存会追加 -1/-2 后缀；排序时按这个序号区分先后。"""
+    m = re.match(r"^\d{8}-\d{6}(?:-(\d+))?\.json$", name)
+    if not m:
+        return 0
+    return int(m.group(1) or 0)
+
+
+def _unique_backup_path(directory: str) -> str:
+    """生成不冲突的备份路径：正常是 YYYYmmdd-HHMMSS.json，同秒再加 -N。
+
+    为什么不直接用微秒：备份文件名要能一眼看出时间；同秒碰撞只在连续保存
+    时发生，加序号既保持可读，又保证 12 次连点不会只剩 1 份。
+    """
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    candidate = os.path.join(directory, stamp + ".json")
+    if not os.path.exists(candidate):
+        return candidate
+    for seq in range(1, 10000):
+        candidate = os.path.join(directory, f"{stamp}-{seq}.json")
+        if not os.path.exists(candidate):
+            return candidate
+    # 理论上到不了这里；真到了就用时间戳兜底，仍落在备份目录内。
+    return os.path.join(directory, f"{stamp}-{uuid.uuid4().hex[:6]}.json")
+
+
+def backup(lib: str) -> str | None:
+    """保存当前文件到备份目录，返回相对路径；库不存在则 None。
+
+    只在开发者模式下执行：普通用户只应看到 /kb 写回，不该凭空多出
+    %USERPROFILE%\\.zhitu_ai\\kb_backups（与本项目 runlog 的门控口径一致）。
+    备份失败（权限/磁盘满）不阻断保存——保存本身才是用户意图。
+    """
+    if not getattr(config, "DEV_MODE", False):
+        return None
+    try:
+        spec = _lib_spec(lib)
+    except ValueError:
+        return None
+    source = _path(spec)
+    if not os.path.isfile(source):
+        return None
+    try:
+        directory = _backup_dir(lib)
+        os.makedirs(directory, exist_ok=True)
+        target = _unique_backup_path(directory)
+        with open(source, "rb") as src, open(target, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        return os.path.join(_BACKUP_DIRNAME, lib, os.path.basename(target))
+    except Exception:  # noqa: BLE001 —— 备份是旁路，失败只返回 None
+        return None
+
+
+def _backup_entries(lib: str) -> list[tuple[int, int, str]]:
+    """返回 [(mtime_ns, 序号, 绝对路径)]，按新到旧排序。"""
+    try:
+        directory = _backup_dir(lib)
+        names = os.listdir(directory)
+    except Exception:  # noqa: BLE001 —— 目录不存在/不可读都按「没有备份」
+        return []
+    entries = []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            if not os.path.isfile(path):
+                continue
+            stat = os.stat(path)
+        except OSError:
+            continue
+        entries.append((stat.st_mtime_ns, _backup_seq(name), path))
+    entries.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    return entries
+
+
+def list_backups(lib: str) -> list[dict]:
+    """列出备份，新的在前：[{name, size, mtime}]。mtime 是可直接展示的本地时间。"""
+    rows = []
+    for mtime_ns, _seq, path in _backup_entries(lib):
+        try:
+            stat = os.stat(path)
+        except OSError:
+            continue
+        rows.append(
+            {
+                "name": os.path.basename(path),
+                "size": stat.st_size,
+                "mtime": time.strftime(
+                    "%Y-%m-%d %H:%M:%S", time.localtime(mtime_ns / 1_000_000_000)
+                ),
+            }
+        )
+    return rows
+
+
+def _prune_backups(lib: str) -> None:
+    """只保留最新 BACKUP_KEEP 份；删不掉就下次再删，绝不影响保存结果。"""
+    try:
+        entries = _backup_entries(lib)
+        for _mtime, _seq, path in entries[BACKUP_KEEP:]:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    except Exception:  # noqa: BLE001 —— 清理失败不影响已经写好的文件
+        pass
+
+
+def _safe_backup_name(name) -> bool:
+    """只接受备份目录内的纯 .json 文件名，挡住 ../config.json 这类目录穿越。"""
+    if not isinstance(name, str):
+        return False
+    candidate = name.strip()
+    if not candidate or candidate != name:
+        return False
+    if candidate in (".", "..") or ".." in candidate:
+        return False
+    if "/" in candidate or "\\" in candidate:
+        return False
+    if os.path.isabs(candidate) or ":" in candidate:
+        return False
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", candidate):
+        return False
+    return True
+
+
+def restore(lib: str, name: str) -> tuple[bool, str]:
+    """用一份备份覆盖当前库。先校验备份内容，不合格拒绝恢复。
+
+    返回 (ok, message)；所有异常都收敛成可读消息，不让 /__dev/kb 500。
+    """
+    try:
+        spec = _lib_spec(lib)
+    except ValueError as exc:
+        return False, str(exc)
+
+    if not _safe_backup_name(name):
+        return False, "拒绝恢复：备份文件名不合法（只能是备份目录内的 .json 文件名）"
+
+    directory = os.path.abspath(_backup_dir(lib))
+    source = os.path.abspath(os.path.join(directory, name))
+    # 双重保险：即使上面的字符检查以后被改松，路径也必须还落在备份目录里。
+    if os.path.dirname(source) != directory:
+        return False, "拒绝恢复：备份路径越界"
+    if not os.path.isfile(source):
+        return False, f"备份不存在：{name}"
+
+    try:
+        with open(source, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as exc:  # noqa: BLE001 —— 坏备份要拒绝并说明原因
+        return False, f"备份文件无法解析：{type(exc).__name__}: {exc}"
+
+    ok, errors = _validate_content(spec, data)
+    if not ok:
+        return False, "备份校验失败，已拒绝恢复：" + "；".join(errors)
+
+    target = _path(spec)
+    temp = target + ".restore.tmp"
+    try:
+        shutil.copyfile(source, temp)
+        os.replace(temp, target)
+    except Exception as exc:  # noqa: BLE001 —— 恢复失败不能留下半截文件
+        try:
+            os.remove(temp)
+        except OSError:
+            pass
+        return False, f"恢复失败：{type(exc).__name__}: {exc}"
+    return True, f"已恢复 {spec['filename']}（来源备份：{name}）"
+
+
+def _commit(lib: str, spec: dict, data: dict, dry: bool) -> str:
+    """保存前的统一收口：先备份 → 再写盘 → 最后裁剪备份。
+
+    返回空串表示成功，否则返回给用户看的失败原因。
+    """
+    if dry:
+        return ""
+    try:
+        backup(lib)
+        _write_all(spec, data)
+    except Exception as exc:  # noqa: BLE001 —— 写盘失败要可读，不能 500
+        return f"写盘失败：{type(exc).__name__}: {exc}"
+    _prune_backups(lib)
+    return ""
+
+
+def _save_and_report(lib: str, spec: dict, data: dict, dry: bool, message: str) -> tuple:
+    """写入口的公共后半段：整库校验 → 备份/写盘。错误统一返回列表。"""
+    ok, errors = _validate_content(spec, data)
+    if not ok:
+        # 关键：校验失败时一个字节都不写，也不产生备份。
+        return False, errors
+    error = _commit(lib, spec, data, dry)
+    if error:
+        return False, [error]
+    return True, message
+
+
 def _new_id(spec: dict) -> str:
     """生成不与现有冲突的短 id：优先用库缩写前缀 + 时间/随机串。"""
     data = _load_full(spec)
-    used = {it.get("id") for it in data.get(spec["data_key"], [])}
+    existing = data.get(spec["data_key"])
+    used = (
+        {it.get("id") for it in existing if isinstance(it, dict)}
+        if isinstance(existing, list)
+        else set()
+    )
     for _ in range(40):
         cand = f"{spec['data_key'][:3]}x{uuid.uuid4().hex[:8]}"
         if cand not in used:
@@ -179,7 +539,7 @@ def get_item(lib: str, idx: int) -> dict | None:
 
 
 def add_item(lib: str, payload: dict, dry: bool = False) -> tuple:
-    """新增。返回 (ok, msg)。"""
+    """新增。返回 (ok, msg)；失败时 msg 是错误列表。"""
     spec = _lib_spec(lib)
     p = dict(payload or {})
     # ID 缺省时先自动生成，让校验通过（仅新增支持留空自动生成）
@@ -187,61 +547,83 @@ def add_item(lib: str, payload: dict, dry: bool = False) -> tuple:
         p["id"] = _new_id(spec)
     cleaned, errors = validate_fields(spec, p)
     if errors:
-        return False, "；".join(errors)
+        return False, errors
     data = _load_full(spec)
-    arr = data.setdefault(spec["data_key"], [])
-    used = {it.get("id") for it in arr}
+    arr = data.get(spec["data_key"])
+    if arr is None:
+        arr = data[spec["data_key"]] = []
+    if not isinstance(arr, list):
+        return False, [
+            f"列表键「{spec['data_key']}」必须是列表，实际是{_type_name(arr)}"
+        ]
+    used = {it.get("id") for it in arr if isinstance(it, dict)}
     if cleaned["id"] in used:
-        return False, f"ID 「{cleaned['id']}」已存在"
+        return False, [f"ID 「{cleaned['id']}」已存在"]
     arr.append(cleaned)
-    _save_full(spec, data, dry=dry)
-    return True, "已新增，写回 " + spec["filename"]
+    return _save_and_report(
+        lib, spec, data, dry, "已新增，写回 " + spec["filename"]
+    )
 
 
 def update_item(lib: str, idx: int, payload: dict, dry: bool = False) -> tuple:
-    """修改。返回 (ok, msg)。"""
+    """修改。返回 (ok, msg)；失败时 msg 是错误列表。"""
     spec = _lib_spec(lib)
     cleaned, errors = validate_fields(spec, payload)
     if errors:
-        return False, "；".join(errors)
+        return False, errors
     data = _load_full(spec)
-    arr = data.get(spec["data_key"], [])
+    arr = data.get(spec["data_key"])
+    if not isinstance(arr, list):
+        return False, [
+            f"列表键「{spec['data_key']}」必须是列表，实际是{_type_name(arr)}"
+        ]
     if not 0 <= idx < len(arr):
-        return False, "索引越界"
+        return False, ["索引越界"]
     cur = arr[idx]
     new_id = cleaned.get("id")
     if new_id and new_id != cur.get("id"):
-        if any(it.get("id") == new_id for it in arr):
-            return False, f"ID 「{new_id}」已被其他条目占用"
+        if any(isinstance(it, dict) and it.get("id") == new_id for it in arr):
+            return False, [f"ID 「{new_id}」已被其他条目占用"]
     arr[idx] = cleaned
-    _save_full(spec, data, dry=dry)
-    return True, "已保存，写回 " + spec["filename"]
+    return _save_and_report(
+        lib, spec, data, dry, "已保存，写回 " + spec["filename"]
+    )
 
 
 def delete_item(lib: str, idx: int, dry: bool = False) -> tuple:
     spec = _lib_spec(lib)
     data = _load_full(spec)
-    arr = data.get(spec["data_key"], [])
+    arr = data.get(spec["data_key"])
+    if not isinstance(arr, list):
+        return False, [
+            f"列表键「{spec['data_key']}」必须是列表，实际是{_type_name(arr)}"
+        ]
     if not 0 <= idx < len(arr):
-        return False, "索引越界"
+        return False, ["索引越界"]
     arr.pop(idx)
-    _save_full(spec, data, dry=dry)
-    return True, "已删除，写回 " + spec["filename"]
+    return _save_and_report(
+        lib, spec, data, dry, "已删除，写回 " + spec["filename"]
+    )
 
 
 def move_item(lib: str, idx: int, direction: str, dry: bool = False) -> tuple:
     """direction in {'up','down'}：上移/下移一条。"""
     spec = _lib_spec(lib)
     data = _load_full(spec)
-    arr = data.get(spec["data_key"], [])
+    arr = data.get(spec["data_key"])
+    if not isinstance(arr, list):
+        return False, [
+            f"列表键「{spec['data_key']}」必须是列表，实际是{_type_name(arr)}"
+        ]
     if not 0 <= idx < len(arr):
-        return False, "索引越界"
+        return False, ["索引越界"]
     target = idx - 1 if direction == "up" else idx + 1
     if not 0 <= target < len(arr):
-        return False, "已在最" + ("前" if direction == "up" else "后")
+        return False, ["已在最" + ("前" if direction == "up" else "后")]
     arr[idx], arr[target] = arr[target], arr[idx]
-    _save_full(spec, data, dry=dry)
-    return True, "排序已保存，写回 " + spec["filename"]
+    return _save_and_report(
+        lib, spec, data, dry, "排序已保存，写回 " + spec["filename"]
+    )
 
 
 def search_preview(lib: str, text: str) -> dict:

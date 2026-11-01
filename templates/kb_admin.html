@@ -83,10 +83,16 @@
   function doFetch(url, opts) {
     return fetch(url, opts).then(function (r) { return r.json(); });
   }
-  function showMsg(text, isErr) {
+  function showMsg(text, isErr, errors) {
     var m = $id('kbMsg');
-    m.textContent = text;
-    m.hidden = !text;
+    // 整库校验可能一次返回多处问题（最多 20 条）。逐条渲染，用户才知道该修哪几条；
+    // 单条失败仍退回一句话，保持旧行为。
+    if (isErr && errors && errors.length) {
+      m.innerHTML = errors.map(function (e) { return '• ' + esc(e); }).join('<br>');
+    } else {
+      m.textContent = text;
+    }
+    m.hidden = !(text || (errors && errors.length));
     m.parentElement.classList.toggle('err-box', !!isErr);
     m.style.color = isErr ? 'var(--warn-text)' : 'var(--success)';
     m.style.background = isErr ? 'var(--warn-bg)' : '#ecfdf5';
@@ -196,7 +202,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 'idx': idx, 'direction': direction })
     }).then(function (d) {
-      showMsg(d.msg || (d.ok ? '已移动' : d.error), !d.ok);
+      showMsg(d.msg || (d.ok ? '已移动' : d.error), !d.ok, d.errors);
       loadList();
     });
   }
@@ -208,7 +214,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 'idx': idx })
     }).then(function (d) {
-      showMsg(d.msg || (d.ok ? '已删除' : d.error), !d.ok);
+      showMsg(d.msg || (d.ok ? '已删除' : d.error), !d.ok, d.errors);
       loadList();
     });
   }
@@ -297,7 +303,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }).then(function (d) {
-      showMsg(d.msg || (d.ok ? '已保存' : d.error), !d.ok);
+      showMsg(d.msg || (d.ok ? '已保存' : d.error), !d.ok, d.errors);
       saveBtn.disabled = false;
       if (d.ok) { closeModal(); loadList(); }
     }).catch(function () {

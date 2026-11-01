@@ -26,6 +26,14 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
+# 以 `python tools/workplan.py` 运行时，sys.path[0] 是 tools/ 而不是仓库根，
+# 直接 import services 会失败。先把自己所在仓库的根目录补进去。
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+import services.workplan as workplan_service  # noqa: E402
+
 # ---------- 常量 ----------
 
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2}
@@ -511,6 +519,21 @@ def render(
 # ---------- 入口 ----------
 
 
+def _legacy_verify(action: dict) -> str:
+    """把旧行动清单的「验收语」换成一条可直接执行的命令。
+
+    旧清单的 verify 是「工作区干净」这类人读验收标准；并进新工单后，
+    这一列必须能粘贴执行（与四个检查器的输出保持同一口径）。
+    """
+    target = str(action.get("target") or "")
+    if target == "git status":
+        return "git status --porcelain"
+    if target == "tests/unit/":
+        return "python -m unittest discover -s tests/unit -t ."
+    # 其余是发布清单/后续候选：重跑工单本身就能确认它是否还在。
+    return "python tools/workplan.py --no-tests --print"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="从仓库真实状态生成今日工单")
     parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent), help="仓库根目录")
@@ -520,6 +543,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
+
+    # 新检查器（文档/性能/隐私/数据形状）由 services 并行跑；CLI 不再复制任何
+    # 检查逻辑，只负责把旧有的仓库健康项并进同一张行动表。
+    run = workplan_service.run_all(root)
+
     health = collect_health(root, with_tests=not args.no_tests)
     actions = build_actions(health, release_items(root), handoff_next_items(root))
 
@@ -531,7 +559,31 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError:
             print(f"跳过 --deadline（日期格式不对）: {args.deadline}")
 
-    text = render(health, actions, days_left=days_left)
+    legacy_items = [
+        {
+            "title": action["action"],
+            # 人读验收标准移到 detail，verify 一列只放可执行命令。
+            "detail": f"验收：{action['verify']}" if action.get("verify") else "",
+            "files": [action["target"]],
+            "verify": _legacy_verify(action),
+            "priority": action["priority"],
+            "checker": "repo_health",
+            "checker_title": "仓库健康检查",
+        }
+        for action in actions
+    ]
+    run["merged"].extend(legacy_items)
+    run["merged"] = workplan_service.sort_items(run["merged"])
+    run["results"]["repo_health"] = {
+        "title": "仓库健康检查",
+        "ok": True,
+        "items": legacy_items,
+        "elapsed_ms": 0,
+        "error": "",
+    }
+    run["health"] = health
+
+    text = workplan_service.render_markdown(run)
 
     if args.to_stdout:
         print(text)
@@ -542,9 +594,10 @@ def main(argv: list[str] | None = None) -> int:
     out_path = out_dir / f"workplan_{date.today():%Y%m%d}.md"
     out_path.write_text(text, encoding="utf-8")
 
-    counts = {p: sum(1 for a in actions if a["priority"] == p) for p in ("P0", "P1", "P2")}
+    merged = run["merged"]
+    counts = {p: sum(1 for a in merged if a["priority"] == p) for p in ("P0", "P1", "P2")}
     print(f"已生成 {out_path}")
-    print(f"行动 {len(actions)} 条：P0={counts['P0']} P1={counts['P1']} P2={counts['P2']}")
+    print(f"行动 {len(merged)} 条：P0={counts['P0']} P1={counts['P1']} P2={counts['P2']}")
     return 0
 
 

@@ -108,7 +108,17 @@ def register(app, deps=None):
                 idx = int(payload.get("idx") or 0)
                 direction = payload.get("direction", "")
                 ok, msg = kb_admin.move_item(lib, idx, direction, dry=dry)
-            return {"ok": ok, "error": "" if ok else msg, "msg": msg}
+            # 失败时 msg 可能是错误列表（整库校验会一次给出多处问题）：
+            # error 保持「一句话」兼容旧前端，errors 交给页面逐条渲染。
+            if ok:
+                return {"ok": True, "error": "", "errors": [], "msg": msg}
+            errors = [str(e) for e in msg] if isinstance(msg, list) else [str(msg)]
+            return {
+                "ok": False,
+                "error": "；".join(errors),
+                "errors": errors,
+                "msg": "；".join(errors),
+            }
         if action == "search":
             text = request.args.get("text", "")
             return {"ok": True, **kb_admin.search_preview(lib, text)}

@@ -399,6 +399,13 @@ def _register_dev_console(app, deps=None) -> bool:
 
 _DEV_CONSOLE_ON = _register_dev_console(app, _APP_DEPS)
 
+if config.DEV_MODE:
+    # 开发者端启动即跑一遍只读检查器并缓存：打开 /__dev/daily 不必等按钮。
+    # 这里不跑单测，只读 README/本机账本/模板，几十毫秒；dev 关闭时整段不执行。
+    import web.opc
+
+    web.opc.warm_daily()
+
 
 # ---------- 入口 ----------
 if __name__ == "__main__":

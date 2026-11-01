@@ -15,12 +15,81 @@
 """
 
 import json
+import threading
+import time
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import Response, flash, redirect, render_template, request, url_for
 
 import config
-from services import pilot, preflight, qaudit, runlog
+from services import kb_admin, pilot, preflight, qaudit, runlog
+from services import workplan as workplan_service
 from web.common import download_bytes, unpack_deps
+
+# 每日工单缓存：dev 启动时跑一次，之后 /__dev/daily 直接读；点「立即重跑」才刷新。
+# 检查器都是只读小文件，跑一次几十毫秒，但没必要每刷新一次页面就重扫仓库。
+_DAILY_LOCK = threading.Lock()
+_DAILY_RUN: dict | None = None
+
+
+def warm_daily() -> dict:
+    """跑一遍全部检查器并缓存。异常兜底成一张空工单，控制台不能因为工单挂掉。"""
+    global _DAILY_RUN
+    try:
+        run = workplan_service.run_all()
+    except Exception as exc:  # noqa: BLE001 —— 工单是控制台的一屏，不是启动前提
+        run = {
+            "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "results": {},
+            "merged": [],
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    with _DAILY_LOCK:
+        _DAILY_RUN = run
+    return run
+
+
+def _current_daily(force: bool = False) -> dict:
+    if force:
+        return warm_daily()
+    with _DAILY_LOCK:
+        current = _DAILY_RUN
+    return current if current is not None else warm_daily()
+
+
+def _kb_overview() -> list[dict]:
+    """三个库的条目数 + 当前整库校验 + 最近 5 份备份。
+
+    每次现算而不是缓存：知识库刚被 /kb 或恢复操作改过，页面必须立刻反映真实状态。
+    单个库读失败只让它自己显示错误，不能把整页打成 500。
+    """
+    meta = kb_admin.lib_meta()
+    rows = []
+    for key in meta["order"]:
+        spec = kb_admin.LIBS[key]
+        try:
+            count = len(kb_admin.list_items(key))
+        except Exception:  # noqa: BLE001
+            count = 0
+        try:
+            ok, errors = kb_admin.validate_library(key)
+        except Exception as exc:  # noqa: BLE001 —— 校验器自身出错也要显示原因
+            ok, errors = False, [f"校验失败：{type(exc).__name__}: {exc}"]
+        try:
+            backups = kb_admin.list_backups(key)[:5]
+        except Exception:  # noqa: BLE001
+            backups = []
+        rows.append(
+            {
+                "key": key,
+                "name": meta["names"].get(key, key),
+                "filename": meta["filenames"].get(key, spec["filename"]),
+                "count": count,
+                "ok": ok,
+                "errors": errors,
+                "backups": backups,
+            }
+        )
+    return rows
 
 
 def _import_feedback(result: dict) -> tuple[str, str]:
@@ -133,3 +202,72 @@ def register(app, deps=None):
             "ok",
         )
         return redirect(url_for("dev_pilot_home"))
+
+    # ---------- 知识库维护（第 4 块 A） ----------
+    @app.route("/__dev/kb")
+    def dev_kb_home():
+        return render_template(
+            "opc_kb.html",
+            title="知识库维护",
+            libs=_kb_overview(),
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/kb/validate", methods=["POST"])
+    def dev_kb_validate():
+        """三个库全量校验一遍，结果用 flash 带到页面上（GET 也会再显示一次）。"""
+        meta = kb_admin.lib_meta()
+        lines = []
+        all_ok = True
+        for key in meta["order"]:
+            try:
+                ok, errors = kb_admin.validate_library(key)
+            except Exception as exc:  # noqa: BLE001
+                ok, errors = False, [f"{type(exc).__name__}: {exc}"]
+            name = meta["names"].get(key, key)
+            if ok:
+                lines.append(f"{name}：通过")
+            else:
+                all_ok = False
+                lines.append(
+                    f"{name}：{len(errors)} 处问题 — " + "；".join(errors)
+                )
+        flash(
+            ("整库校验通过。\n" if all_ok else "整库校验发现问题（未改动任何文件）。\n")
+            + "\n".join(lines),
+            "ok" if all_ok else "error",
+        )
+        return redirect(url_for("dev_kb_home"))
+
+    @app.route("/__dev/kb/restore", methods=["POST"])
+    def dev_kb_restore():
+        lib = (request.form.get("lib") or "").strip()
+        name = (request.form.get("name") or "").strip()
+        ok, message = kb_admin.restore(lib, name)
+        flash(message, "ok" if ok else "error")
+        return redirect(url_for("dev_kb_home"))
+
+    # ---------- 每日工单（第 4 块 B） ----------
+    @app.route("/__dev/daily")
+    def dev_daily_home():
+        return render_template(
+            "opc_daily.html",
+            title="每日工单",
+            run=_current_daily(),
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/daily/run", methods=["POST"])
+    def dev_daily_run():
+        _current_daily(force=True)
+        flash("已重新跑完四个检查器，工单已更新。", "ok")
+        return redirect(url_for("dev_daily_home"))
+
+    @app.route("/__dev/daily.md")
+    def dev_daily_markdown():
+        text = workplan_service.render_markdown(_current_daily())
+        response = Response(text, mimetype="text/markdown")
+        response.headers["Content-Disposition"] = (
+            f"attachment; filename=workplan_{time.strftime('%Y%m%d')}.md"
+        )
+        return response

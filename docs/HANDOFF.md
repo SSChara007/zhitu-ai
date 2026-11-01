@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`，HEAD `a77ddb1`；本次文档重构（README / README.zh-CN / ARCHITECTURE / HANDOFF / RELEASE）尚未提交 |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **31 个 unit 文件 / 335 条用例全过**（约 6–7 秒，全部 mock，不需要 API Key） |
+| 测试 | **37 个 unit 文件 / 433 条用例全过**（约 6–7 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`，**79,870,353 字节（≈76 MiB）**，2026-11-01 20:34 构建；旧版留 `_旧_职途AI_20261031.exe`、`_旧_职途AI_20261021.exe` |
@@ -114,7 +114,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 | v2.1 | 首页求职头条轮播、`/progress` 进度时间线、示例一键速填、`/kb` 知识库可视化、深空主题 |
 | v3.0 | 异步“打字机”思考流（`/api/analyze` 轮询）、**自适应多轮追问（快速 1 轮 / 深度最多 5 轮，提前收尾）**、报告看板、Word/PDF 导出、可编辑知识库 |
 | v3.1 | 面试可复盘（默认关、仅本机、最多 20 条、可一键删除）、范文按需生成（报告 41s→10s 级）、DeepSeek 官网支持 |
-| 架构重构 1–8（2026-11-01，未发版） | 面试状态机下沉 `services/interview_flow`；45+ 路由拆进 `web/` 包；新增 `store/`（路径/原子写/复盘/轨迹）；训练场 `/train`；题库打底出题 + 校验；报告三条规则动作；会话级判定型缓存（二次运行命中）；README / ARCHITECTURE / HANDOFF / RELEASE 重写；测试 31 文件 / 335 条 |
+| 架构重构 1–8（2026-11-01，未发版） | 面试状态机下沉 `services/interview_flow`；45+ 路由拆进 `web/` 包；新增 `store/`（路径/原子写/复盘/轨迹）；训练场 `/train`；题库打底出题 + 校验；报告三条规则动作；会话级判定型缓存（二次运行命中）；README / ARCHITECTURE / HANDOFF / RELEASE 重写；测试 31 文件 / 433 条 |
 
 > 版本号目前仍是 `3.0.0`；是否把架构重构单独发成 v3.2，由 `docs/RELEASE.md` 的发布决策定。
 
@@ -131,7 +131,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
 
-1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**335 条必须全过**）
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**433 条必须全过**）
 2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
 3. 走一遍 `docs/RELEASE.md` 的清单（架构图 / README / 截图 / 隐私表述 / 许可证 / 第三方声明 / 试点数据 / 演示视频）
 4. `git tag v3.0.0` + GitHub Release 上传 exe（tag 仍未打，保持未勾）
@@ -158,7 +158,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        31 个测试文件 / 335 条用例
+  tests/unit/        37 个测试文件 / 433 条用例
 ```
 
 ## 十、怎么继续
