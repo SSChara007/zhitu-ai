@@ -192,7 +192,7 @@ h = r.get_data(as_text=True)
 check("评估报告 200", r.status_code == 200)
 check("综合评分", "72" in h)
 check("表达能力", "表达总体流畅" in h)
-check("逻辑漏洞", "前后矛盾" in h)
+check("逻辑可以补强的地方", "前后矛盾" in h)
 
 # 5) 优化 → 下载
 r = c.get("/resume/optimize", follow_redirects=True)

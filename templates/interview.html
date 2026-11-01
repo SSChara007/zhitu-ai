@@ -9,7 +9,7 @@
 
 <div class="card">
   <h2>模拟面试</h2>
-  <p class="hint">基于你的简历和目标岗位 JD 生成。一次一题作答，答完进入下一题；不会的题点「我不会回答」直接跳过。全部答完统一生成评估报告。报告页每题下方都能「深度训练」——说出你对这道题的困惑，AI 帮你把这类题弄懂。已完成的题目，可随时到报告页回看与复盘。</p>
+  <p class="hint">基于你的简历和目标岗位 JD 生成。一次一题作答，答完进入下一题；这题暂时没思路，点「这题先跳过」就好，不影响后面的题。全部答完统一生成评估报告。报告页每题下方都能「深度训练」——说出你对这道题的困惑，AI 帮你把这类题弄懂。已完成的题目，可随时到报告页回看与复盘。</p>
 
   {% if done %}
     {# 所有题答完：引导生成评估报告（data-async → 思考流 → 跳转报告页） #}
@@ -53,7 +53,7 @@
         <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="补充具体细节 / 数据 / 结果 / 决策依据……"></textarea>
         <div class="qa-actions">
           <button type="submit" class="btn" id="submitFollowup">提交回答，去下一题 →</button>
-          <button type="submit" class="btn secondary" name="skip" value="1">不写了，直接下一题 →</button>
+          <button type="submit" class="btn secondary" name="skip" value="1">这条先不补充，下一题 →</button>
         </div>
       </form>
     {% elif current.followup_answered %}
@@ -71,7 +71,7 @@
         <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="用 STAR 结构作答：情境 → 任务 → 行动 → 结果……"></textarea>
         <div class="qa-actions">
           <button type="submit" class="btn" id="submitAnswer">提交回答</button>
-          <button type="submit" class="btn secondary" name="skip" value="1">我不会回答，直接下一题 →</button>
+          <button type="submit" class="btn secondary" name="skip" value="1">这题先跳过 →</button>
         </div>
       </form>
     {% endif %}

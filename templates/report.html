@@ -50,7 +50,7 @@
         <div class="qa-card-cmt">{{ p.comment or '&nbsp;' }}</div>
         <div style="margin-top:8px">
           {% if p.strengths %}<span class="badge green">优点</span> {{ p.strengths | join('；') }}<br>{% endif %}
-          {% if p.weaknesses %}<span class="badge red">不足</span> {{ p.weaknesses | join('；') }}{% endif %}
+          {% if p.weaknesses %}<span class="badge red">可加强</span> {{ p.weaknesses | join('；') }}{% endif %}
         </div>
       </div>
       <details class="answer-demo qa-card-demo" data-qid="{{ pid }}" data-loaded="0">
@@ -59,7 +59,7 @@
       </details>
       {% if questions %}
       <details class="train-box qa-card-train" data-qid="{{ pid }}">
-        <summary>🎯 深度训练：把不会的题问懂</summary>
+        <summary>🎯 深度训练：把这题问透</summary>
         <div class="train-log">
           {% for t in train.get(pid, {}).get('turns', []) %}
           <div class="chat-item {{ 'interviewer' if t.role == 'assistant' else 'candidate' }}">
@@ -69,7 +69,7 @@
           <div class="hint" style="color:#64748b">AI 会先讲这类题的方法，再给一段示范回答并拆解；你可以继续追问。</div>
         </div>
         <form class="train-form">
-          <textarea name="msg" rows="2" placeholder="说出你对这道题的困惑…（例：这题不知道从哪答起 / 不会讲项目经历）"></textarea>
+          <textarea name="msg" rows="2" placeholder="说出你对这道题的困惑…（例：这题不知道从哪答起 / 项目经历怎么讲）"></textarea>
           <button type="submit" class="btn">发送</button>
         </form>
       </details>
@@ -81,7 +81,7 @@
   <div class="report-grid">
     <div class="report-block"><h3>🗣️ 表达能力</h3><p>{{ report.expression }}</p></div>
     {% if report.logic_issues %}
-    <div class="report-block"><h3>🧩 逻辑漏洞</h3>
+    <div class="report-block"><h3>🧩 逻辑可以补强的地方</h3>
       <ul class="result-list">{% for li in report.logic_issues %}<li>{{ li }}</li>{% endfor %}</ul>
     </div>
     {% endif %}

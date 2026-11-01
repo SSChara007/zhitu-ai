@@ -207,6 +207,10 @@ def generate_followup(question: dict, user_answer: str) -> str:
     """基于题目考察点 + 知识库 followup 方向 + 用户刚提交的回答，生成一条追问。
 
     只生成「一条」追问；失败抛 LLMError（调用方应捕获并视为「无追问」，不阻塞流程）。
+
+    踩过的坑：原来 max_tokens=120，实测 deepseek-flash 会把追问截断在半句
+    （页面上只剩「你说用AI」这种残句）。中文 60 字大约 120-200 token，这里给到 400，
+    并对结果做「是不是一个完整问句」的校验，不合格就翻倍预算再来一次。
     """
     q = question or {}
     followup_dir = (q.get("followup") or "").strip()
@@ -220,11 +224,25 @@ def generate_followup(question: dict, user_answer: str) -> str:
         + (user_answer or "（空）")
         + "\n\n请只输出你这一条追问的正文（不超过 60 字）。"
     )
-    raw = chat(FOLLOWUP_PROMPT, user, max_tokens=120, temperature=0.5)
-    text = (raw or "").strip()
-    if not text:
-        raise LLMError("追问生成结果为空，请重试。", kind="error")
-    return text
+
+    budget = 400
+    for _ in range(2):
+        raw = chat(FOLLOWUP_PROMPT, user, max_tokens=budget, temperature=0.5)
+        text = (raw or "").strip()
+        if _looks_like_question(text):
+            return text
+        budget *= 2  # 被截断或没形成问句 → 加预算再来一次
+
+    # 两次都不合格：给一条稳妥的兜底追问，总比让用户看不到追问强
+    focus = (q.get("focus") or "这道题").strip()
+    return f"关于「{focus}」，能举一个具体例子，说说你当时怎么判断、结果如何吗？"
+
+
+def _looks_like_question(text: str) -> bool:
+    """判断是不是一条完整追问：有问号、长度够，且不是半截话。"""
+    if not text or len(text) < 10:
+        return False
+    return text.rstrip().endswith(("？", "?"))
 
 
 # ---------- 回答评估 ----------
@@ -234,7 +252,7 @@ def generate_followup(question: dict, user_answer: str) -> str:
 EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面试问题的文字回答，给出结构化评估报告。
 
 铁律：
-1. 只根据用户实际写的回答评估，不要因为没写就脑补内容。回答为空的题要明确指出“未作答”。
+1. 只根据用户实际写的回答评估，不要因为没写就脑补内容。回答为空的题用中性说法（如“这题这次没作答”），不要评判用户。
 2. 逻辑漏洞要引用原句，指明漏洞在哪（如“回答绕开问题”“缺乏论据支撑”“时间序列矛盾”）。
 3. 表达能力的评价要具体（条理、STAR结构、是否空话）。
 4. 输出必须是合法的 JSON 对象，不要输出解释文字或代码块标记。
@@ -251,7 +269,7 @@ EVAL_PROMPT = """你是严格的模拟面试评估官。请评估求职者对面
       "score": 0-100 整数,
       "comment": "简评",
       "strengths": ["这题答得好的点"],
-      "weaknesses": ["这题的扣分点"]
+      "weaknesses": ["这题可以加强的地方"]
     }
   ],
   "expression": "表达能力总体评价",
@@ -305,7 +323,7 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
             )
             qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答（含追问对话）：{conv}")
         else:
-            qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答：{a.get('answer') or '（未作答）'}")
+            qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答：{a.get('answer') or '（这题这次没作答）'}")
     user = "以下是面试题目与用户回答，请评估：\n\n" + "\n\n".join(qa_text)
     # 6 题 × (点评 + 范文)，1600 在 DeepSeek 官网会被截断导致解析失败，留足到 2600
     raw = chat(EVAL_PROMPT, user, json_mode=True, max_tokens=2600, temperature=0.3)

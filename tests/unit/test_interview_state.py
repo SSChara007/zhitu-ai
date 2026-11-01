@@ -238,7 +238,7 @@ class TestInterviewFlow(unittest.TestCase):
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)
     def test_answer_skip_marks_dont_know(self, _gen):
-        """点「我不会回答」：interview_answer 收到 skip=1 → 记（我不会回答）且直接推进到下一题。"""
+        """点「这题先跳过」：interview_answer 收到 skip=1 → 记（这题先跳过）且直接推进到下一题。"""
         self._new_sid()
         self._seed_resume_jd()
 
@@ -247,7 +247,7 @@ class TestInterviewFlow(unittest.TestCase):
         data = self._session_data()
         self.assertIn("interview_state", data)
 
-        # 第 1 题点「我不会回答」→ 记特殊标记 + 直接进下一题
+        # 第 1 题点「这题先跳过」→ 记特殊标记 + 直接进下一题
         r = self.client.post("/interview/answer", data={"skip": "1"})
         self.assertEqual(r.status_code, 302)
         data = self._session_data()
@@ -255,7 +255,7 @@ class TestInterviewFlow(unittest.TestCase):
         turns = st["exchanges"][0]["turns"]
         self.assertEqual(len(turns), 1)
         self.assertEqual(turns[0]["role"], "user")
-        self.assertEqual(turns[0]["text"], "（我不会回答）")
+        self.assertEqual(turns[0]["text"], "（这题先跳过）")
         self.assertEqual(st["idx"], 1)  # skip 本身推进，无需再点「下一题」
         self.assertFalse(st["done"])
 
@@ -264,7 +264,7 @@ class TestInterviewFlow(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         data = self._session_data()
         st = data["interview_state"]
-        self.assertEqual(st["exchanges"][1]["turns"][0]["text"], "（我不会回答）")
+        self.assertEqual(st["exchanges"][1]["turns"][0]["text"], "（这题先跳过）")
         self.assertTrue(st["done"])
 
     @mock.patch("services.interview.generate_questions", return_value=_QUESTIONS)

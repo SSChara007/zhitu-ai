@@ -167,7 +167,7 @@ def report_to_text(report: dict) -> str:
         lines.append(str(expr))
         lines.append("")
     for k, label in (
-        ("logic_issues", "逻辑漏洞"),
+        ("logic_issues", "逻辑可以补强的地方"),
         ("professional_advice", "专业建议"),
         ("improvement_plan", "提升方向"),
     ):

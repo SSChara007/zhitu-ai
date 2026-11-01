@@ -62,7 +62,7 @@ class TestExportHelpers(unittest.TestCase):
 
     def test_report_to_text_contains_sections(self):
         t = report_to_text(_SAMPLE_REPORT)
-        for key in ("综合评分：85", "总体评价", "表达能力", "逻辑漏洞", "专业建议", "提升方向"):
+        for key in ("综合评分：85", "总体评价", "表达能力", "逻辑可以补强的地方", "专业建议", "提升方向"):
             self.assertIn(key, t)
         self.assertIn("满分示范", t)
         self.assertIn("q1", t)

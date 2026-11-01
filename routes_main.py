@@ -499,7 +499,7 @@ def register(app, deps=None):
         """保存当前题作答并触发单次 AI 追问。
 
         - 首次提交正文：记录为 user turn → 调 generate_followup 生成一条追问（assistant turn）。若不跳题、已生成追问则不推进 idx。追问失败视为「无追问」→ 直接进下一题。
-        - 点「我不会回答」：记特殊标记 → 永不追问 → 直接推进。
+        - 点「这题先跳过」：记特殊标记 → 永不追问 → 直接推进。
         """
         data = _get_session()
         state = data.get("interview_state") or {}
@@ -510,11 +510,11 @@ def register(app, deps=None):
         skip = request.form.get("skip") == "1"
         text = (request.form.get("answer", "") or "").strip()
         if not text and not skip:
-            return _flash_redirect("回答不能为空，请输入你的答案。", "interview_play")
+            return _flash_redirect("还没写内容，写一句再提交吧。", "interview_play")
         ex = exchanges[idx]
         turns = ex.setdefault("turns", [])
         if skip:
-            turns.append({"role": "user", "text": "（我不会回答）"})
+            turns.append({"role": "user", "text": "（这题先跳过）"})
             ex["followup_answered"] = True
             _advance_if_last(state, idx)
         else:
@@ -603,7 +603,7 @@ def register(app, deps=None):
         # 防御：一条作答都没有时不要生成报告（否则产出基于空答案的错误结论），对齐异步 _run_evaluate
         if not any((a.get("turns") or (a.get("answer") or "").strip()) for a in answers):
             return _flash_redirect(
-                "还没有任何作答内容，无法生成评估报告。若面试题目是上一次会话的，请重新生成问题后再作答。",
+                "还没有作答内容，先答一题再生成报告吧（如果题目是上一次会话留下的，重新生成一次题目即可）。",
                 "interview_start",
             )
         data["answers"] = answers
@@ -717,7 +717,7 @@ def register(app, deps=None):
             return jsonify({"error": "未知的面试题目。"}), 400
         msg = (request.form.get("msg", "") or "").strip()
         if not msg:
-            return jsonify({"error": "回答不能为空。"}), 400
+            return jsonify({"error": "还没写内容。"}), 400
 
         trains = data.setdefault("train", {})
         turns = trains.setdefault(qid, {}).setdefault("turns", [])
