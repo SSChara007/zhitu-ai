@@ -183,8 +183,19 @@
         return new Promise(function (resolve, reject) {
           var timer = setInterval(function () {
             fetch('/api/analyze/' + taskId)
-              .then(function (r) { return r.json(); })
+              .then(function (r) {
+                // 任务不存在（404）：多半是程序重启过、内存里的任务没了。
+                // 继续轮询永远等不到结果，按钮会一直转圈——直接结束并让用户重来，
+                // 比"永远停在分析中"好。
+                if (r.status === 404) {
+                  clearInterval(timer);
+                  reject(new Error('这次分析的任务已经失效（可能程序重启过），请重新提交一次。'));
+                  return null;
+                }
+                return r.json();
+              })
               .then(function (t) {
+                if (!t) return;                // 404 已在上一段处理掉
                 console.log('轮询返回:', t);   // 诊断：确认轮询能拿到后端数据
                 if (t.status === 'error') { clearInterval(timer); reject(new Error(t.message || '分析失败')); return; }
                 var steps = t.steps || [];

@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -54,25 +55,33 @@ class TestSessionsLock(unittest.TestCase):
     """R3 / R5：app._SESSIONS 的 get-or-create + cleanup 并发安全。"""
 
     def test_get_session_same_sid_no_clobber(self):
-        """同 sid 多线程并发首次访问：只应新建一份，data 是同一对象。"""
+        """同 sid 多线程并发首次访问：调真的 _get_session，只应新建一份会话。
+
+        旧版在测试里把 get-or-create 逻辑抄了一遍——生产代码以后把锁改坏，
+        这条测试依然全绿。现在直接调生产函数：把 flask_session 换成普通 dict
+        （只需支持 .get 与 __setitem__），再给 _new_session 挂计数 spy，
+        断言"只新建一次 + 所有线程拿到同一份 data"。
+        """
         sid = "con_same"
-        # 清掉可能残留
         app_module._SESSIONS.pop(sid, None)
-        created = []
+        new_calls = []
+        real_new = app_module._new_session
 
-        def work():
-            # 模拟 _get_session 的 get-or-create 逻辑（含 sid 已由 flask_session 提供）
-            with app_module._SESSIONS_LOCK:
-                rec = app_module._SESSIONS.get(sid)
-                if rec is None:
-                    rec = app_module._new_session()
-                    app_module._SESSIONS[sid] = rec
-            created.append(id(rec["data"]))
+        def spy_new():
+            new_calls.append(1)
+            return real_new()
 
-        errs = _run_in_threads(work)
+        seen = []
+        with mock.patch.object(app_module, "flask_session", {"sid": sid}), \
+                mock.patch.object(app_module, "_new_session", side_effect=spy_new):
+            def work():
+                seen.append(id(app_module._get_session()))
+
+            errs = _run_in_threads(work)
+
         self.assertEqual(errs, [], f"same-sid get-or-create raised: {errs}")
-        # 所有线程拿到的应是同一份会话对象（并发首次访问不互相覆盖）
-        self.assertEqual(len(set(created)), 1, "并发首次访问应共享同一会话对象")
+        self.assertEqual(len(new_calls), 1, "并发首次访问只应新建一份会话")
+        self.assertEqual(len(set(seen)), 1, "所有线程应拿到同一份会话数据")
 
     def test_get_session_diff_sid_independent(self):
         """不同 sid 并发创建互不干扰，各自独立。"""
