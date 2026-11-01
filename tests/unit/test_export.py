@@ -68,6 +68,12 @@ class TestExportHelpers(unittest.TestCase):
         self.assertIn("q1", t)
         self.assertIn("点评", t)
 
+    def test_report_to_text_privacy_wording_matches_banner(self):
+        """导出文件会被单独拷走传阅：不能写「仅在本地处理」（正文其实会发给 AI）。"""
+        t = report_to_text(_SAMPLE_REPORT)
+        self.assertNotIn("仅在本地处理", t)
+        self.assertIn("发送给你配置的 AI 服务", t)
+
 
 class TestExportRoutes(unittest.TestCase):
     @classmethod

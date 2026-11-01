@@ -15,6 +15,8 @@ import json
 import os
 import time
 
+from services.session_keys import invalidate
+
 from flask import (
     jsonify,
     redirect,
@@ -99,22 +101,24 @@ def register(app, deps=None):
 
         raw_text = ""
 
-        # 1) 处理上传的文件（PDF / Word .docx）：内存字节解析，零临时文件落盘
+        # 1) 处理上传的文件（PDF / Word .docx / 纯文本 .txt）：内存字节解析，零临时文件落盘
         #    （v3.0 输入管线加固：不再写临时路径 —— 规避路径含特殊字符/中文/权限的
-        #    一切可能，也更符合「数据仅内存处理、不落盘」的合规承诺）
+        #    一切可能；也避免上传内容在磁盘上留下副本）
         if "file" in request.files and request.files["file"].filename:
             f = request.files["file"]
             fname = f.filename.lower()
             is_pdf = fname.endswith(".pdf")
             is_docx = fname.endswith(".docx")
-            if not (is_pdf or is_docx):
-                return _flash_redirect("仅支持 .pdf / .docx 文件，请重新上传。", "resume_page")
+            is_txt = fname.endswith(".txt")
+            if not (is_pdf or is_docx or is_txt):
+                return _flash_redirect("仅支持 .pdf / .docx / .txt 文件，请重新上传。", "resume_page")
             try:
                 from resume_parser import (
                     MAX_UPLOAD_BYTES,
                     ParseError,
                     extract_docx_text,
                     extract_pdf_text,
+                    extract_txt_text,
                 )
                 # 客户端可能伪造超长内容，先落字节再判大小（不依赖 Content-Length）。
                 # 注意用独立变量 raw_bytes，勿复用会话字典 data（否则后续 data["resume_raw"]
@@ -127,7 +131,12 @@ def register(app, deps=None):
                         f"文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。",
                         "resume_page",
                     )
-                raw_text = extract_pdf_text(raw_bytes) if is_pdf else extract_docx_text(raw_bytes)
+                if is_pdf:
+                    raw_text = extract_pdf_text(raw_bytes)
+                elif is_docx:
+                    raw_text = extract_docx_text(raw_bytes)
+                else:
+                    raw_text = extract_txt_text(raw_bytes)
             except ParseError as e:
                 return _flash_redirect(str(e), "resume_page")
             except Exception as e:
@@ -136,7 +145,7 @@ def register(app, deps=None):
         else:
             pasted = request.form.get("resume_text", "").strip()
             if not pasted:
-                return _flash_redirect("请上传 PDF 或粘贴简历文本。", "resume_page")
+                return _flash_redirect("请上传 PDF / Word / txt 文件或粘贴简历文本。", "resume_page")
             from resume_parser import MAX_RESUME_CHARS, clean_text
             if len(pasted) > MAX_RESUME_CHARS:
                 return _flash_redirect(
@@ -161,13 +170,8 @@ def register(app, deps=None):
         data["trunc_note"] = trunc_note(len(raw_text))
 
         data["resume_raw"] = raw_text
-        data.pop("structured", None)  # 换了简历，旧结构失效
-        data.pop("diagnosis", None)
-        data.pop("jd", None)
-        data.pop("match", None)
-        data.pop("questions", None)
-        data.pop("answers", None)
-        data.pop("optimized", None)
+        # 换了简历：结构化、诊断、JD 匹配、面试报告等全部下游结果都失效
+        invalidate(data, "resume")
 
         return redirect(url_for("resume_extract"))
 
@@ -266,15 +270,15 @@ def register(app, deps=None):
                 lines.append("")
 
             edited = "\n".join(lines)
-            # 把编辑过的基本字段写回 structured.basic，让回溯页表格与编辑结果一致
-            st = data.setdefault("structured", {}).setdefault("basic", {})
-            for key in ("name", "phone", "email", "school", "major", "degree", "graduation_year"):
-                v = field_vals.get(key)
-                st[key] = v or None
+            # 这里不再把基本字段写回 structured.basic：下面 invalidate 会把整个
+            # structured 清掉（编辑后的正文才是准的），写回等于立刻被丢弃。
+            # 回溯页对 structured 缺失有兜底，会直接展示编辑后的全文。
         if not edited:
             return _flash_redirect("修改后的简历不能为空。", "resume_extract")
         data["resume_plain"] = edited
         data["resume_raw"] = edited
+        # 人工改了简历正文，与重新上传同等对待：旧诊断/匹配/面试报告不能继续沿用
+        invalidate(data, "resume")
         return redirect(url_for("step_diagnosis"))
 
     # ---------- 提问式简历生成（从零生成，纯文本，不调用语音） ----------
@@ -307,15 +311,8 @@ def register(app, deps=None):
         data["resume_raw"] = text
         data["resume_origin"] = "build"  # 标记由问卷生成，便于溯源说明
 
-        # 换了简历，下游所有旧结果全部失效
-        data.pop("structured", None)
-        data.pop("diagnosis", None)
-        data.pop("jd", None)
-        data.pop("match", None)
-        data.pop("questions", None)
-        data.pop("answers", None)
-        data.pop("report", None)
-        data.pop("optimized", None)
+        # 换了简历，下游所有旧结果全部失效（build 与 resume 同一套依赖）
+        invalidate(data, "build")
 
         elapsed = round(time.time() - t0, 1)
         return render_template("build_result.html", plain=text, elapsed=elapsed)
@@ -420,7 +417,12 @@ def register(app, deps=None):
             result = match_jd(plain, jd)
         except LLMError as e:
             return _flash_redirect(str(e), "jd_page")
+        # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
+        jd_changed = (data.get("jd") or "").strip() != jd.strip()
         data["jd"] = jd
+        if jd_changed:
+            # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废
+            invalidate(data, "jd")
         data["match"] = result
         elapsed = round(time.time() - t0, 1)
         return render_template(
@@ -1236,8 +1238,11 @@ def register(app, deps=None):
             return _flash_redirect("API Key 不能为空。", "index")
         config.save_api_key(key)
         config.reload_api_key()
-        # 关键：重开后，后续请求使用新 Key。注意 llm._client 若已创建会缓存旧 Key，
-        # 这里提示已配置，前端会刷新页面重新开始。
+        # llm._get_client() 会按创建时的 Key 缓存客户端；不重置的话，填错 Key 触发 401
+        # 后再改成正确的 Key 仍然是 401，直到重启进程。这里必须无条件重置。
+        from llm import reset_client
+
+        reset_client()
         return _flash_redirect("已保存并启用，开始使用。", "index", category="ok")
 
     @app.route("/api_key/reset")
@@ -1248,10 +1253,11 @@ def register(app, deps=None):
         """
         config.clear_api_key()
         config.reload_api_key()
-        if not config.SILICONFLOW_API_KEY:
-            # 客户端可能已缓存旧 Key；清空以便下次用新配置
-            from llm import reset_client
-            reset_client()
+        # 与保存路径同理：环境变量里可能仍有 Key（reload 后非空），但内存里的客户端
+        # 还拿着旧的；无条件重置才能保证下一次调用用上当前配置。
+        from llm import reset_client
+
+        reset_client()
         return _flash_redirect("已重置 API Key，请重新填写正确的 Key。", "index", category="ok")
 
     # ---------- 知识库可视化（/kb，普通用户可增改，产品功能） ----------

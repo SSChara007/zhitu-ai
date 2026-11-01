@@ -184,5 +184,10 @@ def report_to_text(report: dict) -> str:
             lines.append("")
     lines.append("")
     lines.append("（本报告由 AI 生成，仅供参考，请人工复核后再投递。）")
-    lines.append("职途AI：local-first · 数据仅在本地处理")
+    # 导出文件会被拷走单独传阅，必须和页面横幅口径一致：只承诺「本地运行」，
+    # 不能写成「数据只在本地」——简历/JD 正文确实会发给用户配置的 AI 服务。
+    lines.append(
+        "职途AI：本地运行 · 简历与 JD 正文会发送给你配置的 AI 服务做分析，"
+        "未做脱敏 · AI 生成内容仅供参考，请人工复核"
+    )
     return "\n".join(lines)

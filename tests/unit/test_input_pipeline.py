@@ -15,6 +15,7 @@ import io
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -24,6 +25,7 @@ from resume_parser import (
     SERVICE_INPUT_LIMIT,
     ParseError,
     clean_text,
+    extract_txt_text,
     trunc_note,
 )
 
@@ -61,6 +63,19 @@ class TestParserErrorClassification(unittest.TestCase):
 
     def test_clean_text_still_works(self):
         self.assertEqual(clean_text("  a   b  "), "a   b")
+
+    def test_txt_utf8(self):
+        self.assertIn("张三", extract_txt_text("张三 计算机 本科".encode("utf-8")))
+
+    def test_txt_gb18030_fallback(self):
+        """中文 Windows 记事本常把 .txt 存成 GBK/GB18030。"""
+        self.assertIn("张三", extract_txt_text("张三 计算机 本科".encode("gb18030")))
+
+    def test_txt_undecodable_gives_human_hint(self):
+        with self.assertRaises(ParseError) as ctx:
+            extract_txt_text(b"\x80\xff\xfe\x80")
+        self.assertIn("编码问题", str(ctx.exception))
+        self.assertIn("UTF-8", str(ctx.exception))
 
 
 class TestSyncPathGuards(unittest.TestCase):
@@ -108,7 +123,32 @@ class TestSyncPathGuards(unittest.TestCase):
     def test_bad_extension_rejected(self):
         self._new_sid_cookie()
         r = self._post_process(data={"file": (io.BytesIO(b"aaa"), "resume.exe")}, content_type="multipart/form-data")
-        self.assertIn("仅支持", r.data.decode("utf-8", "replace"))
+        html = r.data.decode("utf-8", "replace")
+        self.assertIn("仅支持", html)
+        self.assertIn(".txt", html)
+
+    def test_txt_upload_accepted(self):
+        """项目自带 examples/*.txt 就是纯文本：必须能直接上传进入抽取流程。"""
+        self._new_sid_cookie()
+        text = "张三 | 求职意向：Python 开发实习生\n教育背景\n某大学 计算机 本科"
+        r = self._post_process(
+            data={"file": (io.BytesIO(text.encode("utf-8")), "sample_resume.txt")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(r.status_code, 200)  # follow_redirects 跟到抽取页
+        data = self._session_data()
+        self.assertIn("张三", data.get("resume_raw", ""))
+
+    def test_txt_upload_gb18030_accepted(self):
+        self._new_sid_cookie()
+        text = "张三 计算机 本科 求职意向：后端开发"
+        r = self.client.post(
+            "/resume/process",
+            data={"file": (io.BytesIO(text.encode("gb18030")), "resume.txt")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("张三", self._session_data().get("resume_raw", ""))
 
     def test_oversize_pasted_text_rejected(self):
         self._new_sid_cookie()
@@ -191,6 +231,36 @@ class TestAsyncPathGuards(unittest.TestCase):
         self.assertIn("扫描版", msg)
         # 扫描件场景不写 resume_raw（不污染会话）
         self.assertNotIn("resume_raw", self._session_data())
+
+    def test_async_txt_enters_extraction(self):
+        """.txt 在异步抽取链路同样要认，别只在同步分支加。"""
+        self._new_sid_cookie()
+        text = "张三 计算机 本科 求职意向：后端开发"
+        with mock.patch(
+            "services.extract.extract_structured",
+            return_value={"basic": {"name": "张三"}},
+        ):
+            r = self.client.post(
+                "/api/analyze",
+                data={
+                    "action": "extract",
+                    "file": (io.BytesIO(text.encode("utf-8")), "sample_resume.txt"),
+                },
+                content_type="multipart/form-data",
+            )
+            self.assertIsNone(r.get_json().get("error"))
+            task_id = r.get_json()["task_id"]
+            import time
+
+            for _ in range(60):
+                st = self.client.get(f"/api/analyze/{task_id}").get_json()
+                if st["status"] in ("done", "error"):
+                    break
+                time.sleep(0.05)
+        self.assertEqual(st["status"], "done", st)
+        data = self._session_data()
+        self.assertIn("张三", data.get("resume_raw", ""))
+        self.assertIn("structured", data)
 
     def test_async_trunc_note_written(self):
         self._new_sid_cookie()

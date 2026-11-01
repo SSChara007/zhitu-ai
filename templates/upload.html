@@ -11,10 +11,10 @@
 
 <div class="card">
   <h2>步骤 1 · 上传简历</h2>
-  <p class="hint">支持 PDF / Word（.docx）或直接粘贴文本（单个文件不超过 20MB）。文件仅在你的电脑本机解析，处理完立即删除、不落盘。扫描版图片 PDF 无法读文字，请直接粘贴文本。</p>
+  <p class="hint">支持 PDF / Word（.docx）/ 纯文本（.txt）或直接粘贴文本（单个文件不超过 20MB）。文件仅在你的电脑本机解析、处理完立即删除不落盘；解析后的正文会发送给你配置的 AI 服务做分析，未做脱敏。扫描版图片 PDF 无法读文字，请直接粘贴文本。</p>
 
   <form action="{{ url_for('resume_process') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="extract">
-    <label for="file">① 上传简历（PDF / Word .docx）</label>
+    <label for="file">① 上传简历（PDF / Word .docx / txt）</label>
     <input type="file" id="file" name="file" accept=".pdf,.docx,.txt">
     <div class="hint">或：</div>
     <label for="resume_text">② 直接粘贴简历文本</label>

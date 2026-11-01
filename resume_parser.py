@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""简历文本提取：PDF → 纯文本 / 直接粘贴文本 → 清洗。本地处理，毫秒级。
+"""简历文本提取：PDF / Word / 纯文本 → 纯文本，或直接粘贴文本 → 清洗。
 
 v3.0 输入管线加固（2026-09-28，用户反馈轮迭代 1）：
 - 解析失败按原因分类（扫描件/加密/损坏/空白），路由层据此给出可操作的中文提示；
@@ -105,6 +105,31 @@ def extract_docx_text(docx_bytes: bytes) -> str:
     if not raw.strip():
         raise ParseError(
             "未能从 Word 文件中提取到文字：文件可能为空。请换用粘贴文本的方式上传简历。",
+            kind="empty",
+        )
+    return raw
+
+
+def extract_txt_text(txt_bytes: bytes) -> str:
+    """从 .txt 字节流解码纯文本（UTF-8 优先，兼容中文 Windows 的 GB18030）。
+
+    项目自带样例就是 .txt；用户从记事本另存的文件在中文 Windows 上常见 GBK/GB18030。
+    两种都解不出来时给一句人话，而不是抛 UnicodeDecodeError 的 traceback。
+    """
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            raw = clean_text(txt_bytes.decode(encoding))
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise ParseError(
+            "这个文件读不出来，可能是编码问题，试试另存为 UTF-8 后重新上传。",
+            kind="corrupt",
+        )
+    if not raw.strip():
+        raise ParseError(
+            "未能从文本文件中提取到文字：文件可能为空。请换用粘贴文本的方式上传简历。",
             kind="empty",
         )
     return raw

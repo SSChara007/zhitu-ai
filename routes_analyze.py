@@ -20,6 +20,8 @@ from flask import (
     url_for,
 )
 
+from services.session_keys import invalidate
+
 
 def register(app, deps=None):
     """注册异步分析接口全部路由。app 为已构造的 Flask 实例。
@@ -46,19 +48,22 @@ def register(app, deps=None):
             return rec["data"]
 
     def _invalidate_after_resume(data: dict):
-        """更换简历后，下游所有旧结果失效。"""
-        for k in ("structured", "diagnosis", "jd", "match", "questions", "answers", "optimized"):
-            data.pop(k, None)
+        """更换简历后，下游所有旧结果失效（依赖表集中在 services/session_keys）。"""
+        invalidate(data, "resume")
 
     def _invalidate_after_build(data: dict):
-        """问卷生成简历后，下游全部失效（含 report）。"""
-        for k in ("structured", "diagnosis", "jd", "match", "questions", "answers", "report", "optimized"):
-            data.pop(k, None)
+        """问卷生成简历后，下游全部失效（依赖表集中在 services/session_keys）。"""
+        invalidate(data, "build")
 
     def _run_extract(task_id, sid, form, files):
         import thinking
         from llm import LLMError
-        from resume_parser import clean_text, extract_pdf_text, extract_docx_text
+        from resume_parser import (
+            clean_text,
+            extract_docx_text,
+            extract_pdf_text,
+            extract_txt_text,
+        )
         from services import cache_util
         from services.extract import extract_structured, format_plain
 
@@ -90,8 +95,13 @@ def register(app, deps=None):
                     raw = extract_docx_text(fbytes)
                 except ParseError as e:
                     raise LLMError(str(e), kind="error") from e
+            elif fname.endswith(".txt"):
+                try:
+                    raw = extract_txt_text(fbytes)
+                except ParseError as e:
+                    raise LLMError(str(e), kind="error") from e
             else:
-                raise LLMError("仅支持 .pdf / .docx 文件，请重新上传。", kind="error")
+                raise LLMError("仅支持 .pdf / .docx / .txt 文件，请重新上传。", kind="error")
         else:
             raw = form.get("resume_text", "").strip() or data.get("resume_raw", "") or ""
             if raw:
@@ -102,7 +112,7 @@ def register(app, deps=None):
                     )
                 raw = clean_text(raw)
         if not raw.strip():
-            raise LLMError("请上传 PDF 或粘贴简历文本。", kind="error")
+            raise LLMError("请上传 PDF / Word / txt 文件或粘贴简历文本。", kind="error")
         if len(raw) > MAX_RESUME_CHARS:
             raise LLMError(
                 f"简历文本过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。",
@@ -161,7 +171,12 @@ def register(app, deps=None):
         if not plain:
             raise LLMError("请先上传简历。", kind="error")
         thinking.set_stage(task_id, 1)
+        # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
+        jd_changed = (data.get("jd") or "").strip() != jd.strip()
         data["jd"] = jd
+        if jd_changed:
+            # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废
+            invalidate(data, "jd")
         # 缓存命中时跳过真实匹配（同简历+同 JD 二次匹配直接复用）
         data["match"], _cachedM = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
         if _cachedM:

@@ -99,13 +99,13 @@ Upload Resume  →  Structured Parsing  →  Resume Diagnosis
 | **Structured Parsing** | AI extracts education / experience / projects / skills; the user can edit the result manually. |
 | **Resume Diagnosis** | A scored list of weaknesses (quantification, layout, keywords, phrasing) — each with an exact quote from the resume and an actionable fix. |
 | **JD Matching** | Paste a job description; get a match score, missing keywords, and direction for improvement. |
-| **Mock Interview** | Generates 5–8 personalized questions (behavioral / technical / stress). The AI asks **one live follow-up** per question, then advances. |
+| **Mock Interview** | Generates 5–8 personalized questions (behavioral / technical / stress). The AI then asks **adaptive multi-round follow-ups** (up to 5): it judges whether your answer is specific enough, asks another follow-up only when needed, and stops as soon as it is. |
 | **Evaluation** | Per-question feedback, expression, logic gaps, and professional advice, plus an overall score. |
 | **Optimization** | One-click rewrite of key sections, exportable as `.txt` / `.docx` / `.pdf`. |
 
 ### Highlights
 
-- **Live AI follow-up in interviews** — after your first answer, the AI asks one targeted follow-up (anti-dead-loop: max one per question), then moves to the next question. A "skip" escape is always available.
+- **Adaptive multi-round follow-ups in interviews** — after each answer the AI judges whether it is specific enough and asks another targeted follow-up only if needed (up to 5 rounds; it stops early once the answer holds up). You can stop at any time ("that's enough, next question") or switch to fast mode, which caps follow-ups at 1 round.
 - **Deep-training per question** — on the report page, tell the AI which question confused you and get a method to master that class of question.
 - **Daily career tips** — a self-contained 7-item tip carousel on the home page; zero network requests.
 - **Curated knowledge base** — user-editable (add/remove/search) across three corpora: resume pitfalls, JD keywords, and high-frequency interview questions.
@@ -257,7 +257,7 @@ All configuration is environment-driven (or stored in your local user profile fo
 
 ## Testing
 
-The unit suite under `tests/unit/` uses Python's built-in `unittest` and needs no live LLM — every model call is mocked. Run it from the project root with one command (8 files / **93 tests**):
+The unit suite under `tests/unit/` uses Python's built-in `unittest` and needs no live LLM — every model call is mocked. Run it from the project root with one command (19 files / **189 tests**):
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -273,7 +273,7 @@ and call a real provider, so they need a valid API key and **will consume tokens
 
 The suite covers:
 - **`test_concurrency.py`** — multithreaded stress tests using `threading.Barrier` to collide on the session / task / cache locks and verify snapshot reads. Guards against the `RuntimeError` and lost-update races.
-- **`test_interview_state.py`** — the full interview state machine, follow-up anti-dead-loop, and deep-training flow.
+- **`test_interview_state.py`** — the full interview state machine, adaptive multi-round follow-up logic, and deep-training flow.
 - **`test_evaluate_answers.py`** — the unified answer-collection contract across sync and async paths.
 - Plus cache, input-pipeline, thinking state machine, KB CRUD, and export tests.
 

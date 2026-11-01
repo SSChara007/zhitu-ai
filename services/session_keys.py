@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+"""会话结果的依赖失效：换简历 / 换 JD / 重新生成简历时，把下游旧结果清干净。
+
+为什么集中在这里：以前每个路由各写一份 data.pop(...) 列表，漏一个键就会出现
+「换简历后步骤条第 4 步仍打勾、点进去是上一份简历的报告」这类串台。依赖关系
+只在本文件维护，路由只说明「哪个来源变了」。
+"""
+
+# 谁依赖谁：改了下游，上游结果就不可信了。
+# 换简历时连 jd 一起清：旧 JD 匹配、面试题、报告都基于上一份简历，留着只会串台。
+DEPENDS_ON_RESUME = (
+    "structured",
+    "diagnosis",
+    "jd",
+    "match",
+    "questions",
+    "answers",
+    "report",
+    "interview_state",
+    "train",
+    "demo_answers",
+    "optimized",
+)
+
+# JD 变了：只作废依赖 JD 分析结果的项；structured / diagnosis 仍然有效。
+DEPENDS_ON_JD = (
+    "match",
+    "questions",
+    "answers",
+    "report",
+    "interview_state",
+    "train",
+    "demo_answers",
+    "optimized",
+)
+
+# 问卷生成简历和上传新简历对下游的影响相同（build 额外保证 jd 也失效）。
+_DEPENDENCIES = {
+    "resume": DEPENDS_ON_RESUME,
+    "build": DEPENDS_ON_RESUME,
+    "jd": DEPENDS_ON_JD,
+}
+
+
+def invalidate(data: dict, source: str) -> list[str]:
+    """按来源作废下游结果，返回实际被清掉的键。
+
+    source:
+      - resume / build：简历正文变了，依赖简历的全部下游结果都不可信
+      - jd：JD 变了，依赖 JD 的下游结果不可信
+    """
+    try:
+        keys = _DEPENDENCIES[source]
+    except KeyError as e:
+        # 拼错来源不应静默失效（否则又回到「漏清理但没人发现」的老问题）
+        raise ValueError(f"未知的会话失效来源：{source}") from e
+    removed = []
+    for key in keys:
+        if key in data:
+            data.pop(key, None)
+            removed.append(key)
+    return removed
