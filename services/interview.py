@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
 """模拟面试：生成针对性面试问题 + 用户回答后进行结构化评估。"""
 from llm import chat, chat_stream, extract_json, LLMError
-from kb import search_questions as _kb_search_questions
-from resume_parser import JD_JOINT_LIMIT, RESUME_JOINT_LIMIT
-from services.schema import as_int, as_list_of_dict, as_list_of_str, as_str
+from services.schema import as_int, as_list_of_dict, as_list_of_str
 
 # 结构错的统一提示：路由只捕获 LLMError，靠它把用户送回上一步而不是 500。
 BAD_SHAPE = "AI 返回的内容格式不对，请重试一次"
@@ -77,93 +75,19 @@ def collect_answers(questions: list[dict], state: dict, form=None) -> list[dict]
     ]
 
 # ---------- 问题生成 ----------
-GEN_PROMPT = """你是资深面试官。基于求职者简历和目标岗位 JD，生成 5-8 个针对性面试问题。
-
-铁律：
-1. 问题必须结合简历中的具体经历和 JD 的能力要求，不要出通用套话问题。
-2. 覆盖三类：行为面试（Behavioral）、专业技能面、压力面试。
-3. 每个问题给一个【追问提示】，供面试官/用户自己跟进深挖。
-4. 输出必须是合法的 JSON 对象，且必须包含名为 "questions" 的数组（把问题数组放在对象里，不要返回裸数组，也不要只返回单个问题对象）。不要输出解释文字或代码块标记。
-5. 输出尽量紧凑：每个问题 q 不超过 60 字，followup/focus 各不超过 30 字。不要多余的修饰语。
-
-输出 JSON 结构（外层必须是对象）：
-{
-  "questions": [
-    {
-      "category": "行为面/专业面/压力面",
-      "q": "面试问题正文",
-      "followup": "追问提示（若用户这样答，可以追问什么）",
-      "focus": "这个问题考察什么能力"
-    },
-    ...
-  ]
-}
-"""
-
-
+# 出题逻辑已收口到 services/question_bank.py：题库提供「问什么」（题型/考察点/追问方向），
+# 模型只负责改写成针对该候选人、该岗位的具体问法，再由校验挡住跑偏的改写。
+# 这里只保留对外契约（签名与 id/q/category/focus/followup 结构不变），
+# web/、训练场、报告页、e2e 都依赖它。
 def generate_questions(resume_text: str, jd: str) -> list[dict]:
-    """生成面试问题列表。失败抛 LLMError。"""
-    if not resume_text.strip():
-        raise LLMError("简历为空，无法生成面试问题。", kind="error")
-    if not jd.strip():
-        raise LLMError("岗位 JD 为空，请先粘贴 JD。", kind="error")
-    # 注入本地知识库检索到的高频面试题参考（轻量参考：3 条封顶，素材仅启发思路，不强制逐条消化）。
-    # E6 排查：6 条 + 「不得照搬」强约束会把该步拖慢 ~5.5s（模型既要消化又要绕开创新）——降为 3 条轻量提示。
-    kb_items = _kb_search_questions(resume_text + "\n" + jd, n=3)
-    if kb_items:
-        kb_lines = ["【参考方向】"]
-        for it in kb_items:
-            kb_lines.append(f"- {it['q']}")
-        kb_block = "\n".join(kb_lines)
-    else:
-        kb_block = ""
-    user = (
-        "=== 求职者简历 ===\n"
-        + (resume_text[:RESUME_JOINT_LIMIT])
-        + "\n\n=== 目标岗位 JD ===\n"
-        + (jd[:JD_JOINT_LIMIT])
-        + ("\n\n" + kb_block if kb_block else "")
-        + "\n\n请生成 6 个面试问题（JSON 数组）。"
-    )
-    # 6 个问题 × (题干 + 追问引导 + 考点)，1000 偏紧，DeepSeek 官网实测 1600 才稳
-    raw = chat(GEN_PROMPT, user, json_mode=True, max_tokens=1600, temperature=0.5)
-    data = extract_json(raw)
-    if data is None:
-        raise LLMError("面试问题生成解析失败，请重试。", kind="error")
-    # 兼容多种返回形态：
-    # 1) {"questions":[...]} 对象
-    # 2) 裸数组 [...]
-    # 3) 单个问题对象 {...}（json_mode 下模型可能只返回一个问题）
-    items = None
-    if isinstance(data, dict):
-        if isinstance(data.get("questions"), list):
-            items = data["questions"]
-        elif isinstance(data.get("q"), str) and data["q"].strip():
-            items = [data]  # 单个问题对象
-    elif isinstance(data, list):
-        items = data
-    if not items:
-        raise LLMError(BAD_SHAPE, kind="error")
-    # 只保留「dict 且 q 是非空字符串」的题；q 是数字/对象/空串的一律视为坏条目。
-    # id 在过滤之后再编，避免跳号（q2、q4 这种会让前端按 id 取题时踩空）。
-    qs = []
-    for q in items:
-        if not isinstance(q, dict):
-            continue
-        text = q.get("q")
-        if not isinstance(text, str) or not text.strip():
-            continue
-        qs.append({
-            "id": f"q{len(qs) + 1}",
-            "category": as_str(q.get("category"), "行为面") or "行为面",
-            "q": text.strip(),
-            "followup": as_str(q.get("followup")),
-            "focus": as_str(q.get("focus")),
-        })
-    # 少于 3 道题的面试没有意义（流程会拿 1 道题一路跑到底），按坏结果退回。
-    if len(qs) < 3:
-        raise LLMError(BAD_SHAPE, kind="error")
-    return qs
+    """出题：题库打底 + 模型个性化 + 校验兜底。"""
+    from services import question_bank
+
+    questions = question_bank.generate(resume_text, jd, n=6)
+    # 题库文件损坏时上面只能返回空列表；在这里挡住，避免「零道题」流进面试流程。
+    if not questions:
+        raise LLMError("面试题库不可用，请检查 knowledge_base/seed_interview_questions.json。", kind="error")
+    return questions
 
 
 # ---------- 报告页逐题深度训练（v3.0 二次反馈：训练主场搬上报告页） ----------
@@ -337,7 +261,9 @@ def _decide_user_prompt(question: dict, turns: list[dict], asked: list[str], rem
         + "\n\n=== 已问过的追问 ===\n"
         + ("\n".join(f"- {a}" for a in asked_lines) or "（暂无）")
         + f"\n\n=== 还能追问的轮数 ===\n{remaining}\n\n"
-        + "请判断是否继续追问，并按 JSON 输出。"
+        + "请判断是否继续追问，并按 JSON 输出。\n"
+        + "硬约束：这条追问必须指向考察点里某个还没被回答的具体缺口（数字、取舍、失败、边界、协作细节），"
+        + "不要问「还有别的吗」这种开放题，也不要重复已问过的角度。"
     )
 
 

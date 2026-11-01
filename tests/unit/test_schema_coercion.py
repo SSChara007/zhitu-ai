@@ -149,44 +149,67 @@ class TestExtractShape(unittest.TestCase):
 
 
 class TestInterviewQuestionShape(unittest.TestCase):
+    """出题改为「题库打底」后，模型返回形态异常不再抛错，而是逐条兜底。"""
+
+    def _skeletons(self):
+        from services import question_bank
+
+        return question_bank.select_skeletons("张三 计算机 本科", "Python 后端", n=6)
+
     def _run(self, raw):
         from services.interview import generate_questions
 
-        with mock.patch("services.interview.chat", return_value=raw), mock.patch(
-            "services.interview._kb_search_questions", return_value=[]
-        ):
+        with mock.patch("services.question_bank.chat", return_value=raw):
             return generate_questions("张三 计算机 本科", "Python 后端")
 
-    def test_questions_not_a_list_raises_llm_error(self):
-        with self.assertRaises(LLMError) as ctx:
-            self._run('{"questions": "not-a-list"}')
-        self.assertIn("格式不对", str(ctx.exception))
+    def test_questions_not_a_list_falls_back_to_skeletons(self):
+        qs = self._run('{"questions": "not-a-list"}')
+        skeletons = self._skeletons()
+        self.assertEqual([q["id"] for q in qs], [s["id"] for s in skeletons])
+        # 兜底用骨架原文，但题库里有骨架带 {keywords} 占位符——兜底时必须把
+        # 它换成真实岗位关键词，否则用户会看到字面量（见 test_placeholder.py）。
+        expected = [s["q"].replace("{keywords}", "") for s in skeletons]
+        got = [q["q"] for q in qs]
+        self.assertEqual(len(got), len(expected))
+        for g, e in zip(got, expected):
+            self.assertNotIn("{", g, f"兜底题面仍含占位符: {g}")
+            self.assertTrue(g.startswith(e[:6]), f"兜底题面应以骨架原文开头: {g}")
 
-    def test_top_level_array_of_bad_items_raises_llm_error(self):
-        with self.assertRaises(LLMError) as ctx:
-            self._run("[]")
-        self.assertIn("格式不对", str(ctx.exception))
+    def test_top_level_array_of_bad_items_falls_back(self):
+        qs = self._run("[]")
+        self.assertEqual(len(qs), 6)
 
-    def test_fewer_than_three_valid_questions_raises(self):
+    def test_fewer_than_three_valid_questions_still_returns_full_set(self):
         raw = (
-            '{"questions": [{"q": "有效问题一？"}, "字符串", {"q": ""}, '
-            '{"q": 123}, {"q": "有效问题二？"}]}'
+            '{"questions": [{"id": "b1", "q": "有效问题一？"}, "字符串", '
+            '{"id": "b2", "q": ""}, {"id": 123, "q": 456}, '
+            '{"id": "p1", "q": "有效问题二？"}]}'
         )
-        with self.assertRaises(LLMError) as ctx:
-            self._run(raw)
-        self.assertIn("格式不对", str(ctx.exception))
+        self.assertEqual(len(self._run(raw)), 6)
 
-    def test_bad_items_filtered_and_ids_renumbered(self):
+    def test_bad_items_are_ignored_and_skeleton_ids_are_preserved(self):
+        skeletons = self._skeletons()
+        good = "请结合你的项目经历，讲讲后端接口开发中一次具体的技术取舍？"
         raw = (
-            '{"questions": [{"q": " 问题一？ ", "category": "行为面"}, '
-            '{"q": 123}, {"q": "问题二？", "followup": null}, '
-            '{"q": "问题三？", "category": ""}]}'
+            '{"questions": ['
+            f'{{"id": "{skeletons[0]["id"]}", "q": "{good}"}}, '
+            '{"id": 123, "q": "坏 id"}, '
+            '{"q": "没有 id"}, '
+            f'{{"id": "{skeletons[1]["id"]}", "q": ""}}'
+            "]}"
         )
         qs = self._run(raw)
-        self.assertEqual([q["id"] for q in qs], ["q1", "q2", "q3"])
-        self.assertEqual(qs[0]["q"], "问题一？")
-        self.assertEqual(qs[1]["followup"], "")
-        self.assertEqual(qs[2]["category"], "行为面")  # 空类别回落默认值
+        self.assertEqual([q["id"] for q in qs], [s["id"] for s in skeletons])
+        self.assertEqual(qs[0]["q"], good)
+        self.assertEqual(qs[1]["q"], skeletons[1]["q"])  # 不合格 → 骨架兜底
+
+    def test_empty_bank_raises_readable_error(self):
+        from services.interview import generate_questions
+
+        with mock.patch("services.question_bank.load_bank", return_value=[]):
+            with self.assertRaises(LLMError) as ctx:
+                generate_questions("张三 计算机 本科", "Python 后端")
+        self.assertIn("题库", str(ctx.exception))
 
 
 class TestDiagnosisShape(unittest.TestCase):
@@ -369,10 +392,11 @@ class TestRouteShapeErrors(unittest.TestCase):
 
     def test_interview_start_route_shows_readable_error(self):
         self._seed(resume_plain="张三 计算机 本科", jd="岗位：Python 后端开发")
+        # 出题失败（题库不可用等）仍走 LLMError → 可读提示，不能 500。
         with mock.patch(
-            "services.interview.chat",
-            return_value='{"questions": [{"q": "只有一道题？"}]}',
-        ), mock.patch("services.interview._kb_search_questions", return_value=[]):
+            "services.question_bank.generate",
+            side_effect=LLMError("AI 返回的内容格式不对，请重试一次", kind="error"),
+        ):
             r = self.client.get("/interview/start", follow_redirects=True)
         self.assertEqual(r.status_code, 200)
         self.assertIn("格式不对", self._html(r))
