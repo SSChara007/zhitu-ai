@@ -22,7 +22,7 @@
     {% for kw in match.matched_keywords %}<span class="badge green">{{ kw }}</span>{% else %}<span class="hint">暂无明显已匹配项。</span>{% endfor %}
   </div>
 
-  <h3>❌ 缺失的关键词 / 能力（JD 要求但你简历里没体现）</h3>
+  <h3>🎯 还可以补上的关键词 / 能力（JD 提到了，简历里暂时没体现）</h3>
   <table>
     <tr><th style="width:50%">缺失关键词</th><th>可以这样补充</th></tr>
     {% for kw in match.missing_keywords %}
