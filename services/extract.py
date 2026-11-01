@@ -4,6 +4,11 @@ import json
 
 from llm import chat, extract_json, LLMError
 from resume_parser import SERVICE_INPUT_LIMIT
+from services.schema import as_list_of_dict, as_list_of_str
+
+# 结构错的统一提示：route 只捕获 LLMError，若这里放任 AttributeError/TypeError
+# 冒出去就会变成 500 错误页；统一成 LLMError 才能走「flash + 跳回上一步」。
+BAD_SHAPE = "AI 返回的内容格式不对，请重试一次"
 
 SYSTEM_PROMPT = """你是资深简历解析助手。你的任务是把一份简历的纯文本抽取为标准结构化字段。
 
@@ -34,6 +39,25 @@ def extract_structured(resume_text: str) -> dict:
     data = extract_json(raw)
     if data is None:
         raise LLMError("AI 抽取结果解析失败，请重试。", kind="error")
+    # 顶层必须是对象：模型偶尔返回裸数组/字符串，format_plain 会直接 AttributeError。
+    if not isinstance(data, dict):
+        raise LLMError(BAD_SHAPE, kind="error")
+    # basic 允许缺失或 null（在 format_plain 里按空对象处理），但一旦给了值
+    # 就必须是对象；否则后面 basic.get(...) 一定崩。
+    basic = data.get("basic")
+    if basic is None:
+        basic = {}
+    elif not isinstance(basic, dict):
+        raise LLMError(BAD_SHAPE, kind="error")
+
+    # 列表字段只做「尽量收敛」：整体类型错 → 空列表；元素类型错 → 丢掉坏元素。
+    # 这样一份字段类型错乱的简历仍能展示能用的部分，而不是整单失败。
+    data = dict(data)
+    data["basic"] = basic
+    data["education"] = as_list_of_dict(data.get("education"))
+    data["experience"] = as_list_of_dict(data.get("experience"))
+    data["projects"] = as_list_of_dict(data.get("projects"))
+    data["skills"] = as_list_of_str(data.get("skills"))
     return data
 
 

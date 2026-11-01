@@ -3,6 +3,10 @@
 from llm import chat, extract_json, LLMError
 from resume_parser import SERVICE_INPUT_LIMIT
 from kb import build_pitfalls_block as _kb_pitfalls_block
+from services.schema import as_int, as_list_of_dict, as_str
+
+# 结构错的统一提示：路由只捕获 LLMError，不能让字段类型错变成 500。
+BAD_SHAPE = "AI 返回的内容格式不对，请重试一次"
 
 # 模型有时会把类别写成「表达空泛」「技能模糊」「自我评价空话」等变体，
 # 直接按类别统计会漏。这里统一收敛到提示词约定的 5 类；顺序即匹配优先级。
@@ -63,11 +67,17 @@ def diagnose(resume_text: str) -> dict:
     data = extract_json(raw)
     if data is None:
         raise LLMError("AI 诊断结果解析失败，请重试。", kind="error")
-    issues = data.get("issues")
-    if not isinstance(issues, list):
-        raise LLMError("AI 诊断结果格式异常，请重试。", kind="error")
-    # 返回前归一化类别，保证下游任何按类别统计的地方（体检卡等）口径一致。
+    if not isinstance(data, dict):
+        raise LLMError(BAD_SHAPE, kind="error")
+
+    data = dict(data)
+    # score 允许是 "85" / 85.7；issues 里只保留 dict 条目，其余元素直接丢掉。
+    data["score"] = as_int(data.get("score"), 0, 0, 100)
+    issues = as_list_of_dict(data.get("issues"))
+    # 返回前收敛字段并归一化类别，保证下游模板与按类别统计（体检卡等）口径一致。
     for issue in issues:
-        if isinstance(issue, dict):
-            issue["category"] = normalize_category(issue.get("category"))
+        issue["category"] = normalize_category(issue.get("category"))
+        for key in ("quote", "issue", "advice"):
+            issue[key] = as_str(issue.get(key))
+    data["issues"] = issues
     return data

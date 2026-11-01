@@ -3,6 +3,10 @@
 from llm import chat, extract_json, LLMError
 from kb import build_jd_keywords_block as _kb_jd_block
 from resume_parser import JD_JOINT_LIMIT, RESUME_JOINT_LIMIT
+from services.schema import as_int, as_list_of_str
+
+# 结构错的统一提示：路由只捕获 LLMError，坏结构必须走可读错误页而不是 500。
+BAD_SHAPE = "AI 返回的内容格式不对，请重试一次"
 
 SYSTEM_PROMPT = """你是招聘岗位匹配分析师。把求职者的简历和岗位 JD 做对比，输出结构化匹配分析。
 铁律：
@@ -41,7 +45,15 @@ def match_jd(resume_text: str, jd: str) -> dict:
     data = extract_json(raw)
     if data is None:
         raise LLMError("AI 匹配分析结果解析失败，请重试。", kind="error")
-    for k in ("matched_keywords", "missing_keywords", "improvements"):
-        if not isinstance(data.get(k), list):
-            data[k] = []
+    if not isinstance(data, dict):
+        raise LLMError(BAD_SHAPE, kind="error")
+
+    data = dict(data)
+    # score 可能是 "85" / 85.7 / 越界整数，统一成 0-100 的 int；
+    # 关键词列表逐元素转字符串并丢掉空值，避免模板把 None 渲染成 "None"。
+    data["score"] = as_int(data.get("score"), 0, 0, 100)
+    data["matched_keywords"] = as_list_of_str(data.get("matched_keywords"))
+    data["missing_keywords"] = as_list_of_str(data.get("missing_keywords"))
+    if not isinstance(data.get("improvements"), list):
+        data["improvements"] = []
     return data

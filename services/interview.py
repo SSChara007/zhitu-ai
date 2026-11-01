@@ -3,6 +3,10 @@
 from llm import chat, chat_stream, extract_json, LLMError
 from kb import search_questions as _kb_search_questions
 from resume_parser import JD_JOINT_LIMIT, RESUME_JOINT_LIMIT
+from services.schema import as_int, as_list_of_dict, as_list_of_str, as_str
+
+# 结构错的统一提示：路由只捕获 LLMError，靠它把用户送回上一步而不是 500。
+BAD_SHAPE = "AI 返回的内容格式不对，请重试一次"
 
 # ---------- 面试对话状态机（v3.1：AI 自适应追问，快速 1 轮 / 深度最多 5 轮） ----------
 # 会话级字段 data["followup_mode"]：deep（默认）或 fast。
@@ -151,22 +155,31 @@ def generate_questions(resume_text: str, jd: str) -> list[dict]:
     if isinstance(data, dict):
         if isinstance(data.get("questions"), list):
             items = data["questions"]
-        elif data.get("q"):
+        elif isinstance(data.get("q"), str) and data["q"].strip():
             items = [data]  # 单个问题对象
     elif isinstance(data, list):
         items = data
     if not items:
-        raise LLMError("面试问题生成结果为空，请重试。", kind="error")
-    # 规范化字段并给每个问题加 id
+        raise LLMError(BAD_SHAPE, kind="error")
+    # 只保留「dict 且 q 是非空字符串」的题；q 是数字/对象/空串的一律视为坏条目。
+    # id 在过滤之后再编，避免跳号（q2、q4 这种会让前端按 id 取题时踩空）。
     qs = []
-    for i, q in enumerate(items, start=1):
+    for q in items:
+        if not isinstance(q, dict):
+            continue
+        text = q.get("q")
+        if not isinstance(text, str) or not text.strip():
+            continue
         qs.append({
-            "id": f"q{i}",
-            "category": q.get("category", "行为面"),
-            "q": q.get("q", "").strip(),
-            "followup": q.get("followup", "").strip(),
-            "focus": q.get("focus", "").strip(),
+            "id": f"q{len(qs) + 1}",
+            "category": as_str(q.get("category"), "行为面") or "行为面",
+            "q": text.strip(),
+            "followup": as_str(q.get("followup")),
+            "focus": as_str(q.get("focus")),
         })
+    # 少于 3 道题的面试没有意义（流程会拿 1 道题一路跑到底），按坏结果退回。
+    if len(qs) < 3:
+        raise LLMError(BAD_SHAPE, kind="error")
     return qs
 
 
@@ -457,15 +470,61 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
     data = extract_json(raw)
     if data is None:
         raise LLMError("评估报告解析失败，请重试。", kind="error")
-    if not isinstance(data.get("per_question"), list):
-        data["per_question"] = []
+    if not isinstance(data, dict):
+        raise LLMError(BAD_SHAPE, kind="error")
+
+    data = dict(data)
+    per_raw = as_list_of_dict(data.get("per_question"))
+    # 报告页按题展示、可视化按 id/位置取分：长度必须与题目数一致。
+    # 关键是要**按 id 对齐**——提示词要求每条回传 "id": "q1"，但模型不保证顺序；
+    # 只按位置对齐会把分数挂到别的题上，报告里看不出来，但结论全错。
+    n = len(questions)
+    by_id = {}
+    for i, q in enumerate(questions):
+        if isinstance(q, dict) and q.get("id"):
+            by_id[str(q.get("id"))] = i
+    ordered: list = [None] * n
+    leftover = []
+    for item in per_raw:
+        raw_id = str(item.get("id") or "").strip()
+        if raw_id and raw_id in by_id:
+            idx = by_id[raw_id]
+            if ordered[idx] is None:
+                ordered[idx] = item
+            # 同一 id 出现两次：第二次丢弃，别覆盖已对齐的那条
+        elif raw_id:
+            # 带了 id 但不在本题列表里（模型编的）→ 直接丢弃。
+            # 若让它进入"按位置补位"队列，就会把分数挂到某道真实题目上。
+            continue
+        else:
+            leftover.append(item)   # 完全没带 id：只能退回按位置填
+    for item in leftover:
+        for i in range(n):
+            if ordered[i] is None:
+                ordered[i] = item
+                break
+    per = []
+    for i in range(n):
+        q = questions[i] if isinstance(questions[i], dict) else {}
+        per.append(ordered[i] or {
+            "id": q.get("id"),
+            "score": 0,
+            "comment": "（这题这次没作答）",
+            "strengths": [],
+            "weaknesses": [],
+            "model_answer": "",
+        })
+    for p in per:
+        p["score"] = as_int(p.get("score"), 0, 0, 100)
+        # strengths/weaknesses 在模板里会被 join：非列表（如数字）会让 Jinja 抛
+        # TypeError → 500，所以这里也收敛成字符串列表。
+        p["strengths"] = as_list_of_str(p.get("strengths"))
+        p["weaknesses"] = as_list_of_str(p.get("weaknesses"))
+        # 每题兜底 model_answer，缺失时置空串，保证模板渲染不报错
+        if not p.get("model_answer"):
+            p["model_answer"] = ""
+    data["per_question"] = per
     for k in ("expression", "logic_issues", "professional_advice", "improvement_plan"):
         if k not in data:
             data[k] = ""
-    # 每题兜底 model_answer，缺失时置空串，保证模板渲染不报错
-    for p in data["per_question"]:
-        if not isinstance(p, dict):
-            continue
-        if not p.get("model_answer"):
-            p["model_answer"] = ""
     return data

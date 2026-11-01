@@ -153,7 +153,10 @@
       var seenStage = -1;    // 已入队的最大 stage 下标（同 stage 不重复入队）
       var doneScheduled = false;
       var cachedFlagShown = false;  // 「缓存命中」提示行只在首轮轮询显示一次（同 sid 切换动作不重复）
-      var PAUSE = 1200;      // 每条打完后强制停留 1.2s（节奏控制，演示观感）
+      // 每条打完后的停顿：600ms 是「看得出分段」与「不白等」的平衡点。
+      // 模型本身要 3–10 秒，四个阶段若各停 1.2s，等于额外 5 秒纯 UI 等待；
+      // 模型越快，这段固定停顿越显得产品慢，因此砍半，打字速度（40ms/2 字）不动。
+      var PAUSE = 600;
 
       var fdata = new FormData(form);
       fdata.append('action', action); // 与 data-action 一致，双保险
