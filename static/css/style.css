@@ -1465,3 +1465,22 @@ tr:hover td { background: rgba(255,255,255,.03); }
    不再需要此前那段“破格”绕法，卡片与上下内容左右边缘自然对齐。 */
 .viz-card { margin: 18px 0 22px; }
 .viz-card svg { display: block; width: 100%; height: auto; }
+
+/* 顶栏右侧的次级入口（当前只有"面试复盘"）。
+   margin-left:auto 把它推到最右，不跟品牌和 tagline 抢位置。 */
+.topbar-link {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 999px;
+  padding: 5px 14px;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.topbar-link:hover {
+  color: var(--primary);
+  border-color: rgba(34, 211, 238, .45);
+  background: rgba(34, 211, 238, .08);
+}
+@media (prefers-reduced-motion: reduce) { .topbar-link { transition: none; } }

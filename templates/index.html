@@ -19,9 +19,11 @@
     <span class="hero-badge">🔒 本地运行 · 不留存</span>
     <span class="hero-badge">⚡ 30 秒看懂差距</span>
   </div>
+  {# 这里原来还有一个「或先看一次模拟面试」的次级链接，指向 /interview/start。
+     但那个路由要求先有简历和 JD，新用户点下去会被弹回上传页——对首屏读者是死路，
+     已删除。首屏只保留一个主行动。 #}
   <div class="hero-cta">
     <a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>
-    <a href="{{ url_for('interview_start') }}" class="cta-ghost">或先看一次模拟面试 ↗</a>
   </div>
 </div>
 

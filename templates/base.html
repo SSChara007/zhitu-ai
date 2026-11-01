@@ -26,6 +26,11 @@
   <header class="topbar">
     <a href="{{ url_for('index') }}" class="brand">🎓 职途 AI</a>
     <span class="tagline">大学生求职面试与简历优化助手</span>
+    {# 复盘入口：以前只藏在报告页最底部的一个小链接里，保存完就找不到了。
+       这里放到顶栏，但只在确实有记录时出现——空页面点进去只会让人困惑。 #}
+    {% if has_history %}
+    <a href="{{ url_for('interview_history_page') }}" class="topbar-link">🗂 面试复盘</a>
+    {% endif %}
   </header>
 
   {% macro steps_bar(current=0) %}

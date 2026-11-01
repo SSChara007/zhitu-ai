@@ -94,6 +94,10 @@
   {% endif %}
 </div>
 
+{% if has_history %}
+<p class="hint" style="margin-top:14px">想看之前练过的题？<a href="{{ url_for('interview_history_page') }}">打开面试复盘 →</a></p>
+{% endif %}
+
 <script>
 /* 逐题作答。首次回答与追问回答都会请 AI 判断是否继续追问，耗时在模型这一侧：
    点提交 → 气泡先显示「面试官正在输入…」→ 页面随后带着结果回来。

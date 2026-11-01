@@ -235,9 +235,17 @@ def inject_globals():
         {"num": i, "label": labels[i], "link": link[i], "done": done[i]}
         for i in range(1, 6)
     ]
+    # 复盘入口是否显示：读一次本机 history.json（≤20 条，很小），只用来决定
+    # 顶栏/面试页要不要出现链接。读失败一律当"没有"，不要因为一个装饰性入口把页面搞挂。
+    try:
+        from services import history as _history
+        has_history = bool(_history.load_all())
+    except Exception:
+        has_history = False
     return {
         "ai_disclaimer": "AI 生成内容仅供参考，请人工复核。",
         "step_states": step_states,
+        "has_history": has_history,
         "has_api_key": bool(config.SILICONFLOW_API_KEY),
         # 服务商展示信息（名称/控制台地址/申请提示）：首页「没 Key」引导卡片用，
         # 跟着当前服务商走，避免写死某一家把用户引到错误的地方申请 Key。
