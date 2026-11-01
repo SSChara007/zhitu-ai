@@ -23,6 +23,7 @@ from services.interview_flow import (
     submit_answer,
     submit_followup,
 )
+from services.report_actions import derive as derive_report_actions
 from services.viz import followup_timeline, score_strip
 from web.common import (
     job_title_from_jd,
@@ -219,6 +220,7 @@ def register(app, deps=None):
             elapsed=elapsed,
             questions=questions,
             train=data.get("train", {}),
+            actions=derive_report_actions(report, questions),
             viz_strip=score_strip(report, questions),
             viz_timeline=followup_timeline(exchanges),
         )
@@ -362,6 +364,7 @@ def register(app, deps=None):
                 elapsed=0,
                 questions=questions,
                 train=data.get("train", {}),
+                actions=derive_report_actions(report, questions),
                 viz_strip=score_strip(report, questions),
                 viz_timeline=followup_timeline(exchanges),
             )

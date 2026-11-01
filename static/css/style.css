@@ -1484,3 +1484,26 @@ tr:hover td { background: rgba(255,255,255,.03); }
   background: rgba(34, 211, 238, .08);
 }
 @media (prefers-reduced-motion: reduce) { .topbar-link { transition: none; } }
+
+/* ===== 报告首屏：结论 + 三个动作（第 6 步） ===== */
+.report-actions { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; margin: 16px 0 8px; }
+.report-action { display: block; padding: 18px 20px; border-radius: var(--radius-lg, 16px);
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.10);
+  text-decoration: none; color: inherit; transition: border-color .15s ease, transform .15s ease; }
+.report-action:hover { border-color: rgba(34,211,238,.45); transform: translateY(-1px); }
+.report-action .n { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%;
+  background: rgba(34,211,238,.16); color:#a5f3fc; font-size:12px; font-weight:700; margin-right:8px; }
+.report-action h4 { display:inline; font-size:15px; }
+.report-action p { margin:8px 0 0; font-size:12.5px; color: var(--text-muted); line-height:1.6; }
+@media (max-width: 900px) { .report-actions { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .report-action { transition: none; } .report-action:hover { transform: none; } }
+.report-more { margin: 18px 0; border-top: 1px solid rgba(255,255,255,.08); padding-top: 8px; }
+.report-more > summary { cursor: pointer; font-size: 13.5px; color: var(--text-muted); padding: 10px 0; list-style: none; }
+.report-more > summary::-webkit-details-marker { display: none; }
+.report-more > summary::before { content: "▸ "; color: var(--primary); }
+.report-more[open] > summary::before { content: "▾ "; }
+
+/* 动作卡标题行：序号 + 标题占满剩余宽度，箭头贴右 */
+.report-action-head { display: flex; align-items: center; }
+.report-action-head h4 { flex: 1; min-width: 0; }
+.report-action-arrow { flex-shrink: 0; margin-left: 8px; color: var(--text-muted); font-size: 14px; }

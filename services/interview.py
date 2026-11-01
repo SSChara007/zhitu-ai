@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """模拟面试：生成针对性面试问题 + 用户回答后进行结构化评估。"""
+import re
+
 from llm import chat, chat_stream, extract_json, LLMError
 from services.schema import as_int, as_list_of_dict, as_list_of_str
 
@@ -450,7 +452,24 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
         if not p.get("model_answer"):
             p["model_answer"] = ""
     data["per_question"] = per
+    # 模型在点评里会直接抄内部题号（"b1 答得最好"、"p2 这次没作答"），
+    # 用户从没见过 b1/p2 这种编号。这里统一换成「第 N 题」，按题目顺序映射。
+    def _humanize(value):
+        if isinstance(value, str):
+            out = value
+            for qid, idx in by_id.items():
+                out = re.sub(r"(?<![0-9A-Za-z])" + re.escape(qid) + r"(?![0-9A-Za-z])",
+                             f"第 {idx + 1} 题", out, flags=re.IGNORECASE)
+            return out
+        if isinstance(value, list):
+            return [_humanize(v) for v in value]
+        return value
+
+    data["summary"] = _humanize(data.get("summary"))
     for k in ("expression", "logic_issues", "professional_advice", "improvement_plan"):
-        if k not in data:
-            data[k] = ""
+        data[k] = _humanize(data.get(k) if k in data else "")
+    for p in per:
+        p["comment"] = _humanize(p.get("comment"))
+        p["strengths"] = _humanize(p.get("strengths"))
+        p["weaknesses"] = _humanize(p.get("weaknesses"))
     return data

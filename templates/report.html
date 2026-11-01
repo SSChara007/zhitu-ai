@@ -35,7 +35,26 @@
     </div>
   </div>
 
+  {# 首屏只回答一个问题：现在该做什么。三条动作由 services/report_actions.py 规则推导，
+     顺序固定；点卡片直接跳到下方折叠区的对应位置。 #}
+  <div class="report-actions">
+    {% for a in actions or [] %}
+    <a class="report-action" href="{{ a.anchor }}">
+      <div class="report-action-head">
+        <span class="n">{{ loop.index }}</span><h4>{{ a.title }}</h4>
+        <span class="report-action-arrow" aria-hidden="true">→</span>
+      </div>
+      <p>{{ a.detail }}</p>
+    </a>
+    {% endfor %}
+  </div>
+
   {% if viz_strip %}<div class="viz-card">{{ viz_strip | safe }}</div>{% endif %}
+
+  {# 细节默认收起：逐题点评、四段分析、追问时间线、保存与下载都放在这里。
+     viz_strip 是「哪题崩了」的视觉答案，属于结论层，留在折叠区外面。 #}
+  <details class="report-more">
+    <summary>展开完整报告（逐题点评 · 分析 · 建议）</summary>
 
   <h3>逐题点评</h3>
   <div class="qa-grid">
@@ -45,7 +64,7 @@
     {% if scq is not none and scq >= 70 %}{% set qcls = 'good' %}
     {% elif scq is not none and scq >= 50 %}{% set qcls = 'mid' %}
     {% else %}{% set qcls = 'low' %}{% endif %}
-    <div class="qa-card">
+    <div class="qa-card" id="qa-{{ loop.index0 }}">
       <div class="qa-card-qa">
         <div class="qa-card-q">{{ questions | selectattr('id','equalto',pid) | map(attribute='q') | first or '（题目未收录）' }}</div>
         <div class="qa-card-score {{ qcls }}">{{ '—' if scq is none else scq }}</div>
@@ -82,7 +101,7 @@
     {% endfor %}
   </div>
 
-  <div class="report-grid">
+  <div class="report-grid" id="analysis">
     <div class="report-block"><h3>🗣️ 表达能力</h3><p>{{ report.expression }}</p></div>
     {% if report.logic_issues %}
     <div class="report-block"><h3>🧩 逻辑可以补强的地方</h3>
@@ -95,7 +114,7 @@
     </div>
     {% endif %}
     {% if report.improvement_plan %}
-    <div class="report-block"><h3>📈 后续提升方向</h3>
+    <div class="report-block" id="advice"><h3>📈 后续提升方向</h3>
       <ul class="result-list">{% for ip in report.improvement_plan %}<li>{{ ip }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
@@ -126,6 +145,7 @@
       <button type="submit" class="btn success">下一步：优化简历 →</button>
     </form>
   </div>
+  </details>
 </div>
 <div class="timing">本次评估耗时 {{ elapsed }} 秒</div>
 
@@ -261,6 +281,34 @@
     el.textContent = String(Math.round(target * eased));
     if (p >= 1) { el.textContent = String(target); clearInterval(tick); }
   }, 40);
+})();
+</script>
+
+<script>
+/* 动作卡跳到折叠区里的锚点：原生 <details> 不会因为目标被隐藏就自动展开，
+   否则点了「把第 3 题练透」只会停在收起状态。这里只负责展开祖先并滚动，
+   折叠本身仍由 <details> 原生行为完成（零框架、无样式冲突）。 */
+(function () {
+  function reveal(hash) {
+    if (!hash || hash.charAt(0) !== '#') return;
+    var el = document.getElementById(hash.slice(1));
+    if (!el) return;
+    var box = el.closest('details');
+    while (box) {
+      box.open = true;
+      var parent = box.parentElement;
+      box = parent ? parent.closest('details') : null;
+    }
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }
+  document.querySelectorAll('.report-action').forEach(function (a) {
+    a.addEventListener('click', function () {
+      reveal(a.getAttribute('href') || '');
+    });
+  });
+  window.addEventListener('hashchange', function () { reveal(window.location.hash); });
+  if (window.location.hash) reveal(window.location.hash);
 })();
 </script>
 {% endblock %}
