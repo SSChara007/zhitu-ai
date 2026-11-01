@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}{{ '训练场' if view == 'home' else '单题训练' }}{% endblock %}
+{% block content %}
+{% with messages = get_flashed_messages(with_categories=True) %}
+  {% if messages %}
+    {% for cat, m in messages %}
+      <div class="{{ 'ok-box' if cat == 'ok' else 'err-box' }}">{{ m }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<style>
+  .train-directions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .train-directions form { margin: 0; }
+  .train-directions .btn { min-width: 128px; }
+  .model-answer {
+    margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border);
+    border-radius: 12px; background: rgba(255, 255, 255, .03);
+    font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+  }
+</style>
+
+{% if view == 'home' %}
+<div class="card">
+  <h2>训练场</h2>
+  <p class="hint">不用先上传简历，也不用粘贴 JD。挑一个方向，或者随机来一题——一次只练一道，答完可以看示范，再决定重来还是换题。</p>
+
+  {% if hint %}
+    {# 这是中性的参考信息（上次考了多少分），不是警告，所以用 .ok 的青色变体。 #}
+    <div class="notice-inline ok">
+      上次面试 {{ hint.score }} 分{% if hint.category %}，建议先练 {{ hint.category }}{% endif %}。
+    </div>
+  {% endif %}
+
+  <div class="train-directions">
+    {% for cat in categories %}
+      <form action="{{ url_for('train_start') }}" method="post">
+        <button type="submit" name="category" value="{{ cat }}" class="btn secondary">
+          {{ cat }}{% if hint and hint.category == cat %} <span class="badge blue">建议</span>{% endif %}
+        </button>
+      </form>
+    {% endfor %}
+    <form action="{{ url_for('train_start') }}" method="post">
+      <button type="submit" class="btn success">随机来一题 →</button>
+    </form>
+  </div>
+
+  {% if current_question %}
+    <p class="hint" style="margin-top:14px">
+      手头还有一题没练完：<a href="{{ url_for('train_question') }}">继续「{{ current_question.q|truncate(26, True, '…') }}」→</a>
+    </p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>一道题怎么练</h3>
+  <p class="hint">先按自己的思路答一版，面试官会顺着你的回答追问，最多 5 轮。答完可以看示范回答，觉得没练透就「再来一遍」，想换口味就「换一题」。这里只练单题，不会生成评估报告，也不影响你已经完成的模拟面试。</p>
+</div>
+
+{% else %}
+<div class="card">
+  <div class="interview-head">
+    <h2>单题训练</h2>
+    <a href="{{ url_for('train_home') }}" class="cta-ghost">← 回训练场</a>
+  </div>
+
+  <div class="chat-log">
+    <div class="chat-item interviewer">
+      <div class="chat-bubble">{{ question.q }}</div>
+      <div class="chat-meta">
+        <span class="badge blue">{{ question.category }}</span>
+        {% if question.focus %} · 考察：{{ question.focus }}{% endif %}
+      </div>
+    </div>
+
+    {% for t in turns %}
+      {% if t.role == 'assistant' %}
+        {% if pending and loop.last %}
+          <div class="chat-meta followup-round">第 {{ rounds }}/{{ followup_limit }} 轮追问</div>
+        {% endif %}
+        <div class="chat-item interviewer"><div class="chat-bubble">{{ t.text }}</div></div>
+      {% else %}
+        <div class="chat-item candidate"><div class="chat-bubble candidate-bubble">{{ t.text }}</div></div>
+      {% endif %}
+    {% endfor %}
+
+    {% if not turns %}
+      <div class="hint">想好就从下面开始写；暂时没思路，点「这题先跳过」，可以直接看示范。</div>
+    {% endif %}
+  </div>
+
+  {% if done %}
+    {# ③ 已收尾：看示范 / 再来一遍 / 换一题 #}
+    <div class="notice-inline ok" style="margin-bottom:10px">✅ 这题练完了</div>
+    <p class="hint" style="margin-bottom:10px">
+      {% if rounds >= followup_limit %}
+        已经追问 {{ rounds }} 轮，先到这里。看看示范，再决定重来还是换题。
+      {% elif rounds %}
+        追问了 {{ rounds }} 轮，面试官没有再深挖。看看示范，再决定重来还是换题。
+      {% else %}
+        面试官没有再追问。看看示范，再决定重来还是换题。
+      {% endif %}
+    </p>
+    <div class="qa-actions">
+      <button type="button" class="btn" id="showModel">看示范回答</button>
+      <form action="{{ url_for('train_again') }}" method="post">
+        <button type="submit" class="btn secondary">再来一遍</button>
+      </form>
+      <form action="{{ url_for('train_new') }}" method="post">
+        <button type="submit" class="btn secondary">换一题 →</button>
+      </form>
+    </div>
+    <div id="modelAnswer" class="model-answer"{% if not model_answer %} hidden{% endif %}>{{ model_answer }}</div>
+    <div id="modelLoading" class="hint" hidden>示范回答生成中，大约几秒…</div>
+    <div id="modelError" class="err-box" hidden></div>
+
+  {% elif pending %}
+    {# ② 待答追问：AI 已追问，等待用户补充 #}
+    <form action="{{ url_for('train_answer') }}" method="post" class="answer-form" id="trainAnswerForm">
+      <label for="answer">针对面试官的追问，写下你的补充回答</label>
+      <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="补充具体细节 / 数据 / 结果 / 决策依据……"></textarea>
+      <div class="qa-actions">
+        <button type="submit" class="btn">提交回答</button>
+        <button type="submit" class="btn secondary" formaction="{{ url_for('train_skip') }}" formnovalidate>够了，看示范</button>
+      </div>
+    </form>
+
+  {% else %}
+    {# ① 首答：提交后由 AI 判断是否追问，可能连续追多轮 #}
+    <form action="{{ url_for('train_answer') }}" method="post" class="answer-form" id="trainAnswerForm">
+      <label for="answer">你的回答</label>
+      <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="用 STAR 结构作答：情境 → 任务 → 行动 → 结果……"></textarea>
+      <div class="qa-actions">
+        <button type="submit" class="btn">提交回答</button>
+        <button type="submit" class="btn secondary" formaction="{{ url_for('train_skip') }}" formnovalidate>这题先跳过</button>
+      </div>
+    </form>
+  {% endif %}
+</div>
+
+{% if done %}
+<script>
+/* 示范回答懒加载：点「看示范回答」才调模型，结果缓存在会话里；
+   生成期间给出等待提示，失败时把原因说清楚，不把按钮留在转圈状态。 */
+(function () {
+  var btn = document.getElementById('showModel');
+  if (!btn) return;
+  var box = document.getElementById('modelAnswer');
+  var loading = document.getElementById('modelLoading');
+  var errBox = document.getElementById('modelError');
+
+  btn.addEventListener('click', function () {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    errBox.hidden = true;
+    if (box.textContent.trim()) {   // 服务端已渲染缓存：直接展开，不再请求
+      box.hidden = false;
+      btn.disabled = false;
+      return;
+    }
+    loading.hidden = false;
+    fetch('{{ url_for("train_model") }}', { method: 'POST' })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.data.answer) {
+          throw new Error((res.data && res.data.error) || '示范回答生成失败，请重试。');
+        }
+        box.textContent = res.data.answer;
+        box.hidden = false;
+      })
+      .catch(function (e) {
+        errBox.textContent = e.message || '示范回答生成失败，请重试。';
+        errBox.hidden = false;
+      })
+      .then(function () {
+        loading.hidden = true;
+        btn.disabled = false;
+      });
+  });
+})();
+</script>
+{% else %}
+<script>
+/* 作答等待期：点提交先显示「面试官正在输入…」气泡，页面随后带结果回来。
+   「跳过 / 够了」不调模型，保持原生提交，不显示等待态。 */
+(function () {
+  var log = document.querySelector('.chat-log');
+  if (log) log.scrollTop = log.scrollHeight;
+
+  function showTyping() {
+    if (!log || log.querySelector('.typing-bubble')) return;
+    var item = document.createElement('div');
+    item.className = 'chat-item interviewer typing-bubble';
+    item.innerHTML = '<div class="chat-bubble"><span class="thinking-idle">' +
+      '<span class="pulse-dot"></span><span class="pulse-dot"></span><span class="pulse-dot"></span>' +
+      '<span class="pulse-txt">面试官正在输入…</span></span></div>';
+    log.appendChild(item);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.id !== 'trainAnswerForm') return;
+    var submitter = e.submitter;
+    if (submitter && submitter.getAttribute('formaction')) return;  // 跳过/够了不调模型
+    showTyping();
+  });
+
+  /* Ctrl/⌘ + Enter 提交 */
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
+    var ta = e.target;
+    if (!ta || ta.tagName !== 'TEXTAREA') return;
+    var form = ta.closest('form.answer-form');
+    if (!form) return;
+    e.preventDefault();
+    if (form.requestSubmit) form.requestSubmit(); else form.submit();
+  });
+})();
+</script>
+{% endif %}
+{% endif %}
+{% endblock %}

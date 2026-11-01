@@ -362,6 +362,7 @@ import web.home
 import web.resume
 import web.flow
 import web.interview
+import web.trainer
 import web.report
 import web.system
 import routes_analyze
@@ -370,6 +371,7 @@ web.home.register(app, deps=_APP_DEPS)
 web.resume.register(app, deps=_APP_DEPS)
 web.flow.register(app, deps=_APP_DEPS)
 web.interview.register(app, deps=_APP_DEPS)
+web.trainer.register(app, deps=_APP_DEPS)
 web.report.register(app, deps=_APP_DEPS)
 web.system.register(app, deps=_APP_DEPS)
 routes_analyze.register(app, deps=_APP_DEPS)
