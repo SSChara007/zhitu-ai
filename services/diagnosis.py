@@ -4,6 +4,26 @@ from llm import chat, extract_json, LLMError
 from resume_parser import SERVICE_INPUT_LIMIT
 from kb import build_pitfalls_block as _kb_pitfalls_block
 
+# 模型有时会把类别写成「表达空泛」「技能模糊」「自我评价空话」等变体，
+# 直接按类别统计会漏。这里统一收敛到提示词约定的 5 类；顺序即匹配优先级。
+CATEGORY_RULES = (
+    (("量化", "数字", "成果", "结果"), "缺量化"),
+    (("关键词", "匹配", "岗位"), "关键词"),
+    (("排版", "结构", "格式", "顺序", "逻辑"), "排版"),
+    (("表达", "空泛", "空话", "模糊", "口头", "措辞"), "表达"),
+)
+NORMALIZED_CATEGORIES = ("缺量化", "关键词", "排版", "表达", "其他")
+
+
+def normalize_category(raw: str) -> str:
+    """把模型返回的问题类别归一化到固定 5 类；未知/空值归入「其他」。"""
+    text = str(raw or "").strip()
+    for keywords, category in CATEGORY_RULES:
+        if any(kw in text for kw in keywords):
+            return category
+    return "其他"
+
+
 SYSTEM_PROMPT = """你是资深简历顾问。针对用户提供的简历文本，找出具体问题并给出可执行的修改建议。
 
 铁律：
@@ -46,4 +66,8 @@ def diagnose(resume_text: str) -> dict:
     issues = data.get("issues")
     if not isinstance(issues, list):
         raise LLMError("AI 诊断结果格式异常，请重试。", kind="error")
+    # 返回前归一化类别，保证下游任何按类别统计的地方（体检卡等）口径一致。
+    for issue in issues:
+        if isinstance(issue, dict):
+            issue["category"] = normalize_category(issue.get("category"))
     return data

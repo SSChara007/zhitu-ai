@@ -49,6 +49,7 @@ def register(app, deps=None):
     import config
     from services.export import report_to_text, text_to_docx, text_to_pdf
     from services.interview import init_state
+    from services.viz import followup_timeline, health_card, score_strip
 
     # ---------- 首页 ----------
 
@@ -422,7 +423,12 @@ def register(app, deps=None):
         data["jd"] = jd
         data["match"] = result
         elapsed = round(time.time() - t0, 1)
-        return render_template("match_result.html", match=result, elapsed=elapsed)
+        return render_template(
+            "match_result.html",
+            match=result,
+            elapsed=elapsed,
+            viz_health=health_card(data.get("diagnosis") or {}, result),
+        )
 
     @app.route("/interview/start")
     def interview_start():
@@ -622,12 +628,15 @@ def register(app, deps=None):
         # 新报告 → 旧的逐题训练对话失效（重新开练）
         data.pop("train", None)
         elapsed = round(time.time() - t0, 1)
+        exchanges = state.get("exchanges") or []
         return render_template(
             "report.html",
             report=report,
             elapsed=elapsed,
             questions=questions,
             train=data.get("train", {}),
+            viz_strip=score_strip(report, questions),
+            viz_timeline=followup_timeline(exchanges),
         )
 
     # ---------- 面试复盘：可选的本地历史 ----------
@@ -1009,10 +1018,12 @@ def register(app, deps=None):
             if not (data.get("jd") or "").strip():
                 return _flash_redirect("请先粘贴岗位 JD，再去做岗位匹配。", "jd_page")
             return _flash_redirect("请先完成岗位匹配，再回来查看结果。", "jd_page")
+        match = data.get("match")
         return render_template(
             "match_result.html",
-            match=data.get("match"),
+            match=match,
             elapsed=0,
+            viz_health=health_card(data.get("diagnosis") or {}, match or {}),
         )
 
     @app.route("/interview")
@@ -1020,12 +1031,17 @@ def register(app, deps=None):
         """回溯：查看已完成的面试评估报告（未评估则提示先进入面试）。"""
         data = _get_session()
         if data.get("report"):
+            questions = data.get("questions", [])
+            exchanges = (data.get("interview_state") or {}).get("exchanges") or []
+            report = data.get("report")
             return render_template(
                 "report.html",
-                report=data.get("report"),
+                report=report,
                 elapsed=0,
-                questions=data.get("questions", []),
+                questions=questions,
                 train=data.get("train", {}),
+                viz_strip=score_strip(report, questions),
+                viz_timeline=followup_timeline(exchanges),
             )
         if data.get("questions"):
             return _flash_redirect("尚未生成评估报告，请先完成面试作答。", "interview_play")

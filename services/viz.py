@@ -1,0 +1,440 @@
+# -*- coding: utf-8 -*-
+"""结果页可视化：纯函数把已有数据拼成内联 SVG。
+
+设计约束（与产品离线卖点一致）：
+- 只用标准库，不引任何前端图表库；服务端出 SVG，模板 `| safe` 内联。
+- 不碰 Flask、不读文件、不调模型：入参就是会话里已经算好的结果。
+- 所有用户文本（题干、追问、关键词、题型）先转义再进 SVG，避免一段带 `<`
+  的简历把整页结构撑坏。
+- 数据缺失/为空一律返回空串，由模板 `{% if viz %}` 决定是否渲染。
+"""
+from xml.sax.saxutils import escape
+
+from services.diagnosis import normalize_category as norm_category
+
+# ---------- 视觉常量（与深空主题一致） ----------
+BG = "#0d1424"
+TEXT = "#e8edf7"
+MUTED = "#97a4bd"
+CYAN = "#22d3ee"
+PURPLE = "#7c5cff"
+RED = "#f87171"
+AMBER = "#fbbf24"
+GREEN = "#34d399"
+FOLLOWUP_TEXT = "#a5f3fc"
+FONT = "Microsoft YaHei, PingFang SC, sans-serif"
+
+VIEW_W = 1120
+
+
+# ---------- 基础工具 ----------
+
+def _text(value) -> str:
+    """把任意值整理成单行文本（SVG 的 <text> 不认换行）。"""
+    s = str(value or "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    return " ".join(s.split())
+
+
+def _truncate(value, limit: int) -> str:
+    s = _text(value)
+    return s[:limit] + "…" if len(s) > limit else s
+
+
+def _num(value):
+    """尽量转成有限数字；失败返回 None。布尔值不算分数。"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    if n != n or n in (float("inf"), float("-inf")):
+        return None
+    return n
+
+
+def _fmt_num(value) -> str:
+    n = _num(value)
+    if n is None:
+        return "—"
+    if n.is_integer():
+        return str(int(n))
+    return f"{n:.1f}".rstrip("0").rstrip(".")
+
+
+def _clamp_score(value) -> float:
+    n = _num(value)
+    if n is None:
+        return 0.0
+    return max(0.0, min(100.0, n))
+
+
+def _txt(x, y, content, size=13, color=MUTED, weight=None, anchor=None) -> str:
+    """生成一个已转义的 <text> 元素。"""
+    attrs = [f'x="{x}"', f'y="{y}"', f'font-size="{size}"', f'fill="{color}"']
+    if weight:
+        attrs.append(f'font-weight="{weight}"')
+    if anchor:
+        attrs.append(f'text-anchor="{anchor}"')
+    return f"<text {' '.join(attrs)}>{escape(_text(content))}</text>"
+
+
+def _svg_open(height: int, label: str) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VIEW_W} {height}" '
+        f'width="100%" preserveAspectRatio="xMidYMid meet" role="img" '
+        f'aria-label="{escape(label)}" font-family="{FONT}">'
+        f'<rect width="{VIEW_W}" height="{height}" rx="16" fill="{BG}"/>'
+    )
+
+
+# ---------- 1) 面试逐题得分条带 ----------
+
+SCORE_TOP = 96          # 标题区
+SCORE_ROW_H = 56        # 每题行高
+SCORE_FOOT = 58         # 脚注区
+SCORE_BAR_X = 390
+SCORE_BAR_W = 560
+SCORE_BAR_H = 11
+
+
+def score_strip(report: dict, questions: list[dict]) -> str:
+    """报告页：每道题的得分条形（含平均分虚线、最高/最低题）。"""
+    report = report if isinstance(report, dict) else {}
+    questions = [q for q in questions if isinstance(q, dict)] if isinstance(questions, list) else []
+    per_question = report.get("per_question")
+    if not questions or not isinstance(per_question, list):
+        return ""
+
+    scored_by_id = {}
+    for item in per_question:
+        if isinstance(item, dict) and item.get("id") is not None:
+            scored_by_id[str(item.get("id"))] = item
+
+    rows = []
+    for i, q in enumerate(questions):
+        entry = None
+        if q.get("id") is not None:
+            entry = scored_by_id.get(str(q.get("id")))
+        # id 对不上时退回同位置匹配，尽量不让数据整块消失
+        if entry is None and i < len(per_question) and isinstance(per_question[i], dict):
+            entry = per_question[i]
+        score = _num(entry.get("score")) if isinstance(entry, dict) else None
+        rows.append((i + 1, _text(q.get("q")), score))
+
+    scored = [r for r in rows if r[2] is not None]
+    if not scored:
+        return ""
+
+    avg_raw = sum(r[2] for r in scored) / len(scored)
+    highest = max(scored, key=lambda r: r[2])
+    lowest = min(scored, key=lambda r: r[2])
+    subtitle = (
+        f"平均 {_fmt_num(round(avg_raw, 1))} 分 · "
+        f"最高第 {highest[0]} 题（{_fmt_num(highest[2])}）· "
+        f"最低第 {lowest[0]} 题（{_fmt_num(lowest[2])}）"
+    )
+
+    height = SCORE_TOP + len(rows) * SCORE_ROW_H + SCORE_FOOT
+    parts = [_svg_open(height, "面试逐题得分")]
+    parts.append(_txt(24, 38, "面试逐题得分", 20, TEXT, "bold"))
+    parts.append(_txt(24, 66, subtitle, 13, MUTED))
+
+    # 平均分虚线：一条竖线贯穿所有题行
+    avg_x = SCORE_BAR_X + SCORE_BAR_W * _clamp_score(avg_raw) / 100.0
+    parts.append(
+        f'<line x1="{avg_x:.1f}" y1="{SCORE_TOP}" x2="{avg_x:.1f}" '
+        f'y2="{SCORE_TOP + len(rows) * SCORE_ROW_H}" stroke="{MUTED}" '
+        f'stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>'
+    )
+
+    for number, stem, score in rows:
+        top = SCORE_TOP + (number - 1) * SCORE_ROW_H
+        if score is None:
+            color = MUTED
+            fill_w = 0.0
+            score_text = "—"
+        else:
+            if score >= 70:
+                color = GREEN
+            elif score >= 50:
+                color = AMBER
+            else:
+                color = RED
+            fill_w = SCORE_BAR_W * _clamp_score(score) / 100.0
+            score_text = _fmt_num(score)
+
+        parts.append(_txt(24, top + 18, f"第 {number} 题", 12, MUTED))
+        parts.append(_txt(24, top + 38, _truncate(stem, 22), 13, TEXT))
+        parts.append(
+            f'<rect x="{SCORE_BAR_X}" y="{top + 26}" width="{SCORE_BAR_W}" '
+            f'height="{SCORE_BAR_H}" rx="{SCORE_BAR_H / 2}" fill="rgba(255,255,255,.06)"/>'
+        )
+        if fill_w > 0:
+            parts.append(
+                f'<rect x="{SCORE_BAR_X}" y="{top + 26}" width="{fill_w:.1f}" '
+                f'height="{SCORE_BAR_H}" rx="{SCORE_BAR_H / 2}" fill="{color}"/>'
+            )
+        parts.append(
+            _txt(SCORE_BAR_X + SCORE_BAR_W + 16, top + 36, score_text, 17, color, "bold")
+        )
+
+    parts.append(
+        _txt(
+            24,
+            height - 24,
+            "低于 50 分的题，建议先在报告页用「深度训练」把这类题练透，再回来重答一遍。",
+            12.5,
+            MUTED,
+        )
+    )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------- 2) 简历体检卡 ----------
+
+HEALTH_LEFT_X = 24
+HEALTH_TRACK_X = 132
+HEALTH_TRACK_W = 300
+HEALTH_COUNT_X = 444
+HEALTH_RIGHT_X = 600
+HEALTH_COL_TITLE_Y = 96
+HEALTH_ROW_TOP = 112
+HEALTH_ROW_H = 38
+HEALTH_CHIP_TOP = 144
+HEALTH_CHIP_H = 27
+HEALTH_CHIP_GAP_X = 10
+HEALTH_CHIP_STEP_Y = 36
+CATEGORY_ORDER = ("缺量化", "关键词", "表达", "排版", "其他")
+
+
+def health_card(diagnosis: dict, match: dict) -> str:
+    """匹配页：左边问题类别分布，右边岗位要求缺口。"""
+    diagnosis = diagnosis if isinstance(diagnosis, dict) else {}
+    match = match if isinstance(match, dict) else {}
+    issues = diagnosis.get("issues")
+    if not match or not isinstance(issues, list) or not issues:
+        return ""
+
+    total = len(issues)
+    counts = {cat: 0 for cat in CATEGORY_ORDER}
+    for issue in issues:
+        cat = norm_category(issue.get("category")) if isinstance(issue, dict) else "其他"
+        counts[cat] = counts.get(cat, 0) + 1
+    drawn = [(cat, counts[cat]) for cat in CATEGORY_ORDER if counts.get(cat, 0) > 0]
+
+    matched = match.get("matched_keywords")
+    missing = match.get("missing_keywords")
+    matched = matched if isinstance(matched, list) else []
+    missing = missing if isinstance(missing, list) else []
+    missing_words = [_text(w) for w in missing if _text(w)]
+    hit_n = len(matched)
+    miss_n = len(missing)
+
+    parts = []
+    # 先按内容估算高度，再拼 SVG 头（避免二次遍历）
+    left_bottom = HEALTH_ROW_TOP + len(drawn) * HEALTH_ROW_H
+    shown_chips = missing_words[:9]
+    extra_n = len(missing_words) - len(shown_chips)
+
+    chip_layout = []
+    chip_x = HEALTH_RIGHT_X
+    chip_y = HEALTH_CHIP_TOP
+    for word in shown_chips:
+        width = 14 + len(word) * 12.5
+        if chip_x > HEALTH_RIGHT_X and chip_x + width > VIEW_W - 24:
+            chip_x = HEALTH_RIGHT_X
+            chip_y += HEALTH_CHIP_STEP_Y
+        chip_layout.append((chip_x, chip_y, width, word))
+        chip_x += width + HEALTH_CHIP_GAP_X
+    right_bottom = HEALTH_CHIP_TOP if shown_chips else 132
+    if shown_chips:
+        right_bottom = chip_y + HEALTH_CHIP_H
+    note_y = None
+    if extra_n > 0:
+        note_y = right_bottom + 18
+        right_bottom = note_y + 4
+
+    content_bottom = max(150, left_bottom, right_bottom)
+    foot_y = content_bottom + 32
+    height = int(foot_y + 28)
+
+    parts.append(_svg_open(height, "简历体检"))
+    parts.append(_txt(24, 38, "简历体检", 20, TEXT, "bold"))
+    parts.append(_txt(24, 66, "左边是这份简历弱在哪 · 右边是这个岗位还差什么", 13, MUTED))
+
+    # 左栏：问题分布
+    parts.append(
+        _txt(
+            24,
+            HEALTH_COL_TITLE_Y,
+            f"问题分布 · 诊断 {_fmt_num(diagnosis.get('score'))} 分 · 共 {total} 条",
+            14,
+            TEXT,
+            "bold",
+        )
+    )
+    for i, (cat, count) in enumerate(drawn):
+        top = HEALTH_ROW_TOP + i * HEALTH_ROW_H
+        bar_w = HEALTH_TRACK_W * count / total
+        color = RED if count * 2 >= total else AMBER
+        parts.append(_txt(HEALTH_LEFT_X, top + 21, cat, 12.5, MUTED))
+        parts.append(
+            f'<rect x="{HEALTH_TRACK_X}" y="{top + 12}" width="{HEALTH_TRACK_W}" '
+            f'height="9" rx="4.5" fill="rgba(255,255,255,.06)"/>'
+        )
+        parts.append(
+            f'<rect class="hc-bar" x="{HEALTH_TRACK_X}" y="{top + 12}" width="{bar_w:.1f}" '
+            f'height="9" rx="4.5" fill="{color}"/>'
+        )
+        parts.append(_txt(HEALTH_COUNT_X, top + 21, f"{count} 条", 12, "#94a3b8"))
+
+    # 右栏：岗位要求
+    parts.append(
+        _txt(
+            HEALTH_RIGHT_X,
+            HEALTH_COL_TITLE_Y,
+            f"岗位要求 · 匹配 {_fmt_num(match.get('score'))} 分",
+            14,
+            TEXT,
+            "bold",
+        )
+    )
+    parts.append(
+        f'<text x="{HEALTH_RIGHT_X}" y="124" font-size="13">'
+        f'<tspan fill="{GREEN}">已命中 {hit_n} 项</tspan>'
+        f'<tspan fill="{MUTED}" dx="16">·</tspan>'
+        f'<tspan fill="{RED}" dx="16">还缺 {miss_n} 项</tspan>'
+        f"</text>"
+    )
+    for cx, cy, width, word in chip_layout:
+        parts.append(
+            f'<rect class="hc-chip" x="{cx:.1f}" y="{cy}" width="{width:.1f}" '
+            f'height="{HEALTH_CHIP_H}" rx="{HEALTH_CHIP_H / 2}" '
+            f'fill="rgba(248,113,113,.10)" stroke="rgba(248,113,113,.32)"/>'
+        )
+        parts.append(
+            _txt(
+                cx + width / 2,
+                cy + 18,
+                word,
+                12.5,
+                "#fca5a5",
+                anchor="middle",
+            )
+        )
+    if note_y is not None:
+        parts.append(
+            _txt(
+                HEALTH_RIGHT_X,
+                note_y,
+                f"…另有 {extra_n} 项，见匹配页完整表",
+                12,
+                MUTED,
+            )
+        )
+
+    parts.append(
+        _txt(
+            24,
+            foot_y,
+            "口径：左边按诊断结果的问题类别计数（占比 = 该类条数 / 总问题数）；"
+            "右边取岗位匹配对 JD 的逐条比对结果。",
+            12,
+            MUTED,
+        )
+    )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------- 3) 面试追问记录时间线 ----------
+
+TL_TOP = 108
+TL_ROW_H = 86
+TL_FOOT = 56
+TL_NODE_X = (330, 410, 490, 570)
+TL_NODE_LABELS = ("问", "答", "追问", "补答")
+
+
+def _has_followup(exchange: dict) -> bool:
+    return bool(_text(exchange.get("followup_prompt")))
+
+
+def followup_timeline(exchanges: list[dict]) -> str:
+    """报告页：每题一行，展示问/答/追问/补答四个节点与追问正文。"""
+    exchanges = [x for x in exchanges if isinstance(x, dict)] if isinstance(exchanges, list) else []
+    if not exchanges:
+        return ""
+
+    followed = [x for x in exchanges if _has_followup(x)]
+    subtitle = f"{len(exchanges)} 道题里有 {len(followed)} 道触发了 AI 追问"
+    if followed:
+        cat_counts = {}
+        for ex in followed:
+            cat = _text(ex.get("category")) or "未分类"
+            cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        most_cat = max(cat_counts, key=cat_counts.get)  # 并列时取先出现的题型
+        subtitle += f" · 追问最多的是「{most_cat}」（{cat_counts[most_cat]} 道）"
+
+    height = TL_TOP + len(exchanges) * TL_ROW_H + TL_FOOT
+    parts = [_svg_open(height, "面试追问记录")]
+    parts.append(_txt(24, 38, "面试追问记录", 20, TEXT, "bold"))
+    parts.append(_txt(24, 66, subtitle, 13, MUTED))
+
+    for i, ex in enumerate(exchanges):
+        top = TL_TOP + i * TL_ROW_H
+        has_follow = _has_followup(ex)
+        node_y = top + 34
+
+        # 题型胶囊（固定宽 66，超长题型截断）
+        parts.append(
+            f'<rect x="24" y="{top + 8}" width="66" height="24" rx="12" '
+            f'fill="rgba(124,92,255,.16)" stroke="#c4b5fd"/>'
+        )
+        parts.append(
+            _txt(
+                57,
+                top + 25,
+                _truncate(ex.get("category") or "未分类", 5),
+                12,
+                "#c4b5fd",
+                anchor="middle",
+            )
+        )
+        parts.append(_txt(24, top + 56, _truncate(ex.get("q"), 17), 13, TEXT))
+
+        # 时间线：连线 + 4 个节点
+        parts.append(
+            f'<line x1="{TL_NODE_X[0]}" y1="{node_y}" x2="{TL_NODE_X[-1]}" '
+            f'y2="{node_y}" stroke="rgba(255,255,255,.12)" stroke-width="1"/>'
+        )
+        active = (True, True, has_follow, has_follow)
+        for x, label, is_on in zip(TL_NODE_X, TL_NODE_LABELS, active):
+            fill = CYAN if is_on else "rgba(255,255,255,.18)"
+            parts.append(f'<circle cx="{x}" cy="{node_y}" r="5" fill="{fill}"/>')
+            parts.append(_txt(x, node_y + 24, label, 11, MUTED, anchor="middle"))
+
+        # 右侧：追问正文，或「未追问」说明
+        if has_follow:
+            prompt = _truncate(ex.get("followup_prompt"), 29)
+            parts.append(_txt(620, top + 32, f"「{prompt}」", 12.5, FOLLOWUP_TEXT))
+            parts.append(_txt(620, top + 52, "—— 面试官针对你这句话追问", 11.5, MUTED))
+        else:
+            parts.append(_txt(620, top + 32, "未追问", 12.5, MUTED))
+            parts.append(
+                _txt(620, top + 52, "—— 这题的回答没有可深挖的具体点", 11.5, MUTED)
+            )
+
+    parts.append(
+        _txt(
+            24,
+            height - 24,
+            "每题最多追问一次；追问回答可跳过，不影响后续题目与评估。",
+            12,
+            MUTED,
+        )
+    )
+    parts.append("</svg>")
+    return "".join(parts)

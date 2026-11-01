@@ -17,6 +17,8 @@
   </div>
   <div class="score-bar"><i style="--sw: {{ match.score }}%"></i></div>
 
+  {% if viz_health %}<div class="viz-card">{{ viz_health | safe }}</div>{% endif %}
+
   <h3>✅ 已匹配的优势</h3>
   <div class="chip-row">
     {% for kw in match.matched_keywords %}<span class="badge green">{{ kw }}</span>{% else %}<span class="hint">暂无明显已匹配项。</span>{% endfor %}

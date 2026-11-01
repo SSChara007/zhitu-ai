@@ -1394,3 +1394,24 @@ tr:hover td { background: rgba(255,255,255,.03); }
   border: 1px solid rgba(34, 211, 238, .30);
   color: #a5f3fc;
 }
+
+/* ===== 结果页可视化（服务端 SVG，零前端图表库） ===== */
+/* 这三张图是按 1120 宽的画布设计的。若塞在正文栏（约 880）里会被压到 0.78 倍，
+   12-13px 的字缩成 10px，读起来费劲。所以让它们"破格"成一条更宽的带：
+   宽度取 min(1120, 视口-56)，用 translateX 居中（父容器比它窄也不会歪）。 */
+.viz-card {
+  width: min(1120px, calc(100vw - 56px));
+  margin: 18px 0 22px;
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+.viz-card svg { display: block; width: 100%; height: auto; }
+/* 窄屏就别破格了，老老实实跟着正文走 */
+@media (max-width: 1000px) {
+  .viz-card {
+    width: auto;
+    margin: 18px 0 22px;
+    margin-left: 0;
+    transform: none;
+  }
+}
