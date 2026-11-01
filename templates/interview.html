@@ -13,7 +13,7 @@
 
   {% if done %}
     {# 所有题答完：引导生成评估报告（data-async → 思考流 → 跳转报告页） #}
-    <div class="notice-inline">🎉 所有题目都已作答。点击下方按钮生成你的评估报告。</div>
+    <div class="notice-inline ok">🎉 所有题目都已作答。点击下方按钮生成你的评估报告。</div>
     <form action="{{ url_for('interview_submit') }}" method="post" data-async="true" data-action="evaluate">
       <button type="submit" class="btn success" data-loading="AI 正在逐题评估（约 10 秒）…">生成评估报告 →</button>
     </form>
@@ -58,7 +58,7 @@
       </form>
     {% elif current.followup_answered %}
       {# ③ 本题已收尾（已答追问 / 无追问回落 / 跳过）：显示「下一题」入口 #}
-      <div class="notice-inline" style="margin-bottom:10px">✅ 本题已完成，进入下一题。</div>
+      <div class="notice-inline ok" style="margin-bottom:10px">✅ 本题已完成，进入下一题。</div>
       <form action="{{ url_for('interview_next') }}" method="post" class="answer-form" id="nextForm">
         <div class="qa-actions">
           <button type="submit" class="btn" id="nextQuestion">下一题 →</button>

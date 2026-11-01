@@ -1277,3 +1277,120 @@ p a, .hint a { text-decoration: underline; text-decoration-color: rgba(34, 211, 
 
 /* 报告底部操作栏：横排按钮组上移，去掉多余间距 */
 .report-dash-btn { margin-top: 20px; }
+
+/* ===== 视觉迭代 v3.2：排版与组件 ===== */
+/* 只做追加覆盖：不改动上方的历史规则块，便于单独回退本段。 */
+
+/* 字级阶梯变量（追加在 :root，不修改原 :root） */
+:root {
+  --fs-body: 15px;
+  --lh-body: 1.8;
+  --fs-hint: 13px;
+  --color-hint: #97a4bd;
+  --fs-card-h2: 22px;
+  --fs-card-h3: 15.5px;
+  --fs-hero-h1: clamp(34px, 3.4vw, 46px);
+}
+
+/* 1. 字级阶梯 */
+body { font-size: var(--fs-body); line-height: var(--lh-body); }
+.hint { font-size: var(--fs-hint); line-height: 1.7; color: var(--color-hint); }
+.card h2 { font-size: var(--fs-card-h2); font-weight: 700; letter-spacing: .2px; }
+.card h3 { font-size: var(--fs-card-h3); }
+.hero h1 { font-size: var(--fs-hero-h1); line-height: 1.16; letter-spacing: -1px; }
+
+/* 2. 卡片：更轻的玻璃底 + 细描边 + 顶部内高光 */
+.card {
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05),
+              0 24px 60px -42px rgba(0,0,0,.95);
+}
+/* 保留原 hover 青光，同时带上顶部内高光，避免悬停时高光“塌”掉 */
+.card:hover {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05),
+              0 22px 50px -18px rgba(0,0,0,.7),
+              0 0 24px -6px var(--primary-glow);
+}
+
+/* 3. 步骤条：方块 → 单行胶囊 */
+.step {
+  border-radius: 999px;
+  padding: 7px 16px;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,.10);
+  color: var(--text-muted);
+}
+.step .num { display: inline; font-size: 12px; margin-right: 5px; }
+.step.done { border-color: rgba(34,211,238,.55); color: var(--primary); }
+.step.active { background: rgba(34,211,238,.10); border-color: rgba(34,211,238,.65); color: var(--text); }
+
+/* 4. 表格：去竖线与外框，只留行分隔横线 */
+table { border: none; }
+th, td { border-top: none; border-left: none; border-right: none; }
+th {
+  background: transparent;
+  font-size: 11.5px;
+  letter-spacing: .09em;
+  color: var(--text-muted);
+  border-bottom: 1px solid rgba(255,255,255,.16);
+}
+td { font-size: 13.5px; line-height: 1.7; padding: 13px 12px; }
+tr:hover td { background: rgba(255,255,255,.03); }
+
+/* 5. 按钮：主按钮更沉，次按钮退成幽灵态 */
+.btn { border-radius: 10px; font-weight: 600; }
+.btn.secondary {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: none;
+}
+.btn.secondary:hover {
+  background: rgba(255,255,255,.05);
+  color: var(--text);
+  border-color: rgba(34,211,238,.4);
+}
+
+/* 6. 合规横幅：警告条 → 一行细提示（文案原样保留，仅压视觉权重） */
+.notice-bar {
+  padding: 4px 14px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  background: rgba(255,255,255,.02);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  color: #94a3b8;
+}
+.notice-bar strong { color: #cbd5e1; font-weight: 600; }
+
+/* 7. 首页首屏：价值主张收成一行小字，主行动区紧随徽章 */
+.hero-sub { font-size: 13.5px; color: #8b98b0; margin-top: 6px; }
+/* `.hero p` 原有规则优先级更高（0,1,1），这里用同等优先级把颜色与上边距落实 */
+.hero p.hero-sub { color: #8b98b0; margin: 0 auto 8px; margin-top: 6px; }
+
+.hero-cta { margin-top: 26px; display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.cta-primary {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 16px; font-weight: 700; padding: 15px 40px; border-radius: 12px;
+  background: linear-gradient(135deg, #22d3ee, #7c5cff); color: #06101a; text-decoration: none;
+  box-shadow: 0 14px 40px -14px rgba(34, 211, 238, .6);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.cta-primary:hover { transform: translateY(-1px); box-shadow: 0 18px 46px -14px rgba(34, 211, 238, .75); }
+.cta-ghost { font-size: 13.5px; color: #8b98b0; text-decoration: none; }
+.cta-ghost:hover { color: #cfe9ff; }
+
+/* 新增的位移动效同样尊重「减弱动态效果」 */
+@media (prefers-reduced-motion: reduce) {
+  .cta-primary { transition: none; }
+  .cta-primary:hover { transform: none; }
+}
+
+/* 完成态提示：语义是"做完了"，不该用警告色（橙）。
+   保留 .notice-inline 的警告语义给"内容被截断"这类真正的提醒。 */
+.notice-inline.ok {
+  background: rgba(34, 211, 238, .08);
+  border: 1px solid rgba(34, 211, 238, .30);
+  color: #a5f3fc;
+}
