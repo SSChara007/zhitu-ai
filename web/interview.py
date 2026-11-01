@@ -24,7 +24,13 @@ from services.interview_flow import (
     submit_followup,
 )
 from services.viz import followup_timeline, score_strip
-from web.common import sse, stream_response, unpack_deps
+from web.common import (
+    job_title_from_jd,
+    safe_append_trail,
+    sse,
+    stream_response,
+    unpack_deps,
+)
 
 
 def register(app, deps=None):
@@ -196,6 +202,13 @@ def register(app, deps=None):
         except LLMError as e:
             return _flash_redirect(str(e), "interview_start")
         data["report"] = report
+        # 评估成功后自动累积分数轨迹（岗位取 JD 首行）。写轨迹是旁路统计，
+        # 失败由 safe_append_trail 静默兜底，绝不影响报告返回。
+        safe_append_trail(
+            "interview",
+            report.get("overall_score"),
+            job_title_from_jd(data.get("jd")),
+        )
         # 新报告 → 旧的逐题训练对话失效（重新开练）
         data.pop("train", None)
         elapsed = round(time.time() - t0, 1)
@@ -240,7 +253,7 @@ def register(app, deps=None):
                 "未勾选「保存到本机」，本次没有写入任何记录。", "interview_result"
             )
 
-        from services.history import append_record
+        from store.history import append_record
 
         questions = data.get("questions") or []
         answers = data.get("answers") or []
@@ -268,7 +281,7 @@ def register(app, deps=None):
     @app.route("/interview/history/delete", methods=["POST"])
     def interview_history_delete():
         """删除单条或全部本地记录：id 为空表示删全部。"""
-        from services.history import delete_all, delete_one
+        from store.history import delete_all, delete_one
 
         record_id = (request.form.get("id") or "").strip()
         if record_id:
@@ -280,9 +293,23 @@ def register(app, deps=None):
     @app.route("/interview/history")
     def interview_history_page():
         """面试复盘页：只读本机 JSON，不调用模型、不发网络请求。"""
-        from services.history import load_all
+        from store import trail
+        from store.history import load_all
 
-        return render_template("history.html", records=load_all())
+        # 页面只露最近 10 个点；完整序列留给后面的成长曲线。
+        return render_template(
+            "history.html",
+            records=load_all(),
+            trail_points=trail.load_all()[-10:],
+        )
+
+    @app.route("/trail/clear", methods=["POST"])
+    def trail_clear():
+        """清空分数轨迹，但不动面试复盘记录（两个文件互不影响）。"""
+        from store import trail
+
+        trail.delete_all()
+        return redirect(url_for("interview_history_page"))
 
     @app.route("/interview/answer_stream", methods=["POST"])
     def interview_answer_stream():

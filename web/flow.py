@@ -11,7 +11,7 @@ from flask import redirect, render_template, request, url_for
 
 from services.session_keys import invalidate
 from services.viz import health_card
-from web.common import unpack_deps
+from web.common import safe_append_trail, unpack_deps
 
 
 def register(app, deps=None):
@@ -41,6 +41,8 @@ def register(app, deps=None):
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
         data["diagnosis"] = result
+        # 诊断成功即累积一个分数点（成长曲线的另一条线）。写入失败不影响诊断结果。
+        safe_append_trail("diagnosis", result.get("score"))
         elapsed = round(time.time() - t0, 1)
         return render_template("diagnosis.html", diagnosis=result, elapsed=elapsed)
 

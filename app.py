@@ -238,7 +238,7 @@ def inject_globals():
     # 复盘入口是否显示：读一次本机 history.json（≤20 条，很小），只用来决定
     # 顶栏/面试页要不要出现链接。读失败一律当"没有"，不要因为一个装饰性入口把页面搞挂。
     try:
-        from services import history as _history
+        from store import history as _history
         has_history = bool(_history.load_all())
     except Exception:
         has_history = False

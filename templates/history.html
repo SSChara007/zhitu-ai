@@ -21,6 +21,14 @@
   .history-card-actions form { margin: 0; }
   .history-answer-box { margin: 0; border: 1px dashed var(--border); border-radius: 10px; padding: 8px 12px; }
   .history-answer-box summary { cursor: pointer; font-size: 13px; color: var(--text-muted); }
+  .trail-list { list-style: none; margin: 6px 0 0; padding: 0; }
+  .trail-list li { display: flex; align-items: baseline; gap: 10px; padding: 8px 2px; border-bottom: 1px dashed var(--border); font-size: 14px; }
+  .trail-list li:last-child { border-bottom: none; }
+  .trail-time { color: var(--text-muted); font-size: 12px; }
+  .trail-kind { color: var(--text-muted); }
+  .trail-score { color: #34d399; font-size: 17px; }
+  .trail-unit { color: var(--text-muted); font-size: 12px; }
+  .trail-job { margin-left: auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; }
 </style>
 
 <div class="card">
@@ -86,6 +94,39 @@
   {% endif %}
 
   <p class="hint" style="margin-top:16px">记录只存在你这台电脑上（%USERPROFILE%\.zhitu_ai\history.json），不会上传。</p>
+</div>
+
+{# 分数轨迹：只记「分数 · 时间 · 岗位」，与上面的复盘正文分成两个文件，
+   清空分数不会影响复盘记录。完整成长曲线留给后续步骤。 #}
+<div class="card" style="margin-top:18px">
+  <div class="history-toolbar">
+    <div>
+      <h2>分数轨迹</h2>
+      <p class="hint">只记录分数与时间，不含简历内容；可随时清空</p>
+    </div>
+    {% if trail_points %}
+    <form action="{{ url_for('trail_clear') }}" method="post" data-stop-on-cancel="1" onsubmit="return confirm('确定清空分数轨迹？只会删除分数记录，不影响面试复盘。')">
+      <button type="submit" class="btn secondary" data-loading="正在清空…">清空分数轨迹</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if not trail_points %}
+  <p class="hint" style="margin:18px 0">还没有分数记录。完成一次诊断或面试后会开始累积。</p>
+  {% else %}
+  {% set kind_names = {'interview': '面试', 'diagnosis': '诊断'} %}
+  <ul class="trail-list">
+    {% for p in trail_points|reverse %}
+    <li>
+      <span class="trail-time">{{ p.created_at|replace('T', ' ') }}</span>
+      <span class="trail-kind">{{ kind_names.get(p.kind, p.kind) }}</span>
+      <strong class="trail-score">{{ p.score }}</strong><span class="trail-unit">分</span>
+      {% if p.job_title %}<span class="trail-job" title="{{ p.job_title }}">{{ p.job_title }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint" style="margin-top:16px">最近 10 个点，只存在本机 trail.json；最多保留 500 个。</p>
+  {% endif %}
 </div>
 
 <script>

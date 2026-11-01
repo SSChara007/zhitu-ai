@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""services/history.py 的单元测试：本地 JSON 的读写与红线（绝不存简历正文）。
+"""store/history.py 的单元测试：本地 JSON 的读写与红线（绝不存简历正文）。
 
 所有用例都把 USERPROFILE 指到临时目录，不会污染真实的 ~/.zhitu_ai。
 """
@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from services import history  # noqa: E402
+from store import history  # noqa: E402
 
 
 def _record(i=1, **extra):
@@ -35,7 +35,10 @@ class TestHistory(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self._tmp.name, ".zhitu_ai", "history.json")
-        self._env = mock.patch.dict(os.environ, {"USERPROFILE": self._tmp.name})
+        # 清空全局测试隔离用的 ZT_DATA_DIR，让本用例继续验证 USERPROFILE 约定。
+        self._env = mock.patch.dict(
+            os.environ, {"USERPROFILE": self._tmp.name, "ZT_DATA_DIR": ""}
+        )
         self._env.start()
 
     def tearDown(self):

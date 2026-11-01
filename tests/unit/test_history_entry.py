@@ -23,19 +23,19 @@ class HistoryEntryTest(unittest.TestCase):
         return self.client.get("/").get_data(as_text=True)
 
     def test_no_link_when_there_is_no_history(self):
-        with mock.patch("services.history.load_all", return_value=[]):
+        with mock.patch("store.history.load_all", return_value=[]):
             html = self._home_html()
         self.assertNotIn("面试复盘", html)
 
     def test_link_appears_with_history(self):
-        with mock.patch("services.history.load_all", return_value=[{"id": "r1"}]):
+        with mock.patch("store.history.load_all", return_value=[{"id": "r1"}]):
             html = self._home_html()
         self.assertIn("面试复盘", html)
         self.assertIn("/interview/history", html)
 
     def test_broken_history_file_does_not_break_pages(self):
         """history.json 损坏/权限异常时，入口消失即可，页面必须照常渲染。"""
-        with mock.patch("services.history.load_all", side_effect=OSError("disk gone")):
+        with mock.patch("store.history.load_all", side_effect=OSError("disk gone")):
             html = self._home_html()
         self.assertNotIn("面试复盘", html)
         self.assertIn("职途 AI", html)

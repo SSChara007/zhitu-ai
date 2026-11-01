@@ -21,6 +21,7 @@ from flask import (
 )
 
 from services.session_keys import invalidate
+from web.common import job_title_from_jd, safe_append_trail
 
 
 def register(app, deps=None):
@@ -152,6 +153,8 @@ def register(app, deps=None):
         thinking.set_stage(task_id, 1)
         # 缓存命中时跳过真实诊断（同简历二次诊断直接复用）
         data["diagnosis"], _cachedD = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
+        # 异步诊断与同步路由同一口径：成功即记一个分数点；写失败不影响结果。
+        safe_append_trail("diagnosis", (data.get("diagnosis") or {}).get("score"))
         if _cachedD:
             thinking.mark_cached(task_id)
         thinking.set_stage(task_id, 2)
@@ -238,6 +241,12 @@ def register(app, deps=None):
         thinking.set_stage(task_id, 1)
         data["answers"] = answers
         data["report"] = evaluate_answers(questions, answers)
+        # 异步评估与同步 /interview/submit 同一口径：成功后累积面试分数。
+        safe_append_trail(
+            "interview",
+            (data.get("report") or {}).get("overall_score"),
+            job_title_from_jd(data.get("jd")),
+        )
         data.pop("train", None)          # 对齐同步路径 web/interview.py 的 interview_submit，避免旧深度训练残留
         thinking.set_stage(task_id, 2)
         return url_for("interview_result")

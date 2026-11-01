@@ -11,6 +11,51 @@ from types import SimpleNamespace
 from flask import Response, stream_with_context
 
 
+_JOB_PREFIXES = ("岗位名称", "岗位", "职位名称", "职位", "应聘岗位", "目标岗位")
+
+
+def job_title_from_jd(jd, limit: int = 40) -> str:
+    """从 JD 取「岗位名」：通常第一行就是，只截前 limit 字。
+
+    分数轨迹只存岗位标识，不存 JD 正文；跳过开头的空行，避免用户粘贴时
+    多带一个换行就记成空岗位。JD 首行常写成「岗位：后端开发实习生」，
+    那层标签要剥掉——否则复盘页的列表里会出现「岗位·岗位：后端开发实习生」。
+
+    还有两种脏输入要处理：冒号可能是半角（"职位名称: 数据分析师"），
+    首行可能是个项目符号（"- " / "• "），这种不算岗位名，跳过继续找。
+    """
+    for line in str(jd or "").splitlines():
+        line = line.strip()
+        # 只有符号没有文字的行（"-"、"•"、"*"）不是岗位名
+        if not line or not any(ch.isalnum() for ch in line):
+            continue
+        for prefix in _JOB_PREFIXES:
+            if line.startswith(prefix):
+                rest = line[len(prefix):].lstrip()
+                if rest[:1] in ("：", ":", " -", "-"):
+                    rest = rest[1:] if rest[:1] in ("：", ":") else rest[2:]
+                line = rest.strip()
+                break
+        line = line.lstrip("-•*·▪ \t")     # 去掉残留的项目符号
+        if line:
+            return line[:limit]
+    return ""
+
+
+def safe_append_trail(kind: str, score, job_title: str = "") -> None:
+    """成功后追加一个分数点；任何异常都吞掉，绝不影响主流程。
+
+    分数轨迹只是成长曲线的底料。磁盘满/无权限/文件被占用时，用户仍然应该
+    正常拿到面试报告或诊断结果——统计失败是次要问题，不能让它变成 500。
+    """
+    try:
+        from store import trail
+
+        trail.append(kind, score, job_title)
+    except Exception:
+        pass
+
+
 def unpack_deps(deps, *required):
     """从 app.py 注入的 deps 中取出指定依赖，返回属性访问的小对象。
 

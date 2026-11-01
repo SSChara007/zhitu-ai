@@ -73,7 +73,7 @@ git add -A; git commit -m "fix: ..."
 ## 五、隐私与合规红线（发布前逐条核对）
 
 - 简历 / JD / 面试作答**只发给用户自己配置的模型**（`SILICONFLOW_BASE_URL` 可指向自建端点）；
-- **不落盘**（例外仅三处，且都在文档里写明）：输入只在内存与处理后立即删除的临时文件里；磁盘上只允许存在 ① API Key（`%USERPROFILE%\.zhitu_ai\config.json`）、② 用户自己改过的 `knowledge_base/*.json`、③ **用户显式勾选的面试复盘**（`%USERPROFILE%\.zhitu_ai\history.json`，默认不写，最多 20 条，只存题目/作答/评分，不含简历正文，可一键删除）；
+- **不落盘**（例外仅四处，且都在文档里写明）：输入只在内存与处理后立即删除的临时文件里；磁盘上只允许存在 ① API Key（`%USERPROFILE%\.zhitu_ai\config.json`）、② 用户自己改过的 `knowledge_base/*.json`、③ **用户显式勾选的面试复盘**（`%USERPROFILE%\.zhitu_ai\history.json`，默认不写，最多 20 条，只存题目/作答/评分，不含简历正文，可一键删除）、④ **分数轨迹**（`%USERPROFILE%\.zhitu_ai\trail.json`，诊断/面试成功后自动追加，只存分数/时间/岗位名，不含简历正文，最多 500 个点，可单独清空）；
 - **复盘默认关**：`/interview/history/save` 必须收到 `enabled=1` 才写盘，未勾选时明确提示"本次没有写入任何记录"；
 - **不接第三方**：没有遥测、没有账号、没有错误上报；
 - 页面全程展示「AI 生成内容仅供参考，请人工复核」；
@@ -115,7 +115,7 @@ D:\我的项目\zhitu-ai\
   thinking.py        异步任务状态机 + 看门狗（MAX_TASK_SECONDS=300）
   resume_parser.py   PDF/DOCX → 文本 → 清洗 → 体积上限
   kb.py              知识库注入提示词
-  services/history.py 面试复盘本地留存（可选、默认关、白名单字段、原子写）
+  store/             本机 JSON 存储层：paths / jsonfile / history（面试复盘）/ trail（分数轨迹）
   services/          extract / diagnosis / matching / interview / optimize / build_resume / export / kb_admin / cache_util
   sitecustomize.py   盘根 Python 的 site-packages 补丁
   tools/workplan.py  每日工单生成器（仓库驱动，零网络零模型）
