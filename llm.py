@@ -163,6 +163,41 @@ def reset_client():
     _client_version = None
 
 
+def chat_stream(system: str, user: str, *, max_tokens: int = 800, temperature: float = 0.4):
+    """流式调用：边生成边 yield 文本块（给 SSE 用）。
+
+    和 chat() 的区别只有「怎么送出去」：chat() 等完整结果再返回，chat_stream()
+    每收到一块就抛给调用方，所以首字延迟从「整段生成完」降到「第一块到达」。
+
+    注意：流式不做「空响应翻倍重试」——一旦已经吐字出去就没法重来。所以调用方
+    要给足预算（这里默认 800），并且自己处理异常（抛 LLMError）。
+    """
+    client = _get_client()
+    try:
+        stream = client.chat.completions.create(
+            model=config.MODEL_NAME,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=True,
+        )
+        for chunk in stream:
+            choices = getattr(chunk, "choices", None) or []
+            if not choices:
+                continue
+            delta = getattr(choices[0], "delta", None)
+            piece = getattr(delta, "content", None) if delta is not None else None
+            if piece:
+                yield piece
+    except LLMError:
+        raise
+    except Exception as exc:  # 网络/鉴权/超时统一归一化
+        raise _normalize_error(exc)
+
+
 # ---------- 公共工具：JSON 兜底解析 ----------
 
 def extract_json(text: str):

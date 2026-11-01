@@ -198,15 +198,14 @@
         .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (res) {
           if (!res.ok) throw new Error((res.d && res.d.error) || '训练失败，请重试');
-          // 深度训练 AI 回复可能较长（拆方法+示范），逐字打出营造 DeepSeek 式对话感。
+          // 深度训练 AI 回复可能较长（拆方法+示范），逐字打出营造对话感。
           appendBubble(log, 'assistant', res.d.reply, true);
         })
         .catch(function (err) {
           alert(err && err.message ? err.message : '训练失败，请重试');
         })
         .then(function () {
-          // finally 语义：无论成/败都清除「正在思考」气泡，杜绝转圈残留。
-          hideThinking();
+          hideThinking();   // 无论成/败都清掉「正在思考」气泡
         });
     });
   });

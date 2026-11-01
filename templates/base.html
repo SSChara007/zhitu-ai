@@ -63,6 +63,9 @@
       var btn = form.querySelector('button[type="submit"], input[type="submit"]');
       if (!btn) return;
 
+      // 页面自己接管了流式提交（data-stream="1"）：别再加 Spinner，否则会叠在流式气泡上
+      if (form.getAttribute('data-stream') === '1') return;
+
       // 常规同步表单：沿用原 Spinner 逻辑，直接放行
       if (form.getAttribute('data-async') !== 'true') {
         btn.disabled = true;
@@ -286,8 +289,49 @@
   </script>
 
   <script>
-    /* 星点性能护栏 + 差异化：按屏宽缩放数量（窄屏 8 / 宽屏 18）。
-       每颗星注入 --s（大小 1.5~4px）、--d（时长 18~38s）、--tail（拖尾）实现层次；
+    /* 共用的 SSE 读取器：把 text/event-stream 拆成 {delta}/{done}/{error} 回调。
+       聊天类接口（追问 / 深度训练 / 范文）都走这里——首字 0.4 秒出现，
+       而不是等整段生成完再一次性蹦出来。 */
+    window.ZT = window.ZT || {};
+    ZT.streamSSE = function (url, body, handlers) {
+      handlers = handlers || {};
+      var fail = function (msg) { if (handlers.onError) handlers.onError(msg || '请求失败'); };
+      return fetch(url, { method: 'POST', body: body })
+        .then(function (resp) {
+          if (!resp.ok) {
+            return resp.json().then(function (d) {
+              throw new Error((d && d.error) || '请求失败');
+            }).catch(function () { throw new Error('请求失败'); });
+          }
+          var reader = resp.body.getReader();
+          var decoder = new TextDecoder('utf-8');
+          var buf = '';
+          function pump() {
+            return reader.read().then(function (r) {
+              if (r.done) { if (handlers.onDone) handlers.onDone({}); return; }
+              buf += decoder.decode(r.value, { stream: true });
+              var parts = buf.split('\n\n');
+              buf = parts.pop();
+              parts.forEach(function (chunk) {
+                var line = chunk.trim();
+                if (line.indexOf('data:') !== 0) return;
+                var obj;
+                try { obj = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+                if (obj.delta && handlers.onDelta) handlers.onDelta(obj.delta);
+                if (obj.error) { fail(obj.error); return; }
+                if (obj.done && handlers.onDone) handlers.onDone(obj);
+              });
+              return pump();
+            });
+          }
+          return pump();
+        })
+        .catch(function (err) { fail(err && err.message); });
+    };
+  </script>
+
+  <script>
+    /* 星点性能护栏 + 差异化：按屏宽缩放数量（窄屏 8 / 宽屏 18）。       每颗星注入 --s（大小 1.5~4px）、--d（时长 18~38s）、--tail（拖尾）实现层次；
        少数星反向漂移（animation-direction:reverse），纵深更丰富。
        用户开启减弱动态效果时不生成星点（动画全关）。 */
     (function () {

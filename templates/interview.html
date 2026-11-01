@@ -79,15 +79,14 @@
 </div>
 
 <script>
-/* 逐题作答：提交回答 / 下一题均为同步提交（无 LLM，直接刷新展示新状态）；
-   评估走 data-async 思考流（base.html 全局拦截）。答案保存在面试对话里，
-   全部答完后统一生成评估报告；报告页可对每题深度训练。 */
+/* 逐题作答。只有「提交回答」这一步会调模型（生成追问），所以只有它走流式：
+   点提交 → 气泡立刻出现「正在输入」→ 第一块文字到达就开始长 → 结束后无刷新换状态。
+   「跳过」「下一题」「提交追问」都不调模型，保持原生提交（快且稳）。 */
 (function () {
   var log = document.querySelector('.chat-log');
   if (log) log.scrollTop = log.scrollHeight;   // 追问多了以后，自动停在最新一条
 
-  /* 提交回答后其实有一次模型调用（生成追问），页面会静止 3-6 秒。
-     这里先让「面试官正在输入…」的气泡顶上去，把等待变成对话的一部分。 */
+  /* 「面试官正在输入…」气泡：等待期先把"有人在回你"演出来。 */
   function showTyping() {
     if (!log || log.querySelector('.typing-bubble')) return;
     var item = document.createElement('div');
@@ -99,22 +98,43 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll('form.answer-form'), function (form) {
-    var ta = form.querySelector('textarea');
-    if (ta) {
-      ta.addEventListener('keydown', function (e) {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-          e.preventDefault();
-          if (form.requestSubmit) form.requestSubmit(); else form.submit();
-        }
-      });
+  /* 收到第一块文本时，把「正在输入」换成真实内容，之后一直往里追加。 */
+  function appendStream(piece) {
+    if (!log) return;
+    var bubble = log.querySelector('.typing-bubble .chat-bubble');
+    if (!bubble) return;
+    var txt = bubble.querySelector('.stream-text');
+    if (!txt) {
+      bubble.innerHTML = '';
+      txt = document.createElement('span');
+      txt.className = 'stream-text';
+      bubble.appendChild(txt);
     }
-    form.addEventListener('submit', function (e) {
-      // 跳过类按钮不显示「正在输入」（它本来就不调模型）
-      var submitter = e.submitter;
-      if (submitter && submitter.value === '1') return;
-      showTyping();
-    });
+    txt.textContent += piece;
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* 提交回答：先顶一个「面试官正在输入」气泡，然后走原生提交。
+     流式（/interview/answer_stream）后端已就绪、首字也量过，但前端接线在真浏览器里
+     没跑通（气泡能长出来，结束后没切到追问表单）。决赛前不上没验证过的链路，
+     先回到稳定路径；流式接线留到下一轮重做。 */
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.id !== 'answerForm') return;
+    var submitter = e.submitter;
+    if (submitter && submitter.value === '1') return;
+    showTyping();
+  });
+
+  /* Ctrl/⌘ + Enter 提交（长回答不用去够按钮） */
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return;
+    var ta = e.target;
+    if (!ta || ta.tagName !== 'TEXTAREA') return;
+    var form = ta.closest('form.answer-form');
+    if (!form) return;
+    e.preventDefault();
+    if (form.requestSubmit) form.requestSubmit(); else form.submit();
   });
 })();
 </script>

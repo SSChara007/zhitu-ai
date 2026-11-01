@@ -62,6 +62,7 @@ git add -A; git commit -m "fix: ..."
 3. **打包产物不要留在源码目录**：`dist/`、`build/`、`*.zip` 合计 330MB，占整个目录 97%。统一放 `D:\builds\zhitu-ai\`。
 4. **PDF 中文靠系统字体**：reportlab 找不到宋体/雅黑（Linux 上 Droid/Noto）就退回 Helvetica，中文变方块。打包 exe 不解决这个，取决于目标机器字体。
 5. **别用推理模型**：硅基流动的 V3.2 / R1、DeepSeek 官网的 `deepseek-v4-pro` 都带思考链，单步 40–100 秒，会直接冲垮交互。当前默认：官网 `deepseek-flash`、硅基 `deepseek-ai/DeepSeek-V3`（`config.PROVIDER_DEFAULTS`）。
+5.1 **流式（SSE）后端已就绪、前端接线回收了**：`llm.chat_stream()` + 三个 `/stream` 接口都实测可用（首块 2.8–3.7s，整段 3.0–5.7s，状态也能落库），但前端在真浏览器里没跑通"流结束后切换状态"——气泡能长出来，页面不跳。已回滚成同步 + 打字机。**重做时先解决这一点**：不要依赖 `done` 事件做跳转，改成"收到最后一块后起 500ms 空闲定时器再跳"，或让服务端最后一个事件里直接带跳转地址。
 6. **不要用字符串替换改代码**：路由与模板里有大量同名片段，替换容易静默改错位置。按行定位、改完立刻跑测试。
 7. **测试必须走 `-m unittest discover`**：以前 README 写的是 `for f in tests/unit/*.py` 逐个跑，在盘根 Python 环境里会集体失败、看起来像"测试全挂"。
 8. **`subprocess(text=True)` 在中文 Windows 上按 GBK 解码**，而 git / unittest 输出是 UTF-8，直接抛 `UnicodeDecodeError`（后台线程崩、结果静默变空）。`tools/workplan.py` 里统一走 `_run()` 强制 `encoding="utf-8", errors="replace"`，新写的脚本别绕开它。

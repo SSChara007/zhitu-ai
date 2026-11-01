@@ -11,6 +11,7 @@
   —— 但这些模块只被 app.py 在 main 入口处延迟 import 注册，此时 app 已构造完成。
 """
 
+import json
 import os
 import time
 
@@ -22,6 +23,8 @@ from flask import (
     session as flask_session,
     url_for,
     flash,
+    Response,
+    stream_with_context,
 )
 
 
@@ -700,6 +703,165 @@ def register(app, deps=None):
         from services.history import load_all
 
         return render_template("history.html", records=load_all())
+
+    # ---------- 流式（SSE）：聊天类输出边生成边显示 ----------
+    # 只给"聊天类"上流式：追问、深度训练、满分范文本来就是一段话，适合逐字长出来；
+    # 诊断/匹配/评估输出的是 JSON，要先解析成卡片，流出来是一堆括号反而难看。
+    #
+    # 现状（2026-11-01）：三个接口已实现并通过后端实测（首块 2.8-3.7s，远早于整段完成），
+    # 但前端接线在真浏览器里没跑通（气泡能长出来，结束后没切到下一状态），已回滚到
+    # 同步 + 打字机的稳定路径。保留接口供下一轮重做接线用，前端当前不调用它们。
+    def _sse(payload: dict) -> str:
+        return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
+    def _stream_response(gen):
+        return Response(
+            stream_with_context(gen()),
+            mimetype="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",   # 关掉代理/浏览器的预缓冲，否则会攒一坨再吐
+                "Connection": "keep-alive",
+            },
+        )
+
+    @app.route("/report/train/<qid>/stream", methods=["POST"])
+    def report_train_stream(qid):
+        """深度训练（流式版）：先落用户这句，边生成边推，结束后落教练这轮回应。"""
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告，再进入逐题训练。"}), 400
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+        msg = (request.form.get("msg", "") or "").strip()
+        if not msg:
+            return jsonify({"error": "写一句你的困惑再发送吧。"}), 400
+
+        trains = data.setdefault("train", {})
+        turns = trains.setdefault(qid, {}).setdefault("turns", [])
+        turns.append({"role": "user", "text": msg})
+
+        from llm import LLMError
+        from services.interview import generate_train_reply_stream
+
+        def gen():
+            acc = []
+            try:
+                for piece in generate_train_reply_stream(q, turns):
+                    acc.append(piece)
+                    yield _sse({"delta": piece})
+            except LLMError as e:
+                turns.pop()          # 回滚这句，避免留下没人答的问题
+                yield _sse({"error": str(e)})
+                return
+            turns.append({"role": "assistant", "text": "".join(acc)})
+            data["train"] = trains
+            yield _sse({"done": True})
+
+        return _stream_response(gen)
+
+    @app.route("/report/answer/<qid>/stream", methods=["POST"])
+    def report_answer_stream(qid):
+        """满分范文（流式版）：点开就开写，边写边显示，结束后写进会话缓存。"""
+        data = _get_session()
+        if not data.get("report"):
+            return jsonify({"error": "请先生成面试评估报告。"}), 400
+        questions = data.get("questions", [])
+        q = next((x for x in questions if x.get("id") == qid), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+
+        cache = data.setdefault("demo_answers", {})
+        if cache.get(qid):
+            def cached():
+                yield _sse({"delta": cache[qid]})
+                yield _sse({"done": True, "cached": True})
+
+            return _stream_response(cached)
+
+        answers = data.get("answers") or []
+        a = next((x for x in answers if x.get("id") == qid), {}) or {}
+
+        from llm import LLMError
+        from services.interview import generate_model_answer_stream
+
+        def gen():
+            acc = []
+            try:
+                for piece in generate_model_answer_stream(q, a.get("turns") or []):
+                    acc.append(piece)
+                    yield _sse({"delta": piece})
+            except LLMError as e:
+                yield _sse({"error": str(e)})
+                return
+            cache[qid] = "".join(acc).strip()
+            yield _sse({"done": True})
+
+        return _stream_response(gen)
+
+    @app.route("/interview/answer_stream", methods=["POST"])
+    def interview_answer_stream():
+        """答题 → 追问（流式版）：作答先落库，追问边生成边推，前端收到 done 再切换表单状态。"""
+        data = _get_session()
+        state = data.get("interview_state") or {}
+        exchanges = state.get("exchanges") or []
+        if not exchanges:
+            return jsonify({"error": "请先进入模拟面试。"}), 400
+
+        text = (request.form.get("answer", "") or "").strip()
+        if not text:
+            return jsonify({"error": "还没写内容，写一句再提交吧。"}), 400
+
+        idx = min(int(state.get("idx") or 0), max(0, len(exchanges) - 1))
+        ex = exchanges[idx]
+        q = next((x for x in data.get("questions", []) if x.get("id") == ex.get("qid")), None)
+        if not q:
+            return jsonify({"error": "未知的面试题目。"}), 400
+
+        turns = ex.setdefault("turns", [])
+        turns.append({"role": "user", "text": text})
+        ex["followup_answered"] = False
+
+        # 本题已经追问过：只记录作答，不再追问（防死循环），直接让前端切到「下一题」
+        already = bool(ex.get("followup_prompt"))
+        if already:
+            state["idx"] = idx
+            data["interview_state"] = state
+
+            def nothing():
+                yield _sse({"done": True, "no_followup": True})
+
+            return _stream_response(nothing)
+
+        from llm import LLMError
+        from services.interview import generate_followup_stream
+
+        def gen():
+            acc = []
+            try:
+                for piece in generate_followup_stream(q, text):
+                    acc.append(piece)
+                    yield _sse({"delta": piece})
+            except LLMError as e:
+                # 追问失败不阻塞流程：作答留着，标记本题收尾，前端切到「下一题」
+                ex["followup_answered"] = True
+                state["idx"] = idx
+                data["interview_state"] = state
+                yield _sse({"error": str(e)})
+                return
+            prompt = "".join(acc).strip()
+            if prompt:
+                turns.append({"role": "assistant", "text": prompt})
+                ex["followup_prompt"] = prompt
+            else:
+                ex["followup_answered"] = True
+            state["idx"] = idx
+            data["interview_state"] = state
+            yield _sse({"done": True})
+
+        return _stream_response(gen)
 
     @app.route("/report/train/<qid>", methods=["POST"])
     def report_train(qid):

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """模拟面试：生成针对性面试问题 + 用户回答后进行结构化评估。"""
-from llm import chat, extract_json, LLMError
+from llm import chat, chat_stream, extract_json, LLMError
 from kb import search_questions as _kb_search_questions
 from resume_parser import JD_JOINT_LIMIT, RESUME_JOINT_LIMIT
 
@@ -166,11 +166,27 @@ def generate_train_reply(question: dict, history: list[dict]) -> str:
     history 元素：{"role": "user" | "assistant", "text": "..."}
     失败抛 LLMError。
     """
+    raw = chat(TRAIN_PROMPT, _train_user_prompt(question, history), max_tokens=300, temperature=0.6)
+    text = (raw or "").strip()
+    if not text:
+        raise LLMError("训练回应生成结果为空，请重试。", kind="error")
+    return text
+
+
+def generate_train_reply_stream(question: dict, history: list[dict]):
+    """流式版：边生成边 yield（给 SSE 用）。"""
+    yield from chat_stream(
+        TRAIN_PROMPT, _train_user_prompt(question, history), max_tokens=700, temperature=0.6
+    )
+
+
+def _train_user_prompt(question: dict, history: list[dict]) -> str:
+    """训练对话的 user 段：同步与流式共用，保证两种方式说的话完全一致。"""
     conv = "\n".join(
         ("教练" if t.get("role") == "assistant" else "用户") + "：" + (t.get("text") or "")
         for t in history
     )
-    user = (
+    return (
         "=== 面试题目 ===\n"
         + (question.get("q") or "")
         + "\n（考察点：" + (question.get("focus") or "综合能力") + "，"
@@ -179,11 +195,6 @@ def generate_train_reply(question: dict, history: list[dict]) -> str:
         + (conv or "（无，用户刚提出困惑）")
         + "\n\n请输出你此刻作为辅导教练的下一条回应（只输出回应正文，不输出任何其他文字）。"
     )
-    raw = chat(TRAIN_PROMPT, user, max_tokens=300, temperature=0.6)
-    text = (raw or "").strip()
-    if not text:
-        raise LLMError("训练回应生成结果为空，请重试。", kind="error")
-    return text
 
 
 # ---------- 答题过程单次追问（复用 knowledge_base 的 followup 方向） ----------
@@ -203,6 +214,33 @@ FOLLOWUP_PROMPT = """你是资深面试官，正对求职者刚才的回答做�
 """
 
 
+def _followup_user_prompt(question: dict, user_answer: str) -> str:
+    """追问的 user 段：同步与流式共用。"""
+    q = question or {}
+    followup_dir = (q.get("followup") or "").strip()
+    return (
+        "=== 面试题目 ===\n"
+        + (q.get("q") or "")
+        + "\n（类型：" + (q.get("category") or "行为面") + "，考察点：" + (q.get("focus") or "综合能力") + "）\n\n"
+        + "=== 知识库预留的追问方向 ===\n"
+        + (followup_dir or "（无，请自行判断值得深挖的点）")
+        + "\n\n=== 求职者刚刚的回答 ===\n"
+        + (user_answer or "（空）")
+        + "\n\n请只输出你这一条追问的正文（不超过 60 字）。"
+    )
+
+
+def generate_followup_stream(question: dict, user_answer: str):
+    """流式版追问：边生成边 yield（SSE 用）。
+
+    流式没法像同步那样「发现被截断就重来」，所以预算直接给到 600，
+    并靠前端在收到第一块后才开始显示——首字约 0.4 秒，比等整段快得多。
+    """
+    yield from chat_stream(
+        FOLLOWUP_PROMPT, _followup_user_prompt(question, user_answer), max_tokens=600, temperature=0.5
+    )
+
+
 def generate_followup(question: dict, user_answer: str) -> str:
     """基于题目考察点 + 知识库 followup 方向 + 用户刚提交的回答，生成一条追问。
 
@@ -213,17 +251,7 @@ def generate_followup(question: dict, user_answer: str) -> str:
     并对结果做「是不是一个完整问句」的校验，不合格就翻倍预算再来一次。
     """
     q = question or {}
-    followup_dir = (q.get("followup") or "").strip()
-    user = (
-        "=== 面试题目 ===\n"
-        + (q.get("q") or "")
-        + "\n（类型：" + (q.get("category") or "行为面") + "，考察点：" + (q.get("focus") or "综合能力") + "）\n\n"
-        + "=== 知识库预留的追问方向 ===\n"
-        + (followup_dir or "（无，请自行判断值得深挖的点）")
-        + "\n\n=== 求职者刚刚的回答 ===\n"
-        + (user_answer or "（空）")
-        + "\n\n请只输出你这一条追问的正文（不超过 60 字）。"
-    )
+    user = _followup_user_prompt(question, user_answer)
 
     budget = 400
     for _ in range(2):
