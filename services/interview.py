@@ -47,23 +47,6 @@ def init_state(questions: list[dict]) -> dict:
     }
 
 
-def ensure_exchange(ex: dict) -> dict:
-    """补齐旧会话缺失的追问字段，避免升级后读到上一版的内存状态就崩。
-
-    旧数据只有 followup_prompt / followup_answered：借它们推导 pending 与 rounds，
-    让「已问出待作答」的旧会话仍能沿着新状态机继续走。
-    """
-    ex.setdefault("turns", [])
-    prompt = str(ex.get("followup_prompt") or "").strip()
-    ex.setdefault("followups", [prompt] if prompt else [])
-    if "pending" not in ex:
-        ex["pending"] = bool(prompt) and not bool(ex.get("followup_answered", False))
-    ex.setdefault("rounds", max(len(ex.get("followups") or []), 1 if prompt else 0))
-    ex.setdefault("followup_prompt", "")
-    ex.setdefault("followup_answered", not ex["pending"])
-    return ex
-
-
 def material_for_eval(questions: list[dict], state: dict) -> list[dict]:
     """从访谈对话状态构造 evaluate_answers 需要的 answers 列表（含多轮 turns）。"""
     answers = []
@@ -466,12 +449,29 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
             qa_text.append(f"[{q.get('id')}] ({q.get('category')}) {q.get('q', '')}\n用户回答：{a.get('answer') or '（这题这次没作答）'}")
     user = "以下是面试题目与用户回答，请评估：\n\n" + "\n\n".join(qa_text)
     # 6 题 × (点评 + 范文)，1600 在 DeepSeek 官网会被截断导致解析失败，留足到 2600
-    raw = chat(EVAL_PROMPT, user, json_mode=True, max_tokens=2600, temperature=0.3)
-    data = extract_json(raw)
-    if data is None:
-        raise LLMError("评估报告解析失败，请重试。", kind="error")
-    if not isinstance(data, dict):
-        raise LLMError(BAD_SHAPE, kind="error")
+    # 评估是整条流程里输入最长、输出最大的一步，也是现场最容易翻车的一步。
+    # 实测同一份输入连跑 4 次全过，但整条 e2e 里偶发（约 1/4 的轮次）会拿到
+    # 解析不出来的输出——用户看到的是一句"解析失败，请重试"，等于白跑一遍面试。
+    # 所以这里自己重试一次：第二次顺带把预算抬高（截断是这份提示词最常见死因）。
+    data = None
+    last_err: LLMError | None = None
+    for attempt in range(2):
+        try:
+            raw = chat(EVAL_PROMPT, user, json_mode=True,
+                       max_tokens=2600 + attempt * 1000, temperature=0.3)
+            parsed = extract_json(raw)
+            if parsed is None:
+                raise LLMError("评估报告解析失败，请重试。", kind="error")
+            if not isinstance(parsed, dict):
+                raise LLMError(BAD_SHAPE, kind="error")
+            data = parsed
+            break
+        except LLMError as e:
+            last_err = e
+            if attempt == 1:
+                raise
+    if data is None:                       # 理论上到不了这里，兜底避免 data=None 崩在下面
+        raise last_err or LLMError("评估报告生成失败，请重试。", kind="error")
 
     data = dict(data)
     per_raw = as_list_of_dict(data.get("per_question"))
