@@ -322,7 +322,9 @@ def _open_browser(port: int = 5000):
     import threading
     import webbrowser
 
-    url = f"http://127.0.0.1:{port}/"
+    # 用 --dev 启动时直接把浏览器落到控制台，而不是首页：
+    # 开发者打开这个实例就是为了看账本，而不是再点一次自己的产品。
+    url = f"http://127.0.0.1:{port}/__dev" if config.DEV_MODE else f"http://127.0.0.1:{port}/"
 
     def _go():
         for _ in range(30):
