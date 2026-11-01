@@ -56,6 +56,8 @@ def shoot(browser: str, html_path: Path, out_path: Path, size: str = "1440,1000"
             "--hide-scrollbars",
             "--no-first-run",
             "--disable-extensions",
+            "--force-prefers-reduced-motion",  # 实拍时避免动画被截在半路
+            "--virtual-time-budget=4000",      # 等 JS 跑完（分数环滚动、懒加载面板）
             f"--user-data-dir={profile}",
             f"--window-size={size}",
             f"--screenshot={out_path}",

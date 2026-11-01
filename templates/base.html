@@ -77,10 +77,18 @@
           sp.className = 'spinner';
           var txt = document.createElement('span');
           txt.className = 'spinner-text';
-          txt.textContent = btn.getAttribute('data-loading') || 'AI 正在分析中，请稍候…';
+          var baseTxt = btn.getAttribute('data-loading') || 'AI 正在分析中，请稍候…';
+          txt.textContent = baseTxt;
           marker.appendChild(sp);
           marker.appendChild(txt);
           form.insertBefore(marker, form.firstChild);
+          // 同步提交（如提交一道面试回答）最长要等一次模型调用，
+          // 光有转圈会让人觉得卡住了——把已用时间报出来。
+          var syncStart = Date.now();
+          var syncTick = setInterval(function () {
+            txt.textContent = baseTxt + '（已用 ' + ((Date.now() - syncStart) / 1000).toFixed(1) + ' 秒）';
+          }, 200);
+          window.addEventListener('beforeunload', function () { clearInterval(syncTick); });
         }
         return; // 交给浏览器原生提交
       }
@@ -110,9 +118,28 @@
           '<div class="p-label"><span data-role="p-cur">第 1 步</span><span data-role="p-total">共 4 步</span></div>' +
           '<div class="p-track"><div class="p-fill" data-role="p-fill"></div></div>' +
         '</div>' +
+        '<div class="thinking-timer"><span data-role="t-elapsed">0.0</span> 秒 · ' +
+          '<span data-role="t-expect">预计 10 秒</span></div>' +
         '<div data-role="lines"></div>';
       // 位置：插到提交按钮正上方（紧挨按钮），用户点击后视线不用上翻就能看到滚动效果。
       form.insertBefore(panel, btn);
+
+      // 等待期给「真信息」：已用时 + 预计时长。用户最怕的是不知道还要等多久；
+      // 与其一直转圈，不如先给一个数字，超时了再改口——别让进度条假装还在预期内。
+      var EXPECT_SECONDS = { diagnose: 12, match: 8, questions: 8, evaluate: 12, optimize: 14, build: 14, extract: 6 };
+      var expectSec = EXPECT_SECONDS[action] || 10;
+      var tStarted = Date.now();
+      var elapsedBox = panel.querySelector('[data-role="t-elapsed"]');
+      var expectBox = panel.querySelector('[data-role="t-expect"]');
+      if (expectBox) expectBox.textContent = '预计 ' + expectSec + ' 秒';
+      var timerTick = setInterval(function () {
+        var sec = (Date.now() - tStarted) / 1000;
+        if (elapsedBox) elapsedBox.textContent = sec.toFixed(1);
+        if (expectBox && sec > expectSec && expectBox.textContent.indexOf('仍在处理') === -1) {
+          expectBox.textContent = '比预计久一点，仍在处理…';
+        }
+      }, 200);
+      function stopTimer() { clearInterval(timerTick); }
 
       // 队列状态：必须在 submit 回调共享作用域里声明（poll/processQueue/typeLine 三个
       // 兄弟函数共用）。若放进 poll() 内部，兄弟函数访问不到 → undefined → TypeError，
@@ -134,6 +161,7 @@
           return poll(res.d.task_id);
         })
         .catch(function (err) {
+          stopTimer();
           var linesSink = panel.querySelector('[data-role="lines"]');
           linesSink.innerHTML = '';
           var errLine = document.createElement('div');
@@ -231,6 +259,7 @@
         var item = queue.shift();
         if (item.complete) {
           // 全部播完，最后停留一拍后跳转结果页
+          stopTimer();
           setTimeout(function () { window.location.href = item.url; }, PAUSE);
           return;
         }

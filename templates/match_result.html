@@ -43,7 +43,7 @@
   <div class="btn-group" style="flex-direction:column;align-items:flex-start">
     <span class="jd-hint-highlight">🎤 接下来，AI 将扮演面试官，围绕你的简历和岗位 JD，在 <strong>6 个问题</strong>上对你进行模拟问答。</span>
     <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
-      <button type="submit" class="btn success" data-loading="AI 正在为你准备面试题目…">我准备好了，开始吧 →</button>
+      <button type="submit" class="btn success" data-loading="AI 正在按你的简历出题（约 6 秒）…">我准备好了，开始吧 →</button>
     </form>
     <a href="{{ url_for('jd_page') }}" class="btn secondary">换一个 JD</a>
   </div>

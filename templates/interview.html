@@ -15,7 +15,7 @@
     {# 所有题答完：引导生成评估报告（data-async → 思考流 → 跳转报告页） #}
     <div class="notice-inline">🎉 所有题目都已作答。点击下方按钮生成你的评估报告。</div>
     <form action="{{ url_for('interview_submit') }}" method="post" data-async="true" data-action="evaluate">
-      <button type="submit" class="btn success" data-loading="AI 正在评估你的全部回答…">生成评估报告 →</button>
+      <button type="submit" class="btn success" data-loading="AI 正在逐题评估（约 10 秒）…">生成评估报告 →</button>
     </form>
   {% else %}
     {# 进度 #}
@@ -82,5 +82,40 @@
 /* 逐题作答：提交回答 / 下一题均为同步提交（无 LLM，直接刷新展示新状态）；
    评估走 data-async 思考流（base.html 全局拦截）。答案保存在面试对话里，
    全部答完后统一生成评估报告；报告页可对每题深度训练。 */
+(function () {
+  var log = document.querySelector('.chat-log');
+  if (log) log.scrollTop = log.scrollHeight;   // 追问多了以后，自动停在最新一条
+
+  /* 提交回答后其实有一次模型调用（生成追问），页面会静止 3-6 秒。
+     这里先让「面试官正在输入…」的气泡顶上去，把等待变成对话的一部分。 */
+  function showTyping() {
+    if (!log || log.querySelector('.typing-bubble')) return;
+    var item = document.createElement('div');
+    item.className = 'chat-item interviewer typing-bubble';
+    item.innerHTML = '<div class="chat-bubble"><span class="thinking-idle">' +
+      '<span class="pulse-dot"></span><span class="pulse-dot"></span><span class="pulse-dot"></span>' +
+      '<span class="pulse-txt">面试官正在输入…</span></span></div>';
+    log.appendChild(item);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('form.answer-form'), function (form) {
+    var ta = form.querySelector('textarea');
+    if (ta) {
+      ta.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          if (form.requestSubmit) form.requestSubmit(); else form.submit();
+        }
+      });
+    }
+    form.addEventListener('submit', function (e) {
+      // 跳过类按钮不显示「正在输入」（它本来就不调模型）
+      var submitter = e.submitter;
+      if (submitter && submitter.value === '1') return;
+      showTyping();
+    });
+  });
+})();
 </script>
 {% endblock %}

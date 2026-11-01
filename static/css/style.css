@@ -690,6 +690,19 @@ ul.result-list li { margin: 6px 0; }
 .thinking-progress {
   margin-bottom: 8px;
 }
+/* 等待期信息条：已用秒数 + 预计时长。等的时候有一个会动的数字，
+   比只有一个转圈更让人安心（数字在动 = 真的在跑）。 */
+.thinking-timer {
+  font-size: 12px;
+  color: var(--text-muted, #8b95a9);
+  margin: -2px 0 8px;
+  letter-spacing: .2px;
+  font-variant-numeric: tabular-nums;
+}
+.thinking-timer [data-role="t-elapsed"] {
+  color: var(--primary, #22d3ee);
+  font-weight: 600;
+}
 .thinking-progress .p-label {
   font-size: 12px;
   color: var(--text-muted);

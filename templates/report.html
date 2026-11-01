@@ -112,7 +112,7 @@
 
   <div class="btn-group report-dash-btn">
     <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
-      <button type="submit" class="btn" data-loading="AI 正在为你准备面试题目…">我准备好了，再来一遍</button>
+      <button type="submit" class="btn" data-loading="AI 正在重新出题（约 6 秒）…">我准备好了，再来一遍</button>
     </form>
     <a href="{{ url_for('report_download_docx') }}" class="btn">⬇️ 下载报告 (Word)</a>
     <a href="{{ url_for('report_download_pdf') }}" class="btn">⬇️ 下载报告 (PDF)</a>
@@ -235,6 +235,27 @@
         });
     });
   });
+})();
+</script>
+
+<script>
+/* 分数环数字滚动 0 → 实际分：报告页最抓眼的就是这个数字，
+   直接蹦出来像截图，滚上去像刚算完。减弱动效时保持静止。 */
+(function () {
+  var el = document.querySelector('.ring-num');
+  if (!el) return;
+  var target = parseInt((el.textContent || '').trim(), 10);
+  if (!target || target <= 0) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) return;
+  var started = Date.now(), DUR = 700;
+  el.textContent = '0';
+  var tick = setInterval(function () {
+    var p = Math.min(1, (Date.now() - started) / DUR);
+    var eased = 1 - Math.pow(1 - p, 3);          // easeOutCubic
+    el.textContent = String(Math.round(target * eased));
+    if (p >= 1) { el.textContent = String(target); clearInterval(tick); }
+  }, 40);
 })();
 </script>
 {% endblock %}
