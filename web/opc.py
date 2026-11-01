@@ -19,7 +19,7 @@ import json
 from flask import flash, redirect, render_template, request, url_for
 
 import config
-from services import pilot, preflight, runlog
+from services import pilot, preflight, qaudit, runlog
 from web.common import download_bytes, unpack_deps
 
 
@@ -72,6 +72,25 @@ def register(app, deps=None):
             ledger_limit=50,
             dev_mode=config.DEV_MODE,
         )
+
+    @app.route("/__dev/quality")
+    def dev_quality_home():
+        # 汇总现算：账本最多 500 行，聚合一次是微秒级，比维护缓存更不容易漂。
+        # 明细按最新在前展示，load() 本身保持「最新在最后」与 runlog 一致。
+        return render_template(
+            "opc_quality.html",
+            title="出题与报告质量",
+            aggregate=qaudit.aggregate(),
+            recent_questions=list(reversed(qaudit.load(kind="questions", limit=10))),
+            recent_evaluate=list(reversed(qaudit.load(kind="evaluate", limit=10))),
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/quality/clear", methods=["POST"])
+    def dev_quality_clear():
+        count = qaudit.clear()
+        flash(f"已清空出题/评估质量账本（{count} 条记录）。", "ok")
+        return redirect(url_for("dev_quality_home"))
 
     @app.route("/__dev/pilot")
     def dev_pilot_home():

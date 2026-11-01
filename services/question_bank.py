@@ -15,6 +15,7 @@
 import json
 import os
 import re
+import time
 
 import config
 from llm import extract_json, chat
@@ -362,14 +363,34 @@ def _fallback(skeleton: dict, jd_text: str = "") -> dict:
     }
 
 
-def generate(resume_text: str, jd_text: str, n: int = 6) -> list[dict]:
+def generate(
+    resume_text: str, jd_text: str, n: int = 6, collect: dict | None = None
+) -> list[dict]:
     """出题主流程：挑骨架 → 一次批量改写 → 校验 → 补生成一次 → 骨架兜底。
 
     返回顺序与骨架顺序一致，条数恒等于骨架条数；
     模型整次失败（异常/解析不出）时全部退回骨架原文，不让流程崩。
+
+    collect 非 None 时（仅开发者模式）把中间过程填进去：选了哪些骨架、哪些
+    改写在第一轮被校验打回、补生成覆盖几条、最终几条走骨架原文、整次调用
+    是否失败、总耗时。collect=None 时下面的统计代码全部短路，行为与以前一致。
+    注意 collect 是本模块的**出参**，回调方应传一个新的空 dict。
     """
+    stats = collect if isinstance(collect, dict) else None
+    # 只有需要采集时才读时钟；普通用户路径不承担这行开销。
+    t0 = time.perf_counter() if stats is not None else 0.0
+
     skeletons = select_skeletons(resume_text, jd_text, n=n)
     if not skeletons:
+        if stats is not None:
+            stats.update({
+                "skeletons": [],
+                "rejected": [],
+                "retried": 0,
+                "fallback": 0,
+                "call_failed": False,
+                "elapsed_ms": _elapsed_ms(t0),
+            })
         return []
 
     first, call_failed = {}, False
@@ -390,11 +411,17 @@ def generate(resume_text: str, jd_text: str, n: int = 6) -> list[dict]:
     chosen: list[str | None] = [None] * len(skeletons)
     seen: list[str] = []
     failed: list[tuple[int, str]] = []
+    rejected: list[dict] = []
     for index, skeleton in enumerate(skeletons):
-        candidate = first.get(str(skeleton.get("id")))
+        qid = str(skeleton.get("id") or "")
+        candidate = first.get(qid)
         if not candidate:
             chosen[index] = None
             failed.append((index, "模型没有返回这道题"))
+            # 整次调用失败时每一题都会走到这里，那是 call_failed 的信号，
+            # 不是单条骨架被模型跳过；此时不往 rejected 里灌 6 条噪声。
+            if stats is not None and not call_failed:
+                rejected.append({"id": qid, "reason": "模型没有返回这道题"})
             continue
         candidate = fill_placeholders(candidate, skeleton, jd_text)
         ok, reason = validate(candidate, skeleton, seen)
@@ -403,9 +430,16 @@ def generate(resume_text: str, jd_text: str, n: int = 6) -> list[dict]:
             seen.append(candidate)
         else:
             failed.append((index, reason))
+            # 只记第一轮的打回原因：这是「骨架好不好改写」的信号。
+            # 补生成若再次不合格，retried/fallback 已经能说明结果，重复计数
+            # 会让「打回次数」超过「被选中次数」，反而更难解释。
+            if stats is not None:
+                rejected.append({"id": qid, "reason": reason})
 
+    retried = 0
     if failed and not call_failed:
         # 只针对失败的那几条补一次；补生成也失败就落到骨架原文。
+        retried = len(failed)
         try:
             raw2 = chat(
                 REWRITE_PROMPT,
@@ -429,6 +463,7 @@ def generate(resume_text: str, jd_text: str, n: int = 6) -> list[dict]:
                 seen.append(candidate)
 
     results = []
+    fallback_count = 0
     for skeleton, candidate in zip(skeletons, chosen):
         if candidate:
             results.append({
@@ -440,4 +475,20 @@ def generate(resume_text: str, jd_text: str, n: int = 6) -> list[dict]:
             })
         else:
             results.append(_fallback(skeleton, jd_text))
+            fallback_count += 1
+
+    if stats is not None:
+        stats.update({
+            "skeletons": [str(s.get("id") or "") for s in skeletons],
+            "rejected": rejected,
+            "retried": retried,
+            "fallback": fallback_count,
+            "call_failed": bool(call_failed),
+            "elapsed_ms": _elapsed_ms(t0),
+        })
     return results
+
+
+def _elapsed_ms(start: float) -> int:
+    """采集用的毫秒耗时；只在 collect 非 None 时调用。"""
+    return max(0, int(round((time.perf_counter() - start) * 1000)))

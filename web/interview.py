@@ -13,7 +13,7 @@ import time
 
 from flask import jsonify, redirect, render_template, request, session as flask_session, url_for
 
-from services import cache_util, runlog
+from services import cache_util, qaudit, runlog
 from services.interview import FOLLOWUP_LIMITS, init_state
 from services.interview_flow import (
     advance,
@@ -62,16 +62,29 @@ def register(app, deps=None):
         # 同简历 + 同 JD 再次生成必须命中缓存：题目是判定型结果，
         # 重新出题既慢又没有意义，还会把用户已答的内容清掉。
         sid = flask_session.get("sid")
+        # dev 关闭时连空 dict 都不分配，也不改调用链：calculate 仍是原来的两参调用。
+        collect = {} if qaudit.enabled() else None
         t0 = time.time()
+        if collect is None:
+            calculate = lambda: generate_questions(plain, jd)
+        else:
+            calculate = lambda: generate_questions(plain, jd, collect=collect)
         try:
             with runlog.action("questions"):
                 questions, _hit = cache_util.cached(
-                    sid, "questions", (plain, jd), lambda: generate_questions(plain, jd)
+                    sid, "questions", (plain, jd), calculate,
                 )
                 if _hit:
                     runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
         except LLMError as e:
             return _flash_redirect(str(e), "jd_page")
+        # 缓存命中时根本没调 generate，collect 还是空 dict，不能记成一次出题。
+        # 采集/写盘异常一律吞掉：质量统计不能把已经生成好的题目打回上一步。
+        if collect is not None and not _hit:
+            try:
+                qaudit.record_questions(collect)
+            except Exception:
+                pass
         data["questions"] = questions
         data["interview_state"] = init_state(questions)  # 逐题对话状态初始化
         # 模式是会话级偏好：用户切过就一直沿用，没切过默认深度追问。
@@ -210,14 +223,24 @@ def register(app, deps=None):
 
         from llm import LLMError
 
+        # dev 关闭时 collect 为 None：evaluate_answers 内部所有计数短路。
+        collect = {} if qaudit.enabled() else None
         t0 = time.time()
         try:
             # 评估内部可能自己重试一次（两次 chat 调用）——账本按真实模型调用
             # 各记一行，而不是把整段评估合并成一行。
             with runlog.action("evaluate"):
-                report = evaluate_answers(questions, answers)
+                if collect is None:
+                    report = evaluate_answers(questions, answers)
+                else:
+                    report = evaluate_answers(questions, answers, collect=collect)
         except LLMError as e:
             return _flash_redirect(str(e), "interview_start")
+        if collect is not None:
+            try:
+                qaudit.record_evaluate(collect)
+            except Exception:
+                pass
         data["report"] = report
         # 评估成功后自动累积分数轨迹（岗位取 JD 首行）。写轨迹是旁路统计，
         # 失败由 safe_append_trail 静默兜底，绝不影响报告返回。

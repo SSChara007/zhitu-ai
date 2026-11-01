@@ -81,11 +81,15 @@ def collect_answers(questions: list[dict], state: dict, form=None) -> list[dict]
 # 模型只负责改写成针对该候选人、该岗位的具体问法，再由校验挡住跑偏的改写。
 # 这里只保留对外契约（签名与 id/q/category/focus/followup 结构不变），
 # web/、训练场、报告页、e2e 都依赖它。
-def generate_questions(resume_text: str, jd: str) -> list[dict]:
-    """出题：题库打底 + 模型个性化 + 校验兜底。"""
+def generate_questions(resume_text: str, jd: str, collect: dict | None = None) -> list[dict]:
+    """出题：题库打底 + 模型个性化 + 校验兜底。
+
+    collect 原样透传给 question_bank.generate（仅开发者模式传 dict）；
+    默认 None 时调用链与返回值完全不变。
+    """
     from services import question_bank
 
-    questions = question_bank.generate(resume_text, jd, n=6)
+    questions = question_bank.generate(resume_text, jd, n=6, collect=collect)
     # 题库文件损坏时上面只能返回空列表；在这里挡住，避免「零道题」流进面试流程。
     if not questions:
         raise LLMError("面试题库不可用，请检查 knowledge_base/seed_interview_questions.json。", kind="error")
@@ -358,11 +362,18 @@ def generate_model_answer(question: dict, turns: list[dict] | None = None) -> st
     return (raw or "").strip()
 
 
-def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
+def evaluate_answers(
+    questions: list[dict], answers: list[dict], collect: dict | None = None
+) -> dict:
     """评估用户回答，返回结构化报告。失败抛 LLMError。
 
     v3.0 支持多轮（answers 元素可含 turns 列表）；兼容旧单轮（含 answer 字段）。
+
+    collect 非 None 时（仅开发者模式）填入对齐统计：按 id 对齐几道、退回按
+    位置几道、编造 id 丢弃几条、重复 id 几条、补零几道、解析失败重试几次。
+    collect=None 时所有计数短路，调用链和报告内容都不变。
     """
+    stats = collect if isinstance(collect, dict) else None
     if not questions or not answers:
         raise LLMError("缺少面试题目或回答，无法评估。", kind="error")
     qa_text = []
@@ -396,6 +407,10 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
             break
         except LLMError as e:
             last_err = e
+            # 第一次解析失败 → 下面还会再试一次，这条只记「重试过」，
+            # 不区分最终成败（最终失败会抛异常，报告本身不会产生）。
+            if stats is not None and attempt == 0:
+                stats["retried"] = 1
             if attempt == 1:
                 raise
     if data is None:                       # 理论上到不了这里，兜底避免 data=None 崩在下面
@@ -413,24 +428,40 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
             by_id[str(q.get("id"))] = i
     ordered: list = [None] * n
     leftover = []
+    aligned_by_id = 0
+    unknown_id_dropped = 0
+    duplicate_id = 0
+    seen_ids: set[str] = set()
     for item in per_raw:
         raw_id = str(item.get("id") or "").strip()
-        if raw_id and raw_id in by_id:
-            idx = by_id[raw_id]
-            if ordered[idx] is None:
-                ordered[idx] = item
-            # 同一 id 出现两次：第二次丢弃，别覆盖已对齐的那条
-        elif raw_id:
-            # 带了 id 但不在本题列表里（模型编的）→ 直接丢弃。
-            # 若让它进入"按位置补位"队列，就会把分数挂到某道真实题目上。
+        if raw_id:
+            # 同一个 id 第二次出现就当重复丢弃（保留第一条），无论它是不是真 id。
+            if raw_id in seen_ids:
+                duplicate_id += 1
+                continue
+            seen_ids.add(raw_id)
+            if raw_id in by_id:
+                idx = by_id[raw_id]
+                if ordered[idx] is None:
+                    ordered[idx] = item
+                    aligned_by_id += 1
+                else:
+                    # 题目列表本身有重复 id 才会走到这里；同一位置只放一条。
+                    duplicate_id += 1
+            else:
+                # 带了 id 但不在本题列表里（模型编的）→ 直接丢弃。
+                # 若让它进入"按位置补位"队列，就会把分数挂到某道真实题目上。
+                unknown_id_dropped += 1
             continue
-        else:
-            leftover.append(item)   # 完全没带 id：只能退回按位置填
+        leftover.append(item)   # 完全没带 id：只能退回按位置填
+    positional = 0
     for item in leftover:
         for i in range(n):
             if ordered[i] is None:
                 ordered[i] = item
+                positional += 1
                 break
+    zero_filled = sum(1 for item in ordered if item is None)
     per = []
     for i in range(n):
         q = questions[i] if isinstance(questions[i], dict) else {}
@@ -472,4 +503,16 @@ def evaluate_answers(questions: list[dict], answers: list[dict]) -> dict:
         p["comment"] = _humanize(p.get("comment"))
         p["strengths"] = _humanize(p.get("strengths"))
         p["weaknesses"] = _humanize(p.get("weaknesses"))
+
+    if stats is not None:
+        stats.update({
+            "questions": n,
+            "aligned_by_id": aligned_by_id,
+            "positional": positional,
+            "unknown_id_dropped": unknown_id_dropped,
+            "duplicate_id": duplicate_id,
+            "zero_filled": zero_filled,
+            # 上面失败分支可能已经写过 1；成功路径保持 0。
+            "retried": int(stats.get("retried") or 0),
+        })
     return data

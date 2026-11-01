@@ -206,7 +206,7 @@ def register(app, deps=None):
     def _run_questions(task_id, sid, form=None, files=None):
         import thinking
         from llm import LLMError
-        from services import cache_util
+        from services import cache_util, qaudit
         from services.interview import generate_questions, init_state
 
         data = _session_data(sid)
@@ -217,13 +217,27 @@ def register(app, deps=None):
         if not jd:
             raise LLMError("请先粘贴岗位 JD。", kind="error")
         thinking.set_stage(task_id, 1)
+        # dev 关闭时 collect=None，调用链与以前一致；开启时才采集中间过程。
+        collect = {} if qaudit.enabled() else None
+        if collect is None:     # dev 关闭：调用链保持原来的两参版本
+            calculate = lambda: generate_questions(plain, jd)
+        else:
+            calculate = lambda: generate_questions(plain, jd, collect=collect)
         # 缓存命中时跳过真实生成（同简历+同 JD 二次生成直接复用）
         with runlog.action("questions"):
-            data["questions"], _cachedQ = cache_util.cached(sid, "questions", (plain, jd), lambda: generate_questions(plain, jd))
+            data["questions"], _cachedQ = cache_util.cached(
+                sid, "questions", (plain, jd), calculate,
+            )
             if _cachedQ:
                 runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
         if _cachedQ:
             thinking.mark_cached(task_id)
+        elif collect is not None:
+            # 缓存命中没调 generate，不能写一条空记录；写盘失败不影响出题。
+            try:
+                qaudit.record_questions(collect)
+            except Exception:
+                pass
         # 新题目 → 初始化逐题对话状态、失效旧回答/旧报告/旧训练
         data["interview_state"] = init_state(data["questions"])
         data.pop("answers", None)
@@ -235,6 +249,7 @@ def register(app, deps=None):
     def _run_evaluate(task_id, sid, form, files=None):
         import thinking
         from llm import LLMError
+        from services import qaudit
         from services.interview import collect_answers, evaluate_answers
 
         data = _session_data(sid)
@@ -259,8 +274,18 @@ def register(app, deps=None):
 
         thinking.set_stage(task_id, 1)
         data["answers"] = answers
+        collect = {} if qaudit.enabled() else None
         with runlog.action("evaluate"):
-            data["report"] = evaluate_answers(questions, answers)
+            if collect is None:
+                data["report"] = evaluate_answers(questions, answers)
+            else:
+                data["report"] = evaluate_answers(questions, answers, collect=collect)
+        if collect is not None:
+            # 采集是旁路：写盘异常不能把已经生成的报告变成失败任务。
+            try:
+                qaudit.record_evaluate(collect)
+            except Exception:
+                pass
         # 异步评估与同步 /interview/submit 同一口径：成功后累积面试分数。
         # mode/question_count 让汇总能区分「深度追问」与「快速模式」的样本构成。
         safe_append_trail(
