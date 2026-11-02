@@ -36,8 +36,15 @@ def _config_file() -> str:
     return os.path.join(d, "config.json")
 
 
-def save_api_key(key: str) -> None:
-    """保存 API Key 到本机配置文件（仅存本机，不写入源码/云端）。"""
+def save_api_key(key: str, provider: str | None = None) -> None:
+    """保存 API Key 到本机配置文件（仅存本机，不写入源码/云端）。
+
+    provider 可选：网页表单会同时提交「Key 是哪家申请的」。为什么必须一起存：
+    resolve_provider 在没有显式 provider 时默认走 siliconflow，用户粘贴的
+    DeepSeek 官网 Key 会被发到硅基流动，表现为「Key 明明有效却 401」。
+    provider 不传（None/空串）时保持原值不动，兼容旧的单参数调用。
+    非法 provider 忽略并保留原值——宁可不改，也不要把配置写成无法解析的值。
+    """
     key = (key or "").strip()
     if not key:
         return
@@ -48,12 +55,21 @@ def save_api_key(key: str) -> None:
     except Exception:
         cfg = {}
     cfg["api_key"] = key
+    provider = (provider or "").strip().lower()
+    if provider:
+        if provider in PROVIDER_DEFAULTS:
+            cfg["provider"] = provider
+        # else: 非法值忽略，cfg["provider"] 保持原值（可能本来就没有）
     with open(_config_file(), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
 
 def clear_api_key() -> bool:
-    """删除本机保存的 API Key（用于「重置 API Key」入口）。返回是否确实删除过。"""
+    """删除本机保存的 API Key（用于「重置 API Key」入口）。返回是否确实删除过。
+
+    写盘失败必须返回 False：以前 except 后仍 return True，用户看到「已重置」，
+    但明文 Key 还留在 config.json 里——既误导用户，也留下安全隐患。
+    """
     path = _config_file()
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -67,7 +83,7 @@ def clear_api_key() -> bool:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
     except Exception:
-        pass
+        return False
     return True
 
 

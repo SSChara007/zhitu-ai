@@ -72,39 +72,20 @@ def register(app, deps=None):
         if not plain.strip():
             return _flash_redirect("请先上传简历。", "resume_page")
 
-        # 文本长度/文件守卫（与简历一致）：内存解析、类型/大小守卫、超长拒绝、截断提示
-        from resume_parser import (
-            MAX_RESUME_CHARS,
-            MAX_UPLOAD_BYTES,
-            ParseError,
-            extract_docx_text,
-            extract_pdf_text,
-            trunc_note,
-        )
+        # 文本长度守卫（与简历一致）：超长拒绝、截断提示。
+        from resume_parser import MAX_RESUME_CHARS, trunc_note
+        from services.resume_form import JDParseError, parse_jd_upload
 
-        # JD 输入来源二选一：上传的 PDF/Word 文件，或直接粘贴文本（与简历一致：内存解析、类型/大小守卫）
+        # JD 输入来源二选一：上传的 PDF/Word 文件，或直接粘贴文本。
+        # 文件解析（类型/大小/空文件/错误文案）与异步 runner 共用同一个函数，
+        # 避免“同步能传 PDF、异步提示请粘贴”的双路径漂移。
         jd = ""
         if "file" in request.files and request.files["file"].filename:
             f = request.files["file"]
-            fname = f.filename.lower()
-            is_pdf = fname.endswith(".pdf")
-            is_docx = fname.endswith(".docx")
-            if not (is_pdf or is_docx):
-                return _flash_redirect("JD 文件仅支持 .pdf / .docx，请重新上传或直接粘贴。", "jd_page")
-            raw_bytes = f.read()
-            if not raw_bytes:
-                return _flash_redirect("上传的 JD 文件为空，请重新上传。", "jd_page")
-            if len(raw_bytes) > MAX_UPLOAD_BYTES:
-                return _flash_redirect(
-                    f"JD 文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴 JD 文本。",
-                    "jd_page",
-                )
             try:
-                jd = extract_pdf_text(raw_bytes) if is_pdf else extract_docx_text(raw_bytes)
-            except ParseError as e:
+                jd = parse_jd_upload(f, f.read)
+            except JDParseError as e:
                 return _flash_redirect(str(e), "jd_page")
-            except Exception as e:
-                return _flash_redirect(f"JD 文件解析失败：{e}\n（如反复失败，请直接粘贴 JD 文本。）", "jd_page")
         else:
             jd = request.form.get("jd", "").strip()
 

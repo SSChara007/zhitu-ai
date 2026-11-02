@@ -93,10 +93,27 @@
       <li>把 Key 粘贴到下面，点「保存并启动」</li>
     </ol>
     <form action="{{ url_for('api_key_route') }}" method="post">
+      {# Key 和服务商必须成套保存：只存 Key 会让 DeepSeek 官网的 Key 被发到
+         硅基流动，表现为「Key 明明有效却 401」。默认选中当前生效的那家。 #}
+      <p class="hint" style="margin:6px 0 4px">Key 是哪家申请的，就选哪家；选错会连不上。</p>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px">
+        {% for p in provider_options %}
+        <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;line-height:1.5">
+          <input type="radio" name="provider" value="{{ p.key }}" {% if p.key == provider.key %}checked{% endif %}>
+          <span>
+            <strong>{{ p.name }}</strong><br>
+            <span class="hint" style="font-size:.85em">控制台：<a href="{{ p.console_url }}" target="_blank" rel="noopener">{{ p.console_url }}</a></span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
       <input type="text" name="api_key" placeholder="sk-xxxxx..." autocomplete="off" style="max-width:420px">
       <button type="submit" class="btn success">保存并启动</button>
+      {# formaction 只改这一个按钮的提交地址，不影响「保存并启动」。
+         测试使用上面的 Key/服务商但不会保存，适合先确认再落盘。 #}
+      <button type="submit" class="btn secondary" formaction="{{ url_for('api_key_test') }}">先测一下</button>
     </form>
-    <p class="hint" style="font-size:.9em;opacity:.8">Key 只保存在本机 <code>%USERPROFILE%\.zhitu_ai\config.json</code>，不会上传；随时可以在右上角「重置 API Key」清除。</p>
+    <p class="hint" style="font-size:.9em;opacity:.8">「先测一下」只发一次极小的真实请求，不会保存配置。Key 只保存在本机 <code>%USERPROFILE%\.zhitu_ai\config.json</code>，不会上传；随时可以在右上角「重置 API Key」清除。</p>
   </div>
 {% endif %}
 

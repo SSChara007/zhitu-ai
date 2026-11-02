@@ -49,9 +49,13 @@ def register(app, deps=None):
             _SESSIONS[sid] = rec
             return rec["data"]
 
-    def _invalidate_after_resume(data: dict):
-        """更换简历后，下游所有旧结果失效（依赖表集中在 services/session_keys）。"""
-        invalidate(data, "resume")
+    def _invalidate_after_resume(data: dict, sid: str | None = None):
+        """更换简历后，下游所有旧结果失效（依赖表集中在 services/session_keys）。
+
+        sid 非空时顺带清该会话的 LLM 缓存——与同步路由同一口径；仅由真正覆盖
+        了简历正文的调用方传入，避免同内容重跑时白白清缓存。
+        """
+        invalidate(data, "resume", sid=sid)
 
     def _invalidate_after_build(data: dict):
         """问卷生成简历后，下游全部失效（依赖表集中在 services/session_keys）。"""
@@ -122,7 +126,9 @@ def register(app, deps=None):
             )
         data["resume_raw"] = raw
         data["trunc_note"] = trunc_note(len(raw))
-        _invalidate_after_resume(data)
+        # 与同步上传一致：传 sid 才能在换了新简历时把该会话的旧缓存一起清掉；
+        # 否则同 sid 的 extract/diagnose 缓存会继续返回上一份简历的结果。
+        _invalidate_after_resume(data, sid=sid)
         thinking.set_stage(task_id, 1)
         # 缓存命中时跳过真实抽取（同 sid 同简历二次进入直接复用）。
         # 命中分支没有 chat 调用，由这里补记一行 cache_hit；未命中由 llm.chat 记录。
@@ -145,13 +151,22 @@ def register(app, deps=None):
         from services import cache_util
         from services.diagnosis import diagnose
 
+        from services.resume_form import assemble_resume_text
+
         data = _session_data(sid)
-        # resume_view / build_result 的「保存并去诊断」表单会带编辑后的文本，
-        # 与同步路由 resume_update 一致：先覆盖会话中的简历，再以新文本诊断。
-        edited = (form or {}).get("resume_text", "").strip()
+        # resume_view 的「保存并去诊断」提交的是逐字段输入
+        # （name/school/edu_*[]/exp_*[]/...），不是整段 resume_text；页面里的
+        # textarea 反而预填着旧全文。若直接读 resume_text，用户改的字段会被
+        # 旧全文覆盖——页面正常跳转、诊断正常出结果，修改却已静默丢失。
+        # 因此先按同步 /resume/update 的方式逐字段组装；组装为空（如 build_result
+        # 只有整段 textarea）才退回 resume_text 保持兼容。
+        edited = assemble_resume_text(form or {}) or (form or {}).get("resume_text", "").strip()
         if edited:
             data["resume_plain"] = edited
             data["resume_raw"] = edited
+            # 改了简历正文：旧诊断/匹配/题目/报告/训练/范文全部失效。同步路由
+            # 一直这么做，异步此前漏了 → 「改了简历但旧报告还在」。
+            _invalidate_after_resume(data, sid=sid)
         plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
         if not plain:
             raise LLMError("请先上传简历。", kind="error")
@@ -179,13 +194,40 @@ def register(app, deps=None):
         from services import cache_util
         from services.matching import match_jd
 
-        jd = form.get("jd", "").strip()
+        from services.resume_form import JDParseError, parse_jd_upload
+
+        # JD 来源与同步 /jd/match 一致：优先上传文件，其次文本框。
+        # files 是 analyze_start 在请求线程里预先读好的内存字节（后台线程不能再
+        # 碰已被请求关闭的流），解析规则与同步路径共用 parse_jd_upload。
+        finfo = (files or {}).get("file") or {}
+        jd = ""
+        if finfo:
+            try:
+                jd = parse_jd_upload(finfo, lambda: finfo.get("data") or b"")
+            except JDParseError as e:
+                raise LLMError(str(e), kind="error") from e
+        if not jd.strip():
+            jd = form.get("jd", "").strip()
         if not jd:
-            raise LLMError("请粘贴岗位 JD。", kind="error")
+            # 与同步路由文案一致：用户才知道「上传文件也可以」，不会误以为
+            # 只是自己没粘贴。
+            raise LLMError("请上传 JD 文件或直接粘贴岗位 JD。", kind="error")
         data = _session_data(sid)
         plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
         if not plain:
             raise LLMError("请先上传简历。", kind="error")
+        # JD 长度守卫必须与同步 /jd/match 同一口径：超过硬上限直接拒绝（避免
+        # 撑爆 LLM 上下文），超过服务侧截断点时把「截取前 N 字」写进会话，
+        # 由匹配结果页展示，否则异步路径会静默截断、用户毫无感知。
+        from resume_parser import MAX_RESUME_CHARS, trunc_note
+
+        if len(jd) > MAX_RESUME_CHARS:
+            raise LLMError(
+                f"JD 文本过长（{len(jd)} 字，上限 {MAX_RESUME_CHARS} 字）。"
+                "请精简 JD 内容后重试，或将最核心的职责/要求写在前面。",
+                kind="error",
+            )
+        data["trunc_note"] = trunc_note(len(jd))
         thinking.set_stage(task_id, 1)
         # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
         jd_changed = (data.get("jd") or "").strip() != jd.strip()
@@ -240,6 +282,9 @@ def register(app, deps=None):
                 pass
         # 新题目 → 初始化逐题对话状态、失效旧回答/旧报告/旧训练
         data["interview_state"] = init_state(data["questions"])
+        # 与同步 web/interview.py 同一口径：模式是会话级偏好，用户切过就沿用，
+        # 没切过默认深度追问。异步漏写会导致两条路径的会话状态不一致。
+        data.setdefault("followup_mode", "deep")
         data.pop("answers", None)
         data.pop("report", None)
         data.pop("train", None)
@@ -378,7 +423,11 @@ def register(app, deps=None):
                         "error": f"粘贴的简历过长（{len(pasted)} 字，上限 {_rp.MAX_RESUME_CHARS} 字）。请精简后重试。"
                     }, 400
         task_id = thinking.new_task(action)
-        form = dict(request.form)
+        # 用 MultiDict.copy() 而不是 dict()：简历编辑表单里 edu_*[]/exp_*[]/
+        # skills[] 是重复字段，dict() 只会保留最后一个值；后台线程组装正文时
+        # 必须能 getlist() 拿到全部行。copy() 是脱离请求对象的独立快照，后台
+        # 线程读取安全。
+        form = request.form.copy()
         # 立即把上传内容读成内存字节：后台线程里 request.files 的流已被请求关闭，
         # 线程内再 read() 会抛「I/O operation on closed file」（PDF 解析慢、线程晚于
         # 请求结束而必中；docx 偶发）。此处只存只读字节，线程不再碰底层流。

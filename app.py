@@ -252,9 +252,18 @@ def inject_globals():
         "step_states": step_states,
         "has_history": has_history,
         "has_api_key": bool(config.SILICONFLOW_API_KEY),
+        # 截取提示由会话数据决定（简历/JD 超长时写入），匹配结果页等需要展示；
+        # resume_view 仍用显式 render 参数覆盖这里的值。
+        "trunc_note": data.get("trunc_note") or "",
         # 服务商展示信息（名称/控制台地址/申请提示）：首页「没 Key」引导卡片用，
         # 跟着当前服务商走，避免写死某一家把用户引到错误的地方申请 Key。
         "provider": config.provider_info(),
+        # 表单要能选服务商（Key 是哪家申请的），所以同时给两家展示信息；
+        # 当前生效那家由 provider.key 决定默认选中项。
+        "provider_options": [
+            config.provider_info("siliconflow"),
+            config.provider_info("deepseek"),
+        ],
         # 端口从 app.config 读而非模块全局 app_port：pyinstaller/双模块路径下
         # 全局变量可能被 `__main__` 与 `app` 两份各自持有，config 是 Flask 实例
         # 自带的、路由注册到哪个实例就一致；_pick_port 在 __main__ 分支写入。

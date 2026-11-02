@@ -17,6 +17,119 @@ from flask import (
 
 from web.common import unpack_deps
 
+# 「先测一下」的硬上限：用户点按钮是在等一个结果，不是在等 AI 写文章。
+# 15 秒还没回来就按超时失败处理，避免页面长时间转圈。
+_PROBE_TIMEOUT_SECONDS = 15
+# 只要求模型吐一两个 token，验证鉴权/网络即可（不产生可感知的费用）。
+_PROBE_MAX_TOKENS = 8
+
+
+def _connection_error_text(err) -> str:
+    """把 LLMError 收敛成一句用户能照着处理的失败原因。
+
+    kind 比原始 message 稳定：401/余额/网络在 llm._normalize_error 里已经分类过，
+    这里补一个短标签，保证「先测一下」不管走哪条异常路径都说人话。
+    """
+    kind = (getattr(err, "kind", "") or "").strip()
+    raw = str(err).strip()
+    label = {
+        "no_key": "未配置 API Key",
+        "auth": "API Key 无效或未授权（401）",
+        "quota": "账户余额不足或额度已用完",
+        "network": "网络连接失败",
+        "timeout": "连接超时",
+    }.get(kind)
+    if label:
+        # raw 里往往已经有更具体的原因（哪家服务商、怎么重置），保留它。
+        return f"连接失败：{label}。{raw}" if raw and raw not in label else f"连接失败：{label}。"
+    return f"连接失败：{raw}" if raw else "连接失败：未知错误，请稍后重试。"
+
+
+def _probe_connection(tested_key: str, provider: str) -> tuple[bool, str]:
+    """用指定 Key/服务商发一次极小的真实请求，返回 (是否成功, 可读文案)。
+
+    为什么放在后台线程并 join 超时：llm.chat 自带重试与退避，网络半死时一次
+    调用可能远超单次超时；页面必须按时返回，不能把「先测一下」变成永远转圈。
+    临时覆盖 config 模块级配置只在本函数生命周期内有效，结束（含超时后的
+    后台线程收尾）会恢复，绝不写盘——「测一下」不等于「保存」。
+    """
+    import threading
+
+    from llm import LLMError, chat, reset_client
+
+    saved = (
+        config.SILICONFLOW_API_KEY,
+        config.SILICONFLOW_BASE_URL,
+        config.MODEL_NAME,
+        config.PROVIDER,
+        config.LLM_TIMEOUT_SECONDS,
+        config.LLM_MAX_RETRIES,
+    )
+    saved_provider = saved[3]
+    provider = (provider or "").strip().lower()
+    if provider not in config.PROVIDER_DEFAULTS:
+        provider = saved_provider if saved_provider in config.PROVIDER_DEFAULTS else "siliconflow"
+
+    # 同一家服务商沿用当前生效的 base_url/model（尊重环境变量里的自定义端点）；
+    # 换了一家才用该服务商的默认值，否则会把 DeepSeek Key 发到硅基流动地址。
+    if provider == saved_provider:
+        base_url, model = saved[1], saved[2]
+    else:
+        base_url = config.PROVIDER_DEFAULTS[provider]["base_url"]
+        model = config.PROVIDER_DEFAULTS[provider]["model"]
+
+    config.SILICONFLOW_API_KEY = tested_key
+    config.SILICONFLOW_BASE_URL = base_url
+    config.MODEL_NAME = model
+    config.PROVIDER = provider
+    # 本次最多等一次 15s；重试交给「再点一次」，不在页面里叠加重试。
+    config.LLM_TIMEOUT_SECONDS = min(saved[4] or _PROBE_TIMEOUT_SECONDS, _PROBE_TIMEOUT_SECONDS)
+    config.LLM_MAX_RETRIES = 1
+    # 旧客户端是按旧 Key/60s 超时创建的，不重置的话临时配置根本不会生效。
+    reset_client()
+
+    result = {}
+
+    def _work():
+        try:
+            reply = chat(
+                "你是一个连通性测试助手，只用一句话回答。",
+                "你好，请回复：连接正常。",
+                max_tokens=_PROBE_MAX_TOKENS,
+                temperature=0,
+            )
+            result["ok"] = True
+            result["reply"] = (reply or "").strip()
+        except LLMError as e:
+            result["ok"] = False
+            result["text"] = _connection_error_text(e)
+        except Exception as e:  # noqa: BLE001 —— 测试按钮绝不能把页面打成 500
+            result["ok"] = False
+            result["text"] = f"连接失败：{type(e).__name__}: {e}"
+        finally:
+            (
+                config.SILICONFLOW_API_KEY,
+                config.SILICONFLOW_BASE_URL,
+                config.MODEL_NAME,
+                config.PROVIDER,
+                config.LLM_TIMEOUT_SECONDS,
+                config.LLM_MAX_RETRIES,
+            ) = saved
+            reset_client()
+
+    worker = threading.Thread(target=_work, name="api-key-probe", daemon=True)
+    worker.start()
+    worker.join(_PROBE_TIMEOUT_SECONDS)
+    if worker.is_alive():
+        return (
+            False,
+            f"连接超时：{_PROBE_TIMEOUT_SECONDS} 秒内没有收到响应，请检查网络或稍后再试。",
+        )
+    if result.get("ok"):
+        name = config.provider_info(provider)["name"]
+        return True, f"连接正常：{name}（{model}）已可用。"
+    return False, result.get("text") or "连接失败：未知错误，请稍后重试。"
+
 
 def register(app, deps=None):
     """注册系统设置 / 知识库路由。app 为已构造的 Flask 实例。
@@ -50,9 +163,16 @@ def register(app, deps=None):
         - 刷新回首页（此时已可正常使用）
         """
         key = request.form.get("api_key", "").strip()
+        provider = (request.form.get("provider") or "").strip().lower()
         if not key:
             return _flash_redirect("API Key 不能为空。", "index")
-        config.save_api_key(key)
+        # 把「Key 是哪家申请的」和 Key 一起存：只存 Key 的话 resolve_provider
+        # 会默认按硅基流动发请求，DeepSeek 官网的 Key 必然 401。
+        # 旧的单参数调用保持不变（不传 provider 时不动已有服务商）。
+        if provider:
+            config.save_api_key(key, provider)
+        else:
+            config.save_api_key(key)
         config.reload_api_key()
         # llm._get_client() 会按创建时的 Key 缓存客户端；不重置的话，填错 Key 触发 401
         # 后再改成正确的 Key 仍然是 401，直到重启进程。这里必须无条件重置。
@@ -61,19 +181,45 @@ def register(app, deps=None):
         reset_client()
         return _flash_redirect("已保存并启用，开始使用。", "index", category="ok")
 
+    @app.route("/api_key/test", methods=["POST"])
+    def api_key_test():
+        """先测一下：不保存，直接用表单里的 Key/服务商（没填则用当前生效配置）试连。
+
+        治的是「填完不知道对不对」：Key 与服务商选错时，只有真正发一次请求才会
+        暴露 401；让用户在保存前就能看到可读原因，而不是保存后点进功能页才失败。
+        """
+        # 表单值优先，允许「粘贴 Key → 先测 → 再保存」；单独 POST（不带表单）
+        # 也能工作，此时读取当前生效配置。
+        tested_key = request.form.get("api_key", "").strip() or config.SILICONFLOW_API_KEY
+        fallback = config.PROVIDER if config.PROVIDER in config.PROVIDER_DEFAULTS else "siliconflow"
+        provider = (request.form.get("provider") or "").strip().lower() or fallback
+        if provider not in config.PROVIDER_DEFAULTS:
+            provider = fallback
+        ok, message = _probe_connection(tested_key, provider)
+        return _flash_redirect(
+            message, "index", category="ok" if ok else "error"
+        )
+
     @app.route("/api_key/reset")
     def api_key_reset():
         """重置 API Key：删除本机 config.json 中保存的 Key，回到首页重新填写。
 
         解决误填 Key 后没有修改入口的问题：删除后首页会重新显示输入框。
         """
-        config.clear_api_key()
+        cleared = config.clear_api_key()
         config.reload_api_key()
         # 与保存路径同理：环境变量里可能仍有 Key（reload 后非空），但内存里的客户端
         # 还拿着旧的；无条件重置才能保证下一次调用用上当前配置。
         from llm import reset_client
 
         reset_client()
+        if not cleared:
+            # 写盘失败时文件里明文 Key 仍在，不能报「已重置」让用户以为删掉了。
+            return _flash_redirect(
+                "没删掉，请手动删除 %USERPROFILE%\\.zhitu_ai\\config.json 后重试。",
+                "index",
+                category="error",
+            )
         return _flash_redirect("已重置 API Key，请重新填写正确的 Key。", "index", category="ok")
 
     # ---------- 知识库可视化（/kb，普通用户可增改，产品功能） ----------

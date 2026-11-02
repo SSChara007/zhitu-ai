@@ -53,6 +53,8 @@ class TestIndexKeyGuide(unittest.TestCase):
         html = self._home_html("deepseek")
         self.assertIn("DeepSeek 官网", html)
         self.assertIn("https://platform.deepseek.com/api_keys", html)
+        # 当前生效的是 DeepSeek 时，表单默认选中它
+        self.assertIn('value="deepseek" checked', html)
         # 精确断言旧的写死引导语已消失（页面别处出现「硅基流动」不在此列）
         self.assertNotIn("硅基流动的 API Key", html)
 
@@ -60,7 +62,9 @@ class TestIndexKeyGuide(unittest.TestCase):
         html = self._home_html("siliconflow")
         self.assertIn("硅基流动", html)
         self.assertIn("https://cloud.siliconflow.cn/account/ak", html)
-        self.assertNotIn("DeepSeek 官网", html)
+        # 表单现在提供两家单选，另一家的名字一定会出现；这里锁的是「当前引导
+        # 卡片仍指向硅基流动」，以及硅基流动单选项处于选中状态。
+        self.assertIn('value="siliconflow" checked', html)
 
 
 class TestCheckApiKeyCopy(unittest.TestCase):

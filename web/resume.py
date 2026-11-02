@@ -157,64 +157,14 @@ def register(app, deps=None):
         保证对下游诊断/匹配输出格式可互换。
         """
         data = _get_session()
-        edited = request.form.get("resume_text", "").strip()
-        old_plain = (data.get("resume_plain") or "").strip()
-        fields = [
-            ("name", "姓名"),
-            ("phone", "电话"),
-            ("email", "邮箱"),
-            ("school", "学校"),
-            ("major", "专业"),
-            ("degree", "学历"),
-            ("graduation_year", "毕业年份"),
-        ]
-        field_vals = {key: request.form.get(key, "").strip() for key, _ in fields}
-        has_fields = any(field_vals.values())
-        if has_fields:
-            # 逐字段组装，完整镜像 format_plain 的结构，避免丢掉教育/实习/技能。
-            lines = []
-            basic = [f"{label}：{field_vals[key]}" for key, label in fields if field_vals[key]]
-            if basic:
-                lines += ["【基本信息】"] + basic + [""]
+        from services.resume_form import assemble_resume_text
 
-            def _section(title, keys):
-                # keys: 逐行字段名后缀；同一行各字段用下标对齐（与 template 的 [] 名一致）
-                vals = [request.form.getlist(k + "[]") for k in keys]
-                n = max((len(v) for v in vals), default=0)
-                built = []
-                for i in range(n):
-                    parts = []
-                    for k_vals in vals:
-                        if i < len(k_vals) and k_vals[i].strip():
-                            parts.append(k_vals[i].strip())
-                    if parts:
-                        built.append(" | ".join(parts))
-                if built:
-                    lines.append(f"【{title}】")
-                    lines.extend(built)   # 用 extend 而非 +=：避免嵌套函数内被当作局部变量
-                    lines.append("")
-
-            _section("教育背景", ["edu_time", "edu_school", "edu_major"])
-            _section("实习经历", ["exp_time", "exp_org", "exp_role", "exp_detail"])
-            _section("项目经历", ["proj_time", "proj_name", "proj_role", "proj_detail"])
-
-            skills = [s.strip() for s in request.form.getlist("skills[]")]
-            skills = [s for s in skills if s]
-            if skills:
-                lines.append("【技能】")
-                lines.append("、".join(skills))
-                lines.append("")
-
-            summary = request.form.get("summary", "").strip()
-            if summary:
-                lines.append("【自我评价】")
-                lines.append(summary)
-                lines.append("")
-
-            edited = "\n".join(lines)
-            # 这里不再把基本字段写回 structured.basic：下面 invalidate 会把整个
-            # structured 清掉（编辑后的正文才是准的），写回等于立刻被丢弃。
-            # 回溯页对 structured 缺失有兜底，会直接展示编辑后的全文。
+        # 逐字段输入优先；仅当所有字段为空时才用整段 textarea（与异步 runner 共用
+        # 同一份组装逻辑，避免两边再次漂移）。
+        edited = assemble_resume_text(request.form) or request.form.get("resume_text", "").strip()
+        # 这里不再把基本字段写回 structured.basic：下面 invalidate 会把整个
+        # structured 清掉（编辑后的正文才是准的），写回等于立刻被丢弃。
+        # 回溯页对 structured 缺失有兜底，会直接展示编辑后的全文。
         if not edited:
             return _flash_redirect("修改后的简历不能为空。", "resume_extract")
         data["resume_plain"] = edited
