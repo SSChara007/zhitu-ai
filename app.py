@@ -289,6 +289,10 @@ def inject_globals():
         # 不要求每个开发者模板各自传一遍。
         "demo_mode": bool(getattr(config, "DEMO_MODE", False)),
         "is_dev_page": request.path.startswith("/__dev"),
+        # 导航里的链接全部指向开发者端路由。DEV_MODE 关闭时这些路由根本没注册，
+        # 直接在模板里 url_for 会让 /__dev 的 404 页自己报 500；用已注册端点
+        # 作为开关，比再复制一份配置判断更贴近事实。
+        "dev_console_enabled": "dev_opc_home" in app.view_functions,
         "daily_tip": _daily_tip(),  # E5-① 今日一格：每日自动轮换，自包含不读磁盘（exe 内无知识库目录）
         "daily_news": _daily_tips_rotated(),  # 头条轮播序列：今日条排首、其余循环（同上自包含）
     }

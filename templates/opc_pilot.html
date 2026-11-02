@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}试点数据{% endblock %}
 {% block content %}
 <style>
@@ -110,7 +112,7 @@
 <div class="card">
   <div class="pilot-head">
     <div>
-      <h2>📊 试点数据</h2>
+      <h2>试点数据</h2>
       <p class="hint" style="margin:var(--space-1) 0 0">
         我请人试用的效果，能不能支撑「有效」这个结论？<br>
         这里只看分数和次数，不含简历、回答或岗位原文。

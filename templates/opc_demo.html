@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}演示脚本{% endblock %}
 {% block content %}
 <style>
@@ -52,7 +54,7 @@
 <div class="card">
   <div class="demo-head">
     <div>
-      <h2>🎬 演示脚本</h2>
+      <h2>演示脚本</h2>
       <p class="hint" style="margin:6px 0 0">一人公司用 AI 做自迭代：采集 → 筛选 → 自查 → 工单 → 人执行 → 再跑一次。</p>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
@@ -65,8 +67,8 @@
   <div class="demo-timeline">
     <div class="demo-step">
       <div class="demo-time">第 1 步（0:00）</div>
-      <div class="demo-step-title">看工单：系统自己查出来 1 个问题</div>
-      <div class="demo-say">“这是它今天自己查出来的：中文 README 里写的测试数过时了。不是我们事先写好的。”</div>
+      <div class="demo-step-title">看工单：系统自己查出来的问题</div>
+      <div class="demo-say">“这是它今天自己查出来的：两个 README 里写的测试数和文件数都过时了。不是我们事先写好的。”</div>
       <a class="btn" href="{{ url_for('dev_daily_home') }}">跳到 /__dev/daily</a>
     </div>
 
@@ -82,10 +84,16 @@
       <div class="demo-step-title">我把它修掉，再跑一次 → 归零</div>
       <div class="demo-say">“它只负责发现问题，修还是我的事。改掉那个数字，重跑——现在是 0 条。”</div>
       <div class="demo-say" style="color:var(--color-hint)">
-        现场操作：在 README.zh-CN.md 里把 558 改成 571，回到 /__dev/daily 点「立即重跑」。
-        若不想现场改，也可提前改好，直接展示 0 条。
+        现场操作：把 README.zh-CN.md 里的「46 个文件 / 558 条」改成当次实际值
+        （这台机器现在是 48 个文件 / 585 条，以 `unittest` 输出为准）。
+        改完回 /__dev/daily 点「立即重跑」。若不想现场改，也可提前改好，直接展示 0 条。
       </div>
-      <a class="btn" href="{{ url_for('dev_reports_home') }}">跳到 /__dev/reports</a>
+      {# 第 3 步的主按钮必须回 daily：这一拍的目的是「重跑看归零」，
+         而不是去看还没更新的工单。工单作为次按钮，留给观众追问时点。 #}
+      <div class="btn-group">
+        <a class="btn" href="{{ url_for('dev_daily_home') }}">跳到 /__dev/daily 重跑看归零</a>
+        <a class="btn secondary" href="{{ url_for('dev_reports_home') }}">看生成的工单 →</a>
+      </div>
     </div>
 
     <div class="demo-step">
@@ -93,7 +101,9 @@
       <div class="demo-step-title">这个循环已经转了一个月</div>
       <div class="demo-say">“不是摆样子：从 335 条测试涨到 571 条，53 次提交，都是这个闭环转出来的。”</div>
       <div class="demo-say" style="color:var(--color-hint)">
-        数字口径：335 条是 8 步架构重构完成时的基线，571 是当前；提交数 `git rev-list --count HEAD`。
+        数字口径：335 是 8 步架构重构完成时的测试基线（起点不是项目第一天）；
+        571 是上一轮的测试数，当前实际是 585，演示前用 `python -m unittest discover` 取一次真值。
+        提交数用 `git rev-list --count HEAD` 现场取，别背一个旧数字。
       </div>
       <a class="btn" href="{{ url_for('dev_daily_home') }}">跳到 /__dev/daily（点「完整自检」）</a>
     </div>

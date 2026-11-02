@@ -1535,3 +1535,278 @@ tr:hover td { background: rgba(255,255,255,.03); }
   0%, 100% { opacity: .55; transform: scale(.92); }
   50%      { opacity: 1;   transform: scale(1.12); }
 }
+
+/* ==========================================================================
+   开发者端作用域（--dev / --demo）
+   --------------------------------------------------------------------------
+   所有规则都挂在 body.dev-page 下；用户侧页面从不渲染这个类，因此下面
+   字号、语义色与去噪规则不会漏到产品页。此段放在文件末尾，靠作用域而
+   不是靠顺序覆盖全局规则，回头删掉整段即可完整回退。
+   ========================================================================== */
+
+.dev-page {
+  /* 投影字号下限：控制台模板里 38 处 --fs-xs、46 处 --fs-sm 都走这两个
+     变量，改这里即可全局生效，不必逐页改字号。正文/表格在下面单独抬到
+     14px（全局 table 用了写死的 13.5px）。 */
+  --fs-xs: 13px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-hint: 13px;
+  --fs-body: 14px;
+  --fs-card-h2: 23px;
+
+  /* 五色语义：完成 / 运行中 / 有问题 / 失败 / 导航。
+     以前账本绿徽章是青色、流水线又是另一套绿，投影上会被读成两种状态；
+     这里统一成一套，页面只引用变量。 */
+  --dev-done: #34d399;
+  --dev-running: #38bdf8;
+  --dev-warn: #fbbf24;
+  --dev-fail: #f87171;
+  --dev-nav: #22d3ee;
+}
+
+/* —— 顶部导航与演示脊柱 —— */
+/* 顶栏与演示横幅在开发者端不再各自吸顶：否则导航也会落在 top:0，
+   三层 sticky 相互覆盖。导航+脊柱共用一个 sticky 外壳，视觉上只有一条。 */
+/* 产品侧那条隐私横幅在控制台里会被"演示横幅 + 导航"挤成两行，
+   按钮溢出压住正文（实测）。控制台每页都有自己的数据说明，
+   首页还明写"不记提示词、回答、简历或 JD"，所以这里直接不显示。 */
+.dev-page .notice-bar { display: none; }
+.dev-page .topbar { position: static; }
+.dev-page .demo-banner { position: static; }
+.dev-page .dev-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(11, 16, 38, .86);
+  -webkit-backdrop-filter: blur(10px);
+          backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.dev-page .dev-nav {
+  display: flex;
+  flex-wrap: nowrap;              /* 窄屏横向滚动，不折成两排 */
+  overflow-x: auto;
+  gap: 2px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 16px;
+  scrollbar-width: thin;
+}
+.dev-page .dev-tab {
+  flex: 0 0 auto;
+  padding: 12px 14px 10px;
+  border-bottom: 2px solid transparent;  /* 预留高度，切换时不跳 */
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color .15s ease, border-color .15s ease;
+}
+.dev-page .dev-tab:hover { color: var(--text); }
+.dev-page .dev-tab.active {
+  color: var(--primary-dark);
+  border-bottom-color: var(--dev-nav);
+  font-weight: 700;
+}
+.dev-page .dev-spine {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 8px 16px 10px;
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.dev-page .dev-spine-steps {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+.dev-page .dev-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dev-page .dev-step:hover { color: var(--text); }
+.dev-page .dev-step-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .22);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.dev-page .dev-step.active { color: var(--primary-dark); font-weight: 700; }
+.dev-page .dev-step.active .dev-step-dot {
+  border-color: var(--dev-nav);
+  background: var(--dev-nav);
+  color: #06101a;
+  box-shadow: 0 0 10px -2px var(--primary-glow);
+}
+.dev-page .dev-spine-arrow { color: var(--text-muted); font-size: 12px; opacity: .7; }
+.dev-page .dev-spine-nav {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.dev-page .dev-spine-btn { margin: 0; padding: 5px 12px; font-size: 13px; }
+.dev-page .dev-spine-btn.is-disabled {
+  opacity: .35;
+  pointer-events: none;
+}
+@media (max-width: 980px) {
+  /* 窄屏仍保持一行；按钮跟着脊柱一起横向滚动。 */
+  .dev-page .dev-spine { justify-content: flex-start; }
+  .dev-page .dev-spine-nav { margin-left: 0; }
+}
+
+/* —— 字号下限：表格与说明文字 —— */
+.dev-page td { font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.dev-page th { font-size: var(--fs-xs); }
+.dev-page .badge { font-size: var(--fs-xs); }
+.dev-page .hint { font-size: var(--fs-hint); }
+/* 合规条和步骤圆点是共享组件里唯一还低于 13px 的两处；只在 dev 作用域抬，
+   用户侧保持原样。 */
+.dev-page .notice-bar,
+.dev-page .notice-bar strong,
+.dev-page .notice-link { font-size: var(--fs-xs); }
+.dev-page .dev-step-dot { font-size: var(--fs-xs); }
+.dev-page .dev-spine-arrow { font-size: var(--fs-xs); }
+.dev-page .opc-view-head h2 { font-size: var(--fs-card-h2); }
+.dev-page .opc-stat-value,
+.dev-page .quality-stat-value,
+.dev-page .pilot-stat-value,
+.dev-page .pilot-score-main { font-variant-numeric: tabular-nums; }
+/* 旧模板里散落着 11–12px 的说明字/徽标。逐条改模板容易漏，
+   统一在 dev 作用域抬到 13px：投影上再小的字就等于没有。 */
+.dev-page .opc-check-msg,
+.dev-page .opc-stat-sub,
+.dev-page .opc-group-note,
+.dev-page .opc-entry-desc,
+.dev-page .opc-entry-tag,
+.dev-page .opc-ts,
+.dev-page .opc-note,
+.dev-page .opc-graph .node-state,
+.dev-page .opc-graph .graph-legend,
+.dev-page .opc-view-meta,
+.dev-page .opc-intel-src,
+.dev-page .kb-hint,
+.dev-page .kb-id,
+.dev-page .kb-chip,
+.dev-page .kb-num,
+.dev-page .kb-sr-kw,
+.dev-page .kb-sr-sub,
+.dev-page .kb-ferr,
+.dev-page .daily-tip-date,
+.dev-page .daily-tip-num,
+.dev-page .daily-tip-theme,
+.dev-page .daily-news-idx,
+.dev-page .daily-news-cta { font-size: var(--fs-xs); }
+
+/* —— 五色语义统一 —— */
+.dev-page .badge.green { background: rgba(52, 211, 153, .16); color: var(--dev-done); }
+.dev-page .badge.red   { background: rgba(248, 113, 113, .16); color: var(--dev-fail); }
+.dev-page .badge.amber { background: rgba(251, 191, 36, .16); color: var(--dev-warn); }
+.dev-page .badge.blue  { background: rgba(34, 211, 238, .14); color: var(--dev-nav); }
+.dev-page .opc-check .opc-dot {
+  background: var(--dev-done);
+  box-shadow: 0 0 8px rgba(52, 211, 153, .5);
+}
+.dev-page .opc-check.amber .opc-dot {
+  background: var(--dev-warn);
+  box-shadow: 0 0 8px rgba(251, 191, 36, .5);
+}
+.dev-page .opc-check.red .opc-dot {
+  background: var(--dev-fail);
+  box-shadow: 0 0 8px rgba(248, 113, 113, .55);
+}
+.dev-page .opc-table tr.opc-fail td,
+.dev-page .opc-check.red .opc-check-msg { color: var(--dev-fail); }
+.dev-page .flow-node.bad { border-top-color: var(--dev-fail); }
+.dev-page .flow-node.bad .flow-dot {
+  background: var(--dev-fail);
+  box-shadow: 0 0 8px rgba(248, 113, 113, .6);
+}
+/* 成功态提示条统一成绿色；错误态统一成红色。 */
+.dev-page .daily-flash.ok,
+.dev-page .intel-flash.ok,
+.dev-page .quality-flash.ok,
+.dev-page .kbx-flash.ok,
+.dev-page .pilot-flash.ok,
+.dev-page .kbdry-flash.ok,
+.dev-page .ok-box {
+  border-color: rgba(52, 211, 153, .45);
+  background: rgba(52, 211, 153, .08);
+  color: var(--dev-done);
+}
+.dev-page .daily-flash.error,
+.dev-page .intel-flash.error,
+.dev-page .quality-flash.error,
+.dev-page .kbx-flash.error,
+.dev-page .pilot-flash.error,
+.dev-page .kbdry-flash.error {
+  border-color: rgba(248, 113, 113, .5);
+  background: rgba(248, 113, 113, .09);
+  color: var(--dev-fail);
+}
+/* 检查器四态：没判定/有问题用琥珀，通过用绿，报错用红。 */
+.dev-page .daily-check.ok   { border-color: rgba(52, 211, 153, .4);  background: rgba(52, 211, 153, .06); }
+.dev-page .daily-check.warn { border-color: rgba(251, 191, 36, .4);  background: rgba(251, 191, 36, .07); }
+.dev-page .daily-check.bad  { border-color: rgba(248, 113, 113, .45); background: rgba(248, 113, 113, .08); }
+.dev-page .daily-check.skip {
+  border-color: rgba(251, 191, 36, .35);
+  border-style: dashed;
+  background: rgba(251, 191, 36, .05);
+}
+/* 流水线状态条：运行中必须是蓝，和「有问题」的琥珀分开；完成用绿。 */
+.dev-page .pipe-statusbar[data-state="running"] {
+  border-color: rgba(56, 189, 248, .55);
+  background: rgba(56, 189, 248, .08);
+  color: var(--dev-running);
+}
+.dev-page .pipe-statusbar[data-state="done"] {
+  border-color: rgba(52, 211, 153, .5);
+  background: rgba(52, 211, 153, .07);
+  color: var(--dev-done);
+}
+
+/* —— 去噪：卡片与按钮 —— */
+/* 投影上位移/外发光会让人以为页面在动；卡片只留 1px 描边 + 半透明底，
+   hover 只把描边提亮一档。 */
+.dev-page .card {
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  transition: border-color .15s ease;
+}
+.dev-page .card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(34, 211, 238, .30);
+}
+/* 入场扫光在演示投影上偶发闪一下，像掉帧；开发者端统一关掉，
+   主按钮与次按钮看起来都更稳。 */
+.dev-page .btn::after { content: none; animation: none; }
+.dev-page .btn:hover { transform: none; }
+.dev-page .btn:active { transform: none; }
+.dev-page .opc-entry:hover { border-color: rgba(34, 211, 238, .35); background: rgba(34, 211, 238, .05); }

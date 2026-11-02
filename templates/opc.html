@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}开发者端{% endblock %}
 {% block content %}
 <style>
@@ -22,7 +24,9 @@
   .opc-mode-line .opc-dot { width: 8px; height: 8px; }
 
   .opc-preflight {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    /* 180px 时 6 盏灯会在 1160 容器里挤成 5+1，第二行只剩一盏很难看；
+       160px 刚好放下六盏。 */
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     gap: var(--space-2); margin: var(--space-3) 0 var(--space-5);
   }
   .opc-check {
@@ -39,7 +43,9 @@
   .opc-check.amber .opc-dot { background: var(--warn-border); box-shadow: 0 0 8px rgba(245,158,11,.5); }
   .opc-check.red .opc-dot { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,.55); }
   .opc-check-label { font-size: var(--fs-sm); font-weight: 700; color: var(--text); }
-  .opc-check-msg { font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.6; }
+  /* 文件名/路径没有空格，默认不换行会把卡片撑破（实测「报告目录可写」溢出）。 */
+  .opc-check-msg { font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.6;
+                   overflow-wrap: anywhere; word-break: break-word; }
   .opc-check.red .opc-check-msg { color: #fca5a5; }
   .opc-check.amber .opc-check-msg { color: var(--warn-text); }
 
@@ -78,11 +84,14 @@
   .opc-group-head h3 { margin: 0; font-size: var(--fs-lg); }
   .opc-group-head .opc-group-note { font-size: var(--fs-xs); color: var(--color-hint); }
   .opc-entries {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-3); margin-top: var(--space-4);
   }
   @media (max-width: 980px) {
     .opc-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .opc-entries { grid-template-columns: 1fr; }
   }
   .opc-entry {
     display: block; padding: var(--space-4);
@@ -99,7 +108,7 @@
 <div class="card">
   <div class="opc-head">
     <div>
-      <h2>🛠 开发者端</h2>
+      <h2>开发者端</h2>
       <p class="hint" style="margin:6px 0 0">这台机器现在跑得怎么样？哪里出过问题？</p>
       <div class="opc-mode-line"><span class="opc-dot"></span>{% if demo_mode %}演示模式 · 采集/筛选走快照{% else %}开发者端 · 只在 --dev 启动时存在{% endif %}</div>
     </div>
@@ -108,20 +117,8 @@
     </p>
   </div>
 
-  {# 1. 演示预检条：六个状态点 #}
-  <div class="opc-preflight">
-    {% for c in preflight %}
-    <div class="opc-check {{ c.level }}">
-      <span class="opc-dot"></span>
-      <div>
-        <div class="opc-check-label">{{ c.label }}</div>
-        <div class="opc-check-msg">{{ c.message }}</div>
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-
-  {# 2. 三个数字卡：今日调用 / 缓存命中率 / 平均响应 #}
+  {# 1. 三个数字卡：今日调用 / 缓存命中率 / 平均响应。
+     先给结论再给检查项：观众第一眼该看到「转了多少」，而不是六行配置。 #}
   <div class="opc-stats">
     <div class="opc-stat">
       <div class="opc-stat-label">今天调了几次模型</div>
@@ -135,63 +132,51 @@
     </div>
     <div class="opc-stat">
       <div class="opc-stat-label">一次要等多久</div>
-      <div class="opc-stat-value">{% if stats.calls %}{{ stats.avg_ms }}<span style="font-size:15px;font-weight:600"> ms</span>{% else %}—{% endif %}</div>
+      {# 毫秒数字在投屏上读不出量级；超过 1 秒改用「秒」，与其它地方的口径一致。 #}
+      <div class="opc-stat-value">{% if stats.calls %}{{ (stats.avg_ms / 1000)|round(1) }}<span style="font-size:15px;font-weight:600"> 秒</span>{% else %}—{% endif %}</div>
       <div class="opc-stat-sub">平均 {% if stats.calls %}{{ stats.avg_ms }} ms{% else %}—{% endif %} · 最慢 {% if stats.calls %}{{ stats.max_ms }} ms{% else %}—{% endif %}</div>
     </div>
   </div>
 
-  {# 3. 运行账本：失败行标红，缓存行标「命中」 #}
-  <div class="opc-sec-head">
-    <h3>调用记录</h3>
-    <span class="hint">最近 {{ ledger_limit }} 条 · 存在本机 %USERPROFILE%\.zhitu_ai\runlog.jsonl</span>
+  {# 2. 演示预检条：六个状态点。放在数字之后、入口之前：
+     它回答「现在能不能演示」，是入口的附注，不该抢在 KPI 前面。 #}
+  <div class="opc-preflight">
+    {% for c in preflight %}
+    <div class="opc-check {{ c.level }}">
+      <span class="opc-dot"></span>
+      <div>
+        <div class="opc-check-label">{{ c.label }}</div>
+        <div class="opc-check-msg">{{ c.message }}</div>
+      </div>
+    </div>
+    {% endfor %}
   </div>
-  {% if ledger %}
-  <table class="opc-table">
-    <thead>
-      <tr>
-        <th>时间</th><th>做了什么</th><th>花了多久</th><th>结果</th>
-        <th>失败原因</th><th>是否复用</th><th>备注</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for r in ledger %}
-      <tr class="{{ 'opc-fail' if not r.ok else '' }}">
-        <td class="opc-ts">{{ r.ts|replace('T', ' ') }}</td>
-        <td>{{ r.label or r.action }}</td>
-        <td>{{ r.duration_ms }} ms</td>
-        <td>
-          {% if r.ok %}<span class="badge green">成功</span>
-          {% else %}<span class="badge red">失败</span>{% endif %}
-        </td>
-        <td>{{ r.error_kind or '—' }}</td>
-        <td>{% if r.cache_hit %}<span class="badge blue">命中</span>{% else %}—{% endif %}</td>
-        <td class="opc-note">{{ r.note or '' }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="hint" style="margin:var(--space-4) 0">
-    还没有记录。在开发者模式下调用一次模型（诊断、匹配、出题等），这里就会出现一行。
-  </p>
-  {% endif %}
 
-  {# 4. 三个后续子页入口：先占位，后面几块再实现 #}
-    {% if demo_mode %}
+  {# 3. 入口按「先每天转的、再看现状、最后看依据」排：迭代 → 观测 → 数据。
+     调用记录是流水，放最后；首屏先给可点的入口，而不是一张长表。 #}
   <div class="opc-group">
     <div class="opc-group-head">
-      <h3>演示</h3>
-      <span class="opc-group-note">上台时从这里开始，按顺序点，不用记流程</span>
+      <h3>迭代</h3>
+      <span class="opc-group-note">每天转一圈：采集 → 筛选 ∥ 自查 → 出工单</span>
     </div>
     <div class="opc-entries">
-      <a class="opc-entry" href="{{ url_for('dev_demo_script') }}">
-        <div class="opc-entry-title">演示脚本</div>
-        <div class="opc-entry-desc">约 2 分钟的四步时间线：看工单 → 跑流水线 → 修掉 → 归零。照着念即可。</div>
-        <div class="opc-entry-tag" style="color:var(--warn-text)">演示模式专用</div>
-      </a>
+    <a class="opc-entry" href="/__dev/pipeline">
+      <div class="opc-entry-title">迭代流水线</div>
+      <div class="opc-entry-desc">点一下真跑，节点会从灰到黄到绿；筛选和自查是并行的。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/daily">
+      <div class="opc-entry-title">每日工单</div>
+      <div class="opc-entry-desc">今天最该改哪几件事；每条都写清改哪个文件、怎么验证。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/intel">
+      <div class="opc-entry-title">行业动态</div>
+      <div class="opc-entry-desc">抓来的求职/职场信息，只作参考，不会变成代码改动。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
     </div>
   </div>
-  {% endif %}
 
   <div class="opc-group">
     <div class="opc-group-head">
@@ -212,30 +197,6 @@
     <a class="opc-entry" href="/__dev/reports">
       <div class="opc-entry-title">报告与工单</div>
       <div class="opc-entry-desc">翻看每天生成的工单，以及旧流水线留下的历史报告原文。</div>
-      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
-    </a>
-    </div>
-  </div>
-
-  <div class="opc-group">
-    <div class="opc-group-head">
-      <h3>迭代</h3>
-      <span class="opc-group-note">每天转一圈：采集 → 筛选 ∥ 自查 → 出工单</span>
-    </div>
-    <div class="opc-entries">
-    <a class="opc-entry" href="/__dev/pipeline">
-      <div class="opc-entry-title">迭代流水线</div>
-      <div class="opc-entry-desc">点一下真跑，节点会从灰到黄到绿；筛选和自查是并行的。</div>
-      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
-    </a>
-    <a class="opc-entry" href="/__dev/daily">
-      <div class="opc-entry-title">每日工单</div>
-      <div class="opc-entry-desc">今天最该改哪几件事；每条都写清改哪个文件、怎么验证。</div>
-      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
-    </a>
-    <a class="opc-entry" href="/__dev/intel">
-      <div class="opc-entry-title">行业动态</div>
-      <div class="opc-entry-desc">抓来的求职/职场信息，只作参考，不会变成代码改动。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
     </div>
@@ -269,6 +230,81 @@
     </a>
     </div>
   </div>
-</div>
+
+  {% if demo_mode %}
+  <div class="opc-group">
+    <div class="opc-group-head">
+      <h3>演示</h3>
+      <span class="opc-group-note">上台时从这里开始，按顺序点，不用记流程</span>
+    </div>
+    <div class="opc-entries">
+      <a class="opc-entry" href="{{ url_for('dev_demo_script') }}">
+        <div class="opc-entry-title">演示脚本</div>
+        <div class="opc-entry-desc">约 2 分钟的四步时间线：看工单 → 跑流水线 → 修掉 → 归零。照着念即可。</div>
+        <div class="opc-entry-tag" style="color:var(--warn-text)">演示模式专用</div>
+      </a>
+    </div>
+  </div>
+  {% endif %}
+
+  {# 4. 运行账本：失败行标红，缓存行标「命中」。
+     默认只露最近 8 行，避免一屏全是日志；需要时再展开全部。 #}
+  {% set ledger_initial = 8 %}
+  <div class="opc-group">
+    <div class="opc-sec-head">
+      <h3>调用记录</h3>
+      <span class="hint">共 {{ ledger|length }} 条 · 默认显示最近 8 条 · 存在本机 %USERPROFILE%\.zhitu_ai\runlog.jsonl</span>
+    </div>
+    {% if ledger %}
+    <table class="opc-table">
+      <thead>
+        <tr>
+          <th>时间</th><th>做了什么</th><th>花了多久</th><th>结果</th>
+          <th>失败原因</th><th>是否复用</th><th>备注</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in ledger %}
+        <tr class="{{ 'opc-fail' if not r.ok else '' }}"{% if loop.index > ledger_initial %} hidden data-ledger-extra{% endif %}>
+          <td class="opc-ts">{{ r.ts|replace('T', ' ') }}</td>
+          <td>{{ r.label or r.action }}</td>
+          <td>{{ r.duration_ms }} ms</td>
+          <td>
+            {% if r.ok %}<span class="badge green">成功</span>
+            {% else %}<span class="badge red">失败</span>{% endif %}
+          </td>
+          <td>{{ r.error_kind or '—' }}</td>
+          <td>{% if r.cache_hit %}<span class="badge blue">命中</span>{% else %}—{% endif %}</td>
+          <td class="opc-note">{{ r.note or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if ledger|length > ledger_initial %}
+    <button type="button" class="btn secondary" id="opcLedgerToggle"
+            style="margin-top:var(--space-3)" aria-expanded="false">
+      展开全部（共 {{ ledger|length }} 条）
+    </button>
+    <script>
+    (function () {
+      var btn = document.getElementById('opcLedgerToggle');
+      var extras = document.querySelectorAll('[data-ledger-extra]');
+      if (!btn || !extras.length) return;
+      var expanded = false;
+      btn.addEventListener('click', function () {
+        expanded = !expanded;
+        for (var i = 0; i < extras.length; i++) extras[i].hidden = !expanded;
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        btn.textContent = expanded ? '收起（只看最近 8 条）' : '展开全部（共 {{ ledger|length }} 条）';
+      });
+    })();
+    </script>
+    {% endif %}
+    {% else %}
+    <p class="hint" style="margin:var(--space-4) 0">
+      还没有记录。在开发者模式下调用一次模型（诊断、匹配、出题等），这里就会出现一行。
+    </p>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

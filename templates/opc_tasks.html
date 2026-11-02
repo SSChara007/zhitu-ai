@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}任务看板{% endblock %}
 {% block content %}
 <style>
@@ -37,7 +39,7 @@
 <div class="card">
   <div class="tasks-head">
     <div>
-      <h2>🛰 任务看板</h2>
+      <h2>任务看板</h2>
       <div class="hint" style="margin-top:var(--space-1)">按创建时间倒序，最多 20 条 · 10 分钟后自动清理</div>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>

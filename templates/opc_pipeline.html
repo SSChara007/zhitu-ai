@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}迭代流水线{% endblock %}
 {% block content %}
 <style>
@@ -21,15 +23,16 @@
     font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted);
     transition: border-color .2s ease, color .2s ease, background .2s ease;
   }
+  /* 运行中=蓝、完成=绿：和「有问题」的琥珀分开，投影上不用读字也能判断。 */
   .pipe-statusbar[data-state="running"] {
-    border-color: rgba(251,191,36,.55);
-    background: rgba(251,191,36,.08);
-    color: #fbbf24;
+    border-color: rgba(56,189,248,.55);
+    background: rgba(56,189,248,.08);
+    color: var(--dev-running, #38bdf8);
   }
   .pipe-statusbar[data-state="done"] {
-    border-color: rgba(52,211,153,.45);
+    border-color: rgba(52,211,153,.5);
     background: rgba(52,211,153,.07);
-    color: #6ee7b7;
+    color: var(--dev-done, #34d399);
   }
   .pipe-reader {
     margin: var(--space-3) 0 var(--space-4);
@@ -64,28 +67,28 @@
   .pipe-graph.is-live .st-idle .pipe-state-dot { fill: #97a4bd; stroke: #97a4bd; }
   /* 运行中=蓝色：与"有问题"的黄色必须能一眼分开，两者原来都是暖色。 */
   .pipe-graph.is-live .st-running .pipe-frame,
-  .pipe-graph.is-live .st-running .pipe-frame-inner { stroke: #38bdf8; stroke-opacity: .95; }
-  .pipe-graph.is-live .st-running .pipe-accent { fill: #38bdf8; }
-  .pipe-graph.is-live .st-running .pipe-state-dot { fill: #38bdf8; stroke: #38bdf8; fill-opacity: .35; }
+  .pipe-graph.is-live .st-running .pipe-frame-inner { stroke: var(--dev-running, #38bdf8); stroke-opacity: .95; }
+  .pipe-graph.is-live .st-running .pipe-accent { fill: var(--dev-running, #38bdf8); }
+  .pipe-graph.is-live .st-running .pipe-state-dot { fill: var(--dev-running, #38bdf8); stroke: var(--dev-running, #38bdf8); fill-opacity: .35; }
   .pipe-graph.is-live .st-done .pipe-frame,
-  .pipe-graph.is-live .st-done .pipe-frame-inner { stroke: #34d399; stroke-opacity: .8; }
-  .pipe-graph.is-live .st-done .pipe-accent { fill: #34d399; }
-  .pipe-graph.is-live .st-done .pipe-state-dot { fill: #34d399; stroke: #34d399; }
+  .pipe-graph.is-live .st-done .pipe-frame-inner { stroke: var(--dev-done, #34d399); stroke-opacity: .8; }
+  .pipe-graph.is-live .st-done .pipe-accent { fill: var(--dev-done, #34d399); }
+  .pipe-graph.is-live .st-done .pipe-state-dot { fill: var(--dev-done, #34d399); stroke: var(--dev-done, #34d399); }
   /* 有问题（降级 / 部分失败 / 未判定）：琥珀色，介于"完成"和"失败"之间。
      之前这一档被画成绿色，看起来像一切正常。 */
   .pipe-graph.is-live .st-warn .pipe-frame,
-  .pipe-graph.is-live .st-warn .pipe-frame-inner { stroke: #fbbf24; stroke-opacity: .95; }
-  .pipe-graph.is-live .st-warn .pipe-accent { fill: #fbbf24; }
-  .pipe-graph.is-live .st-warn .pipe-state-dot { fill: #fbbf24; stroke: #fbbf24; }
+  .pipe-graph.is-live .st-warn .pipe-frame-inner { stroke: var(--dev-warn, #fbbf24); stroke-opacity: .95; }
+  .pipe-graph.is-live .st-warn .pipe-accent { fill: var(--dev-warn, #fbbf24); }
+  .pipe-graph.is-live .st-warn .pipe-state-dot { fill: var(--dev-warn, #fbbf24); stroke: var(--dev-warn, #fbbf24); }
   .pipe-graph.is-live .st-failed .pipe-frame,
-  .pipe-graph.is-live .st-failed .pipe-frame-inner { stroke: #f87171; stroke-opacity: .95; }
-  .pipe-graph.is-live .st-failed .pipe-accent { fill: #f87171; }
-  .pipe-graph.is-live .st-failed .pipe-state-dot { fill: #f87171; stroke: #f87171; }
+  .pipe-graph.is-live .st-failed .pipe-frame-inner { stroke: var(--dev-fail, #f87171); stroke-opacity: .95; }
+  .pipe-graph.is-live .st-failed .pipe-accent { fill: var(--dev-fail, #f87171); }
+  .pipe-graph.is-live .st-failed .pipe-state-dot { fill: var(--dev-fail, #f87171); stroke: var(--dev-fail, #f87171); }
   /* 节点编号与圆点同色，状态切换时不用 JS 逐个改 fill。 */
-  .pipe-graph.is-live .st-running .pipe-state-dot + text { fill: #38bdf8; }
-  .pipe-graph.is-live .st-warn .pipe-state-dot + text { fill: #fbbf24; }
-  .pipe-graph.is-live .st-done .pipe-state-dot + text { fill: #34d399; }
-  .pipe-graph.is-live .st-failed .pipe-state-dot + text { fill: #f87171; }
+  .pipe-graph.is-live .st-running .pipe-state-dot + text { fill: var(--dev-running, #38bdf8); }
+  .pipe-graph.is-live .st-warn .pipe-state-dot + text { fill: var(--dev-warn, #fbbf24); }
+  .pipe-graph.is-live .st-done .pipe-state-dot + text { fill: var(--dev-done, #34d399); }
+  .pipe-graph.is-live .st-failed .pipe-state-dot + text { fill: var(--dev-fail, #f87171); }
   .pipe-graph.is-live .st-idle .pipe-state-dot + text { fill: #97a4bd; }
 
   /* 「在转」的观感：圆点呼吸。只改 opacity/transform，不触发布局抖动。
@@ -108,7 +111,7 @@
 <div class="card">
   <div class="pipe-head">
     <div>
-      <h2>🔀 迭代流水线</h2>
+      <h2>迭代流水线</h2>
       <p class="hint" style="margin:6px 0 0">
         开发者每天走的一圈：先采集，再筛选和自查并行，最后一起汇成工单。
         它不是用户产品链路，那条七步链在「产品链路」页。
@@ -155,9 +158,12 @@
     <span>查看每个环节的明细：</span>
     <a class="btn secondary" href="{{ url_for('dev_intel_home') }}">采集 / 筛选 → 行业动态</a>
     <a class="btn secondary" href="{{ url_for('dev_daily_home') }}">自查 / 工单 → 每日工单</a>
-    {% if status.ticket.file %}
-    <a class="btn" href="{{ url_for('dev_report_view', filename=status.ticket.file) }}">打开本次工单 →</a>
-    {% endif %}
+    {# 工单链接始终渲染、只切 hidden：脚本跑完后可以直接改 href 显示，
+       不必为了一条链接整页刷新（投影上白屏比少一条链接显眼得多）。 #}
+    <a class="btn" id="pipeTicketLink"
+       href="{{ url_for('dev_report_view', filename=status.ticket.file) if status.ticket.file else '#' }}"
+       data-url-template="{{ url_for('dev_report_view', filename='__TICKET_FILE__') }}"
+       {% if not status.ticket.file %}hidden{% endif %}>打开本次工单 →</a>
   </div>
 </div>
 
@@ -171,6 +177,7 @@
   var line = document.getElementById('pipeStatusLine');
   var graph = document.querySelector('.pipe-graph');
   var initial = document.getElementById('pipeInitialStatus');
+  var ticketLink = document.getElementById('pipeTicketLink');
   var STAGES = ['collect', 'filter', 'selfcheck', 'ticket'];
   var POLL_MS = 700;
   var RETRY_MS = 1500;
@@ -182,7 +189,6 @@
   var inFlight = false;   // 同一时刻只允许一个 status 请求
   var pollTimer = null;   // setTimeout id；用递归 setTimeout 而不是 setInterval
   var tickTimer = null;   // 100ms 本地计时
-  var reloading = false;  // 完成后的刷新只做一次
   // 每个 running 节点的「本地零时刻」。不能用服务端 started_ts 直接减 Date.now()：
   // 客户端时钟快/慢几分钟时，耗时会被算成几百秒。这里只用服务端的 elapsed_s
   // 建立一次基准，之后保持单调，轮询不再重置它。
@@ -247,6 +253,16 @@
       line.dataset.state = 'idle';
     }
   }
+  function updateTicketLink(s) {
+    if (!ticketLink) return;
+    var file = s && s.ticket && s.ticket.file;
+    if (!file) { ticketLink.hidden = true; return; }
+    // 模板里用占位符拼 URL：文件名必须编码，但整页 URL 仍由 url_for 生成，
+    // 这样路由前缀将来调整时不会漏掉。
+    var template = ticketLink.dataset.urlTemplate || '';
+    ticketLink.href = template.replace('__TICKET_FILE__', encodeURIComponent(file));
+    ticketLink.hidden = false;
+  }
   function render(s) {
     state = s || {};
     running = !!state.running;
@@ -277,6 +293,7 @@
     });
     setRunningUi(running);
     updateLine(state);
+    updateTicketLink(state);
     if (running) startTicker(); else stopTicker();
   }
   function startTicker() {
@@ -303,14 +320,12 @@
     if (s && s.running) {
       stopPolling();
       pollTimer = setTimeout(poll, POLL_MS);
-    } else if (!reloading) {
-      // 完成/失败后刷新一次：底部工单链接与服务端时间戳都来自新快照。
-      // 新页面 running=false，不会自动再开轮询，所以不会循环。
-      reloading = true;
-      stopPolling();
-      stopTicker();
-      window.location.reload();
+      return;
     }
+    // 结束时不整页重载：location.reload() 会闪一下白屏，投影上像断线。
+    // render() 已用最后一次快照更新节点、状态条和工单链接，这里只收尾。
+    stopPolling();
+    stopTicker();
   }
   function poll() {
     pollTimer = null;
@@ -332,7 +347,7 @@
       .catch(function () {
         inFlight = false;
         // 临时抖动不立刻放弃：还在跑就隔久一点重试；已经不该跑就恢复按钮。
-        if (running && !reloading) {
+        if (running) {
           stopPolling();
           pollTimer = setTimeout(poll, RETRY_MS);
         } else {

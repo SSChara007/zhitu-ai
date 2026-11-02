@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}产品链路{% endblock %}
 {% block content %}
 <style>
@@ -105,7 +107,7 @@
 <div class="card">
   <div class="flow-head">
     <div>
-      <h2>🧭 产品链路</h2>
+      <h2>产品链路</h2>
       <div class="hint" style="margin-top:var(--space-1)">用户走的七步 · 今天的账本：{{ overview.today }}</div>
       {# 无 JS 时这行只有服务端渲染的时间，但「立即刷新」始终可用；有 JS 时
          每轮轮询会把它换成接口返回的 generated_at。 #}

@@ -347,7 +347,7 @@ def health_card(diagnosis: dict, match: dict) -> str:
             foot_y,
             "口径：左边按诊断结果的问题类别计数（占比 = 该类条数 / 总问题数）；"
             "右边取岗位匹配对 JD 的逐条比对结果。",
-            12,
+            13,
             MUTED,
         )
     )
@@ -481,15 +481,15 @@ def _pipe_rows(node: dict) -> list[tuple[str, float, str, bool, str]]:
         extra_lines = lines[1:]
         note = node.get("note") or ""
 
-    detail_line = (_wrap_lines(detail_text, body_width, 12, 1) or [""])[0]
-    rows.append((detail_line, 12, MUTED, False, "detail"))
+    detail_line = (_wrap_lines(detail_text, body_width, 13, 1) or [""])[0]
+    rows.append((detail_line, 13, MUTED, False, "detail"))
 
     for line in extra_lines:
-        rows.append((line, 12, MUTED, False, ""))
+        rows.append((line, 13, MUTED, False, ""))
     # 备注只在黄/红时用状态色；绿色节点写「未含单元测试」不该看起来像警告。
     note_color = color if level in ("warn", "bad") else MUTED
-    for line in _wrap_lines(note, body_width, 12, 2):
-        rows.append((line, 12, note_color, False, ""))
+    for line in _wrap_lines(note, body_width, 13, 2):
+        rows.append((line, 13, note_color, False, ""))
     return rows[:5]
 
 
@@ -545,7 +545,7 @@ def _pipe_node(key: str, node: dict) -> str:
             x + PIPE_NODE_W - 18,
             y + 42,
             _fmt_elapsed(node.get("elapsed_s")),
-            11.5,
+            13,
             MUTED,
             anchor="end",
             role="elapsed",
@@ -649,8 +649,8 @@ def pipeline_graph(overview: dict, status: dict | None = None) -> str:
         parts.append(
             f'<circle cx="{legend_x + 5}" cy="96" r="5" fill="{color}"/>'
         )
-        parts.append(_txt(legend_x + 16, 100, label, 12, MUTED))
-        legend_x += 24 + len(label) * 12.5 + 20
+        parts.append(_txt(legend_x + 16, 100, label, 13, MUTED))
+        legend_x += 24 + len(label) * 13.5 + 22
 
     # 连线先画，节点盖在上面，箭头不会压住卡片正文。
     parts.append(
@@ -688,7 +688,7 @@ def pipeline_graph(overview: dict, status: dict | None = None) -> str:
     parts.append(
         f'<circle cx="{PIPE_MERGE_X}" cy="{PIPE_MERGE_Y}" r="2.5" fill="{CYAN}"/>'
     )
-    parts.append(_txt(PIPE_MERGE_X, 364, "汇合", 11, CYAN, "bold", "middle"))
+    parts.append(_txt(PIPE_MERGE_X, 362, "汇合", 13, CYAN, "bold", "middle"))
 
     for key in ("collect", "filter", "selfcheck", "ticket"):
         parts.append(_pipe_node(key, nodes[key]))
@@ -706,15 +706,15 @@ def pipeline_graph(overview: dict, status: dict | None = None) -> str:
         f'<circle cx="{end_x}" cy="{end_y + 32}" r="4" fill="{CYAN}"/>'
     )
     parts.append(
-        _txt(end_x, end_y + 52, "流水线终点", 11.5, CYAN, "bold", "middle")
+        _txt(end_x, end_y + 54, "流水线终点", 13, CYAN, "bold", "middle")
     )
 
     parts.append(
         _txt(
             24,
             666,
-            "灰 = 未运行；黄 = 运行中；绿 = 完成；红 = 失败。节点数字都取自真实运行数据。",
-            12,
+            "灰 = 未运行；蓝 = 运行中；绿 = 完成；红 = 失败。节点数字都取自真实运行数据。",
+            13,
             MUTED,
         )
     )

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}知识库预演{% endblock %}
 {% block content %}
 <style>
@@ -73,7 +75,7 @@
 <div class="card">
   <div class="kbdry-head">
     <div>
-      <h2>🧪 知识库预演</h2>
+      <h2>知识库预演</h2>
       <div class="hint" style="margin-top:var(--space-1)">当前文件：<code>{{ filename }}</code></div>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>

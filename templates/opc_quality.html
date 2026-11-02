@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}出题与报告质量{% endblock %}
 {% block content %}
 <style>
@@ -91,7 +93,7 @@
 <div class="card">
   <div class="quality-head">
     <div>
-      <h2>🧭 出题质量与分数核对</h2>
+      <h2>出题质量与分数核对</h2>
       <p class="hint" style="margin:var(--space-1) 0 0">
         题目是怎么生成的？分数有没有配错题？<br>
         这里只记「用了哪道题库题、为什么退回、几个分数」，不记题目原文、简历或回答。

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
+{% block scene_mode %}calm{% endblock %}
 {% block title %}今日待办{% endblock %}
 {% block content %}
 <style>
@@ -44,7 +46,7 @@
 <div class="card">
   <div class="daily-head">
     <div>
-      <h2>🧭 今日待办</h2>
+      <h2>今日待办</h2>
       <div class="hint" style="margin-top:var(--space-1)">生成时间：{{ run.generated_at or '—' }}</div>
     </div>
     <p class="hint" style="margin:0;max-width:360px">
@@ -83,7 +85,10 @@
     {% for name, result in run.results.items() %}
     {# 「没判定」要和「检查过没问题」区分开：前者是灰的 ⊘，不能给绿灯。 #}
     {% set skipped = result.get('skipped') %}
-    <div class="daily-check {{ 'skip' if skipped else ('' if result.ok else 'bad') }}">
+    {# 四态用四色：通过=绿、未判定/有问题=琥珀、报错=红。以前「通过」和
+       「没问题」都是空白样式，投影上分不出到底是查过还是没查。 #}
+    {% set check_state = 'skip' if skipped else ('bad' if not result.ok else ('warn' if result['items'] else 'ok')) %}
+    <div class="daily-check {{ check_state }}">
       <div class="daily-check-title">
         {% if not result.ok %}❌{% elif skipped %}⊘{% elif result['items'] %}⚠️{% else %}✅{% endif %}
         {{ result.title or name }}
@@ -105,9 +110,11 @@
      不让页面上四个绿勾被读成"测试也过了"。 #}
   {% if deep %}
   {% set health = deep.run.results.get('repo_health') %}
+  {# 完整自检同样按四态着色：没结果=未判定（琥珀），出错=红，有问题=琥珀。 #}
+  {% set health_state = 'bad' if health and health.error else ('warn' if (not health or health['items']) else 'ok') %}
   <h3>完整自检（{{ deep.at }} 跑过，用了 {{ deep.elapsed_s }} 秒）</h3>
   <div class="daily-checkers" style="grid-template-columns:1fr">
-    <div class="daily-check {{ 'bad' if health and health['items'] else ('skip' if not health or health.error else '') }}">
+    <div class="daily-check {{ health_state }}">
       <div class="daily-check-title">
         {% if not health or health.error %}❌{% elif health['items'] %}⚠️{% else %}✅{% endif %}
         单元测试 / 版本一致性 / 敏感信息 / 产物泄漏 / TODO / 工作区

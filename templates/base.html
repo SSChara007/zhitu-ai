@@ -8,7 +8,7 @@
   <title>{% if demo_mode and is_dev_page %}[演示] {% endif %}{% block title %}职途 AI{% endblock %} · 职途 AI</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body data-scene="{% block scene_mode %}full{% endblock %}">
+<body data-scene="{% block scene_mode %}full{% endblock %}"{% if is_dev_page %} class="dev-page"{% endif %}>
   {# 演示横幅：固定在控制台所有页面顶部。文案把「哪些是快照、哪些是真跑」
      一次说清，避免观众把真实自查/工单也当成提前准备好的录像。 #}
   {% if demo_mode and is_dev_page %}
@@ -40,6 +40,62 @@
     <a href="{{ url_for('interview_history_page') }}" class="topbar-link">🗂 面试复盘</a>
     {% endif %}
   </header>
+
+  {% if is_dev_page and dev_console_enabled %}
+  {# 开发者端全局导航：十个入口平铺成一条，顺序与首页分组一致。
+     只按 request.path 判断当前页——不要求每个视图额外传 current，
+     少一处要记得同步的状态。 #}
+  {% set _p = request.path %}
+  {# 演示脊柱的当前步：daily=1、pipeline=2、reports=3；daily 页若已经没有
+     待办（merged 为空），说明这一拍是「归零」，高亮第 4 步。其它页不硬指
+     一个步骤（0），避免观众在行业动态页看到「看工单」被莫名点亮。 #}
+  {% set _is_daily = _p.startswith('/__dev/daily') %}
+  {% set _daily_zero = _is_daily and run is defined and run and run.merged is defined and (run.merged|length == 0) %}
+  {% set _step = 4 if _daily_zero else (1 if _is_daily else (2 if _p.startswith('/__dev/pipeline') else (3 if _p.startswith('/__dev/reports') else 0))) %}
+  {% set _spine_links = {1: url_for('dev_daily_home'), 2: url_for('dev_pipeline_home'), 3: url_for('dev_reports_home'), 4: url_for('dev_daily_home')} %}
+  {# 导航与脊柱用同一个 sticky 外壳：它们必须一起粘住，否则滚动时脊柱会被
+     导航盖住或留出一条缝。外壳 sticky 也让顶栏在两排磁贴下不必重复吸顶。 #}
+  <div class="dev-chrome">
+    <nav class="dev-nav" aria-label="开发者端导航">
+      <a class="dev-tab{% if _p == '/__dev' %} active{% endif %}" href="{{ url_for('dev_opc_home') }}">总览</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/flow') %} active{% endif %}" href="{{ url_for('dev_flow_home') }}">产品链路</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/tasks') %} active{% endif %}" href="{{ url_for('dev_tasks_home') }}">任务</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/reports') %} active{% endif %}" href="{{ url_for('dev_reports_home') }}">报告</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">流水线</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/daily') %} active{% endif %}" href="{{ url_for('dev_daily_home') }}">每日工单</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/intel') %} active{% endif %}" href="{{ url_for('dev_intel_home') }}">行业动态</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/quality') %} active{% endif %}" href="{{ url_for('dev_quality_home') }}">出题质量</a>
+      <a class="dev-tab{% if _p == '/__dev/kb' %} active{% endif %}" href="{{ url_for('dev_kb_home') }}">知识库</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/kb/dryrun') %} active{% endif %}" href="{{ url_for('dev_kb_dryrun') }}">预演</a>
+    </nav>
+    {% if demo_mode %}
+    {# 演示脊柱只在 --demo 出现：日常开发不需要「下一步」这种讲稿节奏。 #}
+    <div class="dev-spine">
+      <div class="dev-spine-steps">
+        {% for n, label in [(1, '看工单'), (2, '跑流水线'), (3, '修掉它'), (4, '看归零')] %}
+        <a class="dev-step{% if _step == n %} active{% endif %}"
+           href="{{ _spine_links[n] }}"{% if _step == n %} aria-current="step"{% endif %}>
+          <span class="dev-step-dot">{{ n }}</span>{{ label }}
+        </a>
+        {% if not loop.last %}<span class="dev-spine-arrow" aria-hidden="true">→</span>{% endif %}
+        {% endfor %}
+      </div>
+      <div class="dev-spine-nav">
+        {% if _step > 1 %}
+        <a class="btn secondary dev-spine-btn" href="{{ _spine_links[_step - 1] }}">← 上一步</a>
+        {% else %}
+        <span class="btn secondary dev-spine-btn is-disabled" aria-disabled="true">← 上一步</span>
+        {% endif %}
+        {% if _step >= 1 and _step < 4 %}
+        <a class="btn secondary dev-spine-btn" href="{{ _spine_links[_step + 1] }}">下一步 →</a>
+        {% else %}
+        <span class="btn secondary dev-spine-btn is-disabled" aria-disabled="true">下一步 →</span>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% macro steps_bar(current=0) %}
   {# 顶部 1-5 步骤条：根据会话中已有结果动态支持回溯跳转。
