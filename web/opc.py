@@ -345,11 +345,24 @@ def _flow_overview() -> dict:
                 "note": note,
             }
         )
+
+    # 账本里可能混进产品链之外的动作（例如调用方忘了包 runlog.action，
+    # 模型层就回退成 "llm"）。这些行不属于任何一个节点，但也绝不能从
+    # 页面消失——用户明明跑了流程却看不到任何变化，比看到“未归类”更糟。
+    mapped_actions = {spec["action"] for spec in FLOW_NODES if spec["action"]}
+    unmapped_actions = sorted(
+        action for action in by_action if action not in mapped_actions
+    )
+    unmapped_calls = sum(by_action[action]["calls"] for action in unmapped_actions)
+
     return {
         "nodes": nodes,
         "total_calls": total_calls,
+        "unmapped": {"calls": unmapped_calls, "actions": unmapped_actions},
         "has_rows": bool(today_rows),
         "today": today,
+        # 页面首屏与轮询接口共用同一个时间戳格式；前端只截取 HH:MM:SS。
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
 
 
@@ -1231,6 +1244,38 @@ def register(app, deps=None):
             overview=_flow_overview(),
             dev_mode=config.DEV_MODE,
         )
+
+    @app.route("/__dev/flow/data")
+    def dev_flow_data():
+        """产品链路的轮询数据。
+
+        页面每 3 秒取一次；与首屏共用 _flow_overview()，避免页面看到的
+        聚合口径和接口不一致。dev 关闭时模块本来就不会注册，这里再守一道，
+        防止测试补注册或复用时把账本读进非开发者进程。
+        """
+        if not config.DEV_MODE:
+            abort(404)
+        overview = _flow_overview()
+        response = jsonify(
+            {
+                "today": overview["today"],
+                "total_calls": overview["total_calls"],
+                "nodes": [
+                    {
+                        "key": node["key"],
+                        "calls": node["calls"],
+                        "avg_ms": node["avg_ms"],
+                        "failed": node["failed"],
+                    }
+                    for node in overview["nodes"]
+                ],
+                "unmapped": overview["unmapped"],
+                "generated_at": overview["generated_at"],
+            }
+        )
+        # 账本每秒都可能变；浏览器缓存会让轮询一直拿到第一次的响应。
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     # ---------- 迭代流水线（/__dev/pipeline） ----------
     @app.route("/__dev/pipeline")

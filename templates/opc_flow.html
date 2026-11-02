@@ -69,6 +69,18 @@
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }
+  /* 未归类调用是一行“需要处理”的提示，不是错误：用琥珀色和主链路区分，
+     但不做成大红块——它表示账本里有动作没映射，不代表这次调用失败。 */
+  .flow-unmapped {
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid rgba(251, 191, 36, .38);
+    border-radius: 8px;
+    background: rgba(251, 191, 36, .08);
+    color: #fcd34d;
+    font-size: var(--fs-sm);
+    line-height: 1.7;
+  }
   @media (max-width: 980px) {
     .flow-chain { grid-template-columns: 1fr; }
     .flow-node + .flow-node::before { content: "↓"; left: 50%; top: calc(-1 * var(--space-3) - 2px); transform: translateX(-50%); }
@@ -80,36 +92,176 @@
     <div>
       <h2>🧭 产品链路</h2>
       <div class="hint" style="margin-top:var(--space-1)">用户走的七步 · 今天的账本：{{ overview.today }}</div>
+      {# 无 JS 时这行只有服务端渲染的时间，但「立即刷新」始终可用；有 JS 时
+         每轮轮询会把它换成接口返回的 generated_at。 #}
+      <div class="hint" style="margin-top:var(--space-1)">
+        <span data-role="updated">最后更新 {{ overview.generated_at[11:19] }}</span>
+        · <a href="{{ url_for('dev_flow_home') }}">立即刷新</a>
+      </div>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
 
   <div class="flow-reader">这条链就是产品的全部处理环节；哪一步慢、哪一步出过错，一眼能看到。</div>
 
-  {% if not overview.has_rows %}
-  <div class="flow-empty">今天还没有调用记录。用一次诊断或面试，这里就会亮起来。</div>
-  {% endif %}
+  {# 空态始终留在 DOM 里，由轮询就地显隐；否则第一次有调用后它不会自己消失。 #}
+  <div class="flow-empty" data-role="empty"{% if overview.has_rows %} hidden{% endif %}>今天还没有调用记录。用一次诊断或面试，这里就会亮起来。</div>
 
   {# 无论有没有数据都画完整 7 个节点：空账本时至少能看清产品链长什么样。 #}
   <div class="flow-chain">
     {% for node in overview.nodes %}
 
-      <div class="flow-node {{ node.level }}">
+      <div class="flow-node {{ node.level }}" data-flow-node="{{ node.key }}">
         <div class="flow-node-label"><span class="flow-dot"></span>{{ node.label }}</div>
         {% if node.action_label %}
         {# 「账本动作：简历诊断」这类说明占一整行，七列并排时放不下；挪到悬停提示里。 #}
         <div class="flow-node-alias" title="账本动作：{{ node.action_label }}">{{ node.action_label }}</div>
         {% endif %}
-        <div class="flow-node-stat">今日 {{ node.calls }} 次</div>
+        <div class="flow-node-stat">今日 <span data-role="calls">{{ node.calls }}</span> 次</div>
         <div class="flow-node-sub">
-          平均 {% if node.avg_ms is none %}—{% else %}{{ (node.avg_ms / 1000)|round(1) }} s{% endif %}
-          {% if node.failed %} · <span style="color:#fca5a5">失败 {{ node.failed }}</span>{% endif %}
+          平均 <span data-role="avg">{% if node.avg_ms is none %}—{% else %}{{ (node.avg_ms / 1000)|round(1) }} s{% endif %}</span><span data-role="failed-wrap"{% if not node.failed %} hidden{% endif %}> · <span style="color:#fca5a5">失败 <span data-role="failed">{{ node.failed }}</span></span></span>
         </div>
-        {% if node.note %}<div class="flow-node-note">{{ node.note }}</div>{% endif %}
+        {# 永远渲染这个容器：轮询需要能就地显隐/改写说明，而不是整块重建 DOM。 #}
+        <div class="flow-node-note" data-role="note"{% if not node.note %} hidden{% endif %}>{{ node.note }}</div>
       </div>
     {% endfor %}
   </div>
 
-  <div class="flow-foot">数据来自今日运行账本，{{ overview.total_calls }} 次调用</div>
+  <div class="flow-foot">数据来自今日运行账本，<span data-role="total">{{ overview.total_calls }}</span> 次调用</div>
+
+  {# 未归类调用必须可见：它说明有模型调用没被映射到任何产品环节，
+     静默丢掉会让用户误以为“流程没跑”或“统计坏了”。 #}
+  <div class="flow-unmapped" data-role="unmapped"{% if not overview.unmapped.calls %} hidden{% endif %}>
+    未归类调用：<span data-role="unmapped-calls">{{ overview.unmapped.calls }}</span> 次（action: <span data-role="unmapped-actions">{{ overview.unmapped.actions|join(', ') }}</span>）
+  </div>
 </div>
+
+<script>
+  /* 产品链路自动刷新。
+     用「上一轮结束后再 setTimeout」而不是 setInterval：模型调用落账本有延迟，
+     固定间隔可能在上一个请求还没回来时再发一个，造成重复请求和响应乱序。
+     所有更新都走“值没变就不写 DOM”，避免每 3 秒触发一次无意义的样式重算，
+     也保证不整页刷新、不改变滚动位置。 */
+  (function () {
+    var ENDPOINT = {{ url_for('dev_flow_data')|tojson }};
+    var POLL_MS = 3000;
+    var timer = null;
+    var inFlight = false;
+
+    function setText(el, value) {
+      if (el && el.textContent !== value) el.textContent = value;
+    }
+    function setHidden(el, hidden) {
+      if (el && el.hidden !== hidden) el.hidden = hidden;
+    }
+    function setLevel(node, level) {
+      if (!node || node.classList.contains(level)) return;
+      node.classList.remove('ok', 'bad', 'idle');
+      node.classList.add(level);
+    }
+    function levelOf(calls, failed) {
+      if (!calls) return 'idle';
+      /* 与后端同口径：有成功就是绿；一次成功都没有且有失败才是红。
+         缓存命中行也计入 calls，但同样计入成功，所以 calls - failed > 0 即绿。 */
+      return calls > failed ? 'ok' : 'bad';
+    }
+    function formatAvg(avg) {
+      return (typeof avg === 'number' && isFinite(avg))
+        ? (avg / 1000).toFixed(1) + ' s'
+        : '—';
+    }
+
+    function apply(data) {
+      (data.nodes || []).forEach(function (item) {
+        var node = document.querySelector('[data-flow-node="' + item.key + '"]');
+        if (!node) return;
+        var calls = Number(item.calls) || 0;
+        var failed = Number(item.failed) || 0;
+        setLevel(node, levelOf(calls, failed));
+        setText(node.querySelector('[data-role="calls"]'), String(calls));
+        setText(node.querySelector('[data-role="avg"]'), formatAvg(item.avg_ms));
+        setText(node.querySelector('[data-role="failed"]'), String(failed));
+        setHidden(node.querySelector('[data-role="failed-wrap"]'), failed === 0);
+
+        var note = node.querySelector('[data-role="note"]');
+        if (note) {
+          if (calls > 0) {
+            if (failed > 0 && calls === failed) {
+              setText(note, '今天有失败，还没有成功');
+              setHidden(note, false);
+            } else {
+              setHidden(note, true);
+            }
+          } else if (node.querySelector('.flow-node-alias')) {
+            /* 跨过零点或账本被裁剪后，数字会从有到无：映射节点恢复空态说明。
+               上传节点没有 action_label，保留「只在本机读取文件」的静态说明。 */
+            setText(note, '今天还没用到');
+            setHidden(note, false);
+          }
+        }
+      });
+
+      var unmapped = data.unmapped || {};
+      var unmappedCalls = Number(unmapped.calls) || 0;
+      setText(document.querySelector('[data-role="unmapped-calls"]'), String(unmappedCalls));
+      setText(
+        document.querySelector('[data-role="unmapped-actions"]'),
+        (unmapped.actions || []).join(', ')
+      );
+      setHidden(document.querySelector('[data-role="unmapped"]'), unmappedCalls === 0);
+
+      var total = Number(data.total_calls) || 0;
+      setText(document.querySelector('[data-role="total"]'), String(total));
+      setHidden(
+        document.querySelector('[data-role="empty"]'),
+        total > 0 || unmappedCalls > 0
+      );
+
+      var stamp = String(data.generated_at || '').slice(11, 19);
+      setText(
+        document.querySelector('[data-role="updated"]'),
+        stamp ? '最后更新 ' + stamp : '最后更新 —'
+      );
+    }
+
+    function schedule() {
+      if (timer !== null) clearTimeout(timer);
+      /* 后台标签页不排下一轮：省掉没人看的请求；回到前台时由
+         visibilitychange 立刻补一次，数字不会落后一整个轮询周期。 */
+      timer = document.hidden ? null : setTimeout(poll, POLL_MS);
+    }
+
+    function poll() {
+      timer = null;
+      if (inFlight) return;  // 上一轮未返回就不叠请求，等它收尾后自行续约
+      if (document.hidden) return;
+      inFlight = true;
+      fetch(ENDPOINT, { cache: 'no-store', headers: { 'Accept': 'application/json' } })
+        .then(function (resp) {
+          if (!resp.ok) throw new Error('http ' + resp.status);
+          return resp.json();
+        })
+        .then(apply)
+        .catch(function () {
+          /* 静默失败：接口偶发 500/断网时不往页面刷红字，下一轮继续尝试。 */
+        })
+        .then(function () {
+          inFlight = false;
+          schedule();
+        });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+        return;
+      }
+      /* 回到前台：清掉可能已过期的定时器，立刻拉一次最新账本。 */
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      poll();
+    });
+
+    schedule();
+  })();
+</script>
 {% endblock %}

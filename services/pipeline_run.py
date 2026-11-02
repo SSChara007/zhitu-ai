@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 import config
 from services import demo as demo_service
 from services import intel as intel_service
+from services import runlog
 from services import workplan as workplan_service
 
 STAGES = ("collect", "filter", "selfcheck", "ticket")
@@ -272,10 +273,13 @@ def _run_stage(run_id: str, key: str, fn, *args) -> dict:
 
     finished = time.time()
     result = dict(result)
+    # 阶段函数可以返回 state="warn"，表示"跑完了，但不完全正常"（降级、部分源失败、
+    # 有检查器没判定）。不这样做的话，这些情况都会被画成绿色，等于告诉读者"没事"。
+    final_state = "warn" if str(result.get("state") or "") == "warn" else "done"
     _set_stage(
         run_id,
         key,
-        "done",
+        final_state,
         finished_ts=finished,
         headline=str(result.get("headline") or "完成"),
         detail=str(result.get("detail") or ""),
@@ -667,9 +671,12 @@ def _stage_collect(force: bool) -> dict:
         # 超时是「没抓完」，不是「源挂了」：分开写，才知道该重试还是该删源。
         detail += f"（其中 {timed_out} 个超时）"
 
+    # 有源失败或超时：跑完了，但信息不全 —— 黄色，不是绿色。
+    degraded = len(ok_stats) < len(stats) or timed_out > 0
     return {
         "headline": f"{raw_count} 条",
         "detail": detail,
+        "state": "warn" if degraded else "done",
         "fetched": fetched,
         "intel": None,
         "cached": False,
@@ -727,7 +734,9 @@ def _stage_filter(collected: dict | None) -> dict:
     # 暂停 2.2 秒只是让页面上的「正在打分与摘要」看起来真的在干活；
     # mode=demo 让页面/工单能区分「快照」和「模型摘要」。
     if getattr(config, "DEMO_MODE", False) or collected.get("snapshot"):
-        summaries, _model_error = intel_service.summarize([])  # 暂停 2.2 秒
+        # 这里只暂停、不调模型；仍标上 intel，保持两条分支的上下文一致。
+        with runlog.action("intel"):
+            summaries, _model_error = intel_service.summarize([])  # 暂停 2.2 秒
         payload = demo_service.cache_payload(summaries)
         fetched = collected.get("fetched") or {}
         if fetched.get("sources"):
@@ -762,7 +771,10 @@ def _stage_filter(collected: dict | None) -> dict:
     summaries: list[dict] = []
     model_error = ""
     if candidates:
-        summaries, model_error = intel_service.summarize(candidates)
+        # 给筛选阶段的模型调用一个明确动作名。否则 llm.chat 会回退记成 "llm"，
+        # 产品链页无法把它归到任何节点，等于这次调用从画面上消失了。
+        with runlog.action("intel"):
+            summaries, model_error = intel_service.summarize(candidates)
 
     fallback = bool(candidates) and not summaries
     if fallback:
@@ -799,6 +811,8 @@ def _stage_filter(collected: dict | None) -> dict:
         "intel": payload,
         "mode": mode,
         "fallback": fallback,
+        # 规则降级 = 跑完了但模型没成功，画黄色而不是绿色。
+        "state": "warn" if fallback else "done",
         "error": model_error if fallback else "",
     }
 
@@ -836,6 +850,8 @@ def _stage_selfcheck() -> dict:
         # 一个检查器都没给出结果时，「问题 0 条」是彻头彻尾的假绿。
         raise _StageFailure("全部检查器出错", error or "自查没有产生任何检查器结果", headline="自查失败")
 
+    # 有检查器没判定 / 出错 → 黄色：自查跑完了，但结论不完整。
+    degraded = bool(failed) or bool(summary["skipped"])
     return {
         "headline": summary["headline"],
         "detail": summary["detail"],
@@ -844,6 +860,7 @@ def _stage_selfcheck() -> dict:
         "problems": summary["problems"],
         "failed_checkers": len(failed),
         "skipped_checkers": len(summary["skipped"]),
+        "state": "warn" if degraded else "done",
     }
 
 

@@ -283,7 +283,9 @@ class PipelineRunTestCase(unittest.TestCase):
                 mock.patch.object(intel_service, "summarize", return_value=([], "模型超时")):
             status = self._run_with(real=("_stage_collect", "_stage_filter"))
 
-        self.assertEqual(status["stages"]["filter"]["state"], "done")
+        # 规则兜底不是"完成得漂亮"：状态是 warn（黄），前端据此显示"有问题"。
+        # 之前这里断言 done，等于把这个降级画成了绿色。
+        self.assertEqual(status["stages"]["filter"]["state"], "warn")
         self.assertIn("规则", status["stages"]["filter"]["detail"])
         self.assertEqual(status["stages"]["filter"]["headline"], "最终 1 条")
 

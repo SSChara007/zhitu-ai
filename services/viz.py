@@ -378,15 +378,19 @@ PIPE_LEVEL_COLOR = {
 }
 # 运行状态只有四种；颜色与 level 分开，是因为「有降级」可以是 done，
 # 但旧静态图仍要沿用 warn 的琥珀色。
+# 运行中改用蓝色：#38bdf8 与琥珀（有问题）在暗底上一眼能分开，
+# 之前两者都是暖色，节点在转的时候分不清"还在跑"还是"跑完但有问题"。
 PIPE_STATE_COLOR = {
     "idle": MUTED,
-    "running": AMBER,
+    "running": "#38bdf8",
     "done": GREEN,
+    "warn": AMBER,
     "failed": RED,
 }
 PIPE_LEVEL_STATE = {
     "ok": "done",
-    "warn": "done",
+    # 降级/部分失败不再是"完成"：画成黄色，读者才知道这一步没完全正常。
+    "warn": "warn",
     "bad": "failed",
     "idle": "idle",
 }
@@ -631,9 +635,12 @@ def pipeline_graph(overview: dict, status: dict | None = None) -> str:
     )
 
     # 图例：颜色含义直接写在图上，不要求读者去翻其它页面。
+    # 五档：绿=完成、蓝=运行中、黄=有问题（降级/未判定）、红=失败、灰=还没跑。
+    # "运行中"原来和"降级"共用琥珀色，转起来时分不清是在跑还是出了问题。
     legend = (
-        (GREEN, "完成 / 正常"),
-        (AMBER, "运行中 / 降级"),
+        (GREEN, "完成"),
+        ("#38bdf8", "运行中"),
+        (AMBER, "有问题"),
         (RED, "失败"),
         (MUTED, "还没跑"),
     )

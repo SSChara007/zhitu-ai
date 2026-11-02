@@ -131,15 +131,17 @@ class TestFlow(OpcExtraTestCase):
         runlog.record("match", duration_ms=200, ok=False)
 
         html = self._html("/__dev/flow")
+        # 数字现在各自带 data-role 标记（供前端就地更新），文本断言先去掉标签。
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html))
 
         self.assertIn("这条链就是产品的全部处理环节", html)
         self.assertIn("简历诊断", html)   # 账本动作中文名
         self.assertIn("岗位匹配", html)
-        self.assertIn("今日 2 次", html)
-        self.assertIn("平均 0.1 s", html)  # 诊断平均耗时（七列并排后用秒，保留一位小数）
-        self.assertIn("今日 1 次", html)
-        self.assertIn("失败 1", html)     # 匹配的失败次数
-        self.assertIn("数据来自今日运行账本，3 次调用", html)
+        self.assertIn("今日 2 次", text)
+        self.assertIn("平均 0.1 s", text)  # 诊断平均耗时（七列并排后用秒，保留一位小数）
+        self.assertIn("今日 1 次", text)
+        self.assertIn("失败 1", text)     # 匹配的失败次数
+        self.assertIn("数据来自今日运行账本，3 次调用", text)
         # 上传简历不是模型调用，不能凭空显示成红/绿。
         self.assertIn("只在本机读取文件，不调用模型", html)
 

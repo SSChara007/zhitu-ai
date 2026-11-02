@@ -62,20 +62,28 @@
   .pipe-graph.is-live .st-idle .pipe-frame-inner { stroke: #97a4bd; stroke-opacity: .45; }
   .pipe-graph.is-live .st-idle .pipe-accent { fill: #97a4bd; }
   .pipe-graph.is-live .st-idle .pipe-state-dot { fill: #97a4bd; stroke: #97a4bd; }
+  /* 运行中=蓝色：与"有问题"的黄色必须能一眼分开，两者原来都是暖色。 */
   .pipe-graph.is-live .st-running .pipe-frame,
-  .pipe-graph.is-live .st-running .pipe-frame-inner { stroke: #fbbf24; stroke-opacity: .95; }
-  .pipe-graph.is-live .st-running .pipe-accent { fill: #fbbf24; }
-  .pipe-graph.is-live .st-running .pipe-state-dot { fill: #fbbf24; stroke: #fbbf24; fill-opacity: .35; }
+  .pipe-graph.is-live .st-running .pipe-frame-inner { stroke: #38bdf8; stroke-opacity: .95; }
+  .pipe-graph.is-live .st-running .pipe-accent { fill: #38bdf8; }
+  .pipe-graph.is-live .st-running .pipe-state-dot { fill: #38bdf8; stroke: #38bdf8; fill-opacity: .35; }
   .pipe-graph.is-live .st-done .pipe-frame,
   .pipe-graph.is-live .st-done .pipe-frame-inner { stroke: #34d399; stroke-opacity: .8; }
   .pipe-graph.is-live .st-done .pipe-accent { fill: #34d399; }
   .pipe-graph.is-live .st-done .pipe-state-dot { fill: #34d399; stroke: #34d399; }
+  /* 有问题（降级 / 部分失败 / 未判定）：琥珀色，介于"完成"和"失败"之间。
+     之前这一档被画成绿色，看起来像一切正常。 */
+  .pipe-graph.is-live .st-warn .pipe-frame,
+  .pipe-graph.is-live .st-warn .pipe-frame-inner { stroke: #fbbf24; stroke-opacity: .95; }
+  .pipe-graph.is-live .st-warn .pipe-accent { fill: #fbbf24; }
+  .pipe-graph.is-live .st-warn .pipe-state-dot { fill: #fbbf24; stroke: #fbbf24; }
   .pipe-graph.is-live .st-failed .pipe-frame,
   .pipe-graph.is-live .st-failed .pipe-frame-inner { stroke: #f87171; stroke-opacity: .95; }
   .pipe-graph.is-live .st-failed .pipe-accent { fill: #f87171; }
   .pipe-graph.is-live .st-failed .pipe-state-dot { fill: #f87171; stroke: #f87171; }
   /* 节点编号与圆点同色，状态切换时不用 JS 逐个改 fill。 */
-  .pipe-graph.is-live .st-running .pipe-state-dot + text { fill: #fbbf24; }
+  .pipe-graph.is-live .st-running .pipe-state-dot + text { fill: #38bdf8; }
+  .pipe-graph.is-live .st-warn .pipe-state-dot + text { fill: #fbbf24; }
   .pipe-graph.is-live .st-done .pipe-state-dot + text { fill: #34d399; }
   .pipe-graph.is-live .st-failed .pipe-state-dot + text { fill: #f87171; }
   .pipe-graph.is-live .st-idle .pipe-state-dot + text { fill: #97a4bd; }
