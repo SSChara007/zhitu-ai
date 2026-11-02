@@ -80,7 +80,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 7. **Python 装在盘根 `D:\python.exe`**：`sys.prefix` 会算成 `D:`（缺反斜杠），site-packages 变成驱动器相对路径 `D:Lib\site-packages`。只要当前目录在 D 盘，`python app.py` 就报 `ModuleNotFoundError: No module named 'flask'`。
    已在项目根目录加 `sitecustomize.py` 自动补绝对路径（正常安装的 Python 上是空操作）。**根治办法**：把 Python 装进普通目录（`D:\Python314`）。
-8. **`.gitignore` 里 `docs/*` 只放行 `HANDOFF.md`、`RELEASE.md` 和 `screenshots/`**：往 `docs/` 放新文档前必须先在忽略规则里加白名单，否则文件被静默忽略、commit 里根本不会出现。**本次新增的 `docs/ARCHITECTURE.md` 目前还没有加白名单**，提交前记得补 `!docs/ARCHITECTURE.md`。
+8. **`.gitignore` 里 `docs/*` 只放行 `HANDOFF.md`、`RELEASE.md` 和 `screenshots/`**：往 `docs/` 放新文档前必须先在忽略规则里加白名单，否则文件被静默忽略、commit 里根本不会出现。`docs/ARCHITECTURE.md` 已加白名单 `!docs/ARCHITECTURE.md`；新增文档照办。
 9. **打包产物不要留在源码目录**：`dist/`、`build/`、`*.zip` 体积大。统一放 `D:\builds\zhitu-ai\`，源码目录只留代码和文档。
 10. **PDF 中文靠系统字体**：reportlab 找不到宋体/雅黑（Linux 上 Droid/Noto）就退回 Helvetica，中文变方块。打包 exe 不解决这个，取决于目标机器字体。
 11. **别用推理模型**：硅基流动的 V3.2 / R1、DeepSeek 官网的 `deepseek-v4-pro` 都带思考链，单步 40–100 秒，会直接冲垮交互。当前默认：硅基 `deepseek-ai/DeepSeek-V3`、官网 `deepseek-flash`（`config.PROVIDER_DEFAULTS`）。
@@ -94,6 +94,34 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 16. **旧的 OPC 流水线（抓 RSS 的 4 个 Agent 版）不在仓库里**：2026-10 开源清理时按 `.gitignore` 的“内部文件”规则排除，从未进过 git。原始代码只在 `zhitu-ai.zip` 备份里；新版仓库驱动工单是 `tools/workplan.py`，不要指望 `opc_pipeline.py`。
 17. **换模型服务商要重调 `max_tokens`**：DeepSeek 官网 `deepseek-flash` 在 `max_tokens=700` 时对“诊断/匹配”这类长 JSON 提示词**直接返回空串**（不报错），表现为“AI 结果解析失败”或页面静默跳回上一步。已把 diagnosis/matching 提到 1800、面试出题 1600、**评估报告 2600**；`llm.chat()` 另有兜底：空响应或 JSON 结尾不完整时自动把预算翻倍（最多 4000）重试一次。
 18. **评估报告曾经是最慢的一步（41 秒），已治**：原因是提示词要求 6 题各给 200 字范文，一次吐 2000+ token。现在范文改成「点开再生成」（`POST /report/answer/<qid>`，结果缓存在会话），报告降到约 10–15 秒，点开单题约 5 秒。改这条链路时注意：`EVAL_PROMPT` 里已经明确要求**不要**输出 `model_answer`，别又加回去。
+
+### 4.4 开发者端（本周新增）
+
+19. **两条流水线不是一回事，别混着说。**
+    `/__dev/flow` 是**产品链路**（用户走的七步，数据来自运行账本）；
+    `/__dev/pipeline` 是**迭代流水线**（采集 → 筛选 ∥ 自查 → 工单，会真跑）。
+    迭代流水线**有分叉**：② 筛选与 ③ 自查并行，同时汇入 ④ 工单。测试会断言"指向工单的边来自这两条"，
+    谁把它画回一条直线，测试就红。
+20. **流水线状态只存在进程内存里。**
+    `services/pipeline_run.py` 的 `_STATE` 在重启后清空，页面会回到"今天还没跑过"，但工单文件还在
+    `opc_reports/` 里。要持久化得另做，别指望它跨重启记住"上次跑到哪"。
+21. **「完整自检」在测试里跑会让测试套件递归跑自己。**
+    它内部会 `python -m unittest discover`，而被测的正是这个套件——实测一次 301 秒。
+    测试里必须设 `ZT_FAST_HEALTH=1` 跳过跑测试那一步；控制台按钮不受影响。
+22. **`/__dev/pipeline` 的运行表单必须带 `data-stream="1"`。**
+    否则全局表单拦截器会叠一个「AI 正在分析中…」的转圈，挡住按钮、还让人以为在等模型。
+    这个属性是"跳过全局提交拦截"的既有开关。
+23. **抓取源必须实测，不能凭"看起来是个 RSS 地址"就写进默认值。**
+    The Muse 的 feed 现在返回 HTML 页面，而 **HTML 是良构 XML**，解析器照样能解析成功、得到 0 条，
+    于是显示"抓取成功 0 条"——最坑的失败形态。现在 `parse_feed` 校验根元素必须是 `rss`/`feed`/`rdf`，
+    不是就明确报"不是 RSS/Atom 内容"。换源时先用 `/__dev/intel` 的「先测一下」验一遍。
+24. **`pipeline_graph` 的画布高度不是自由的。**
+    底部有一行脚注在 y=666，画布砍到 660 就会把它切掉一半。改布局时先算清最靠下的元素坐标
+    （`max(y)`），别只看节点。
+25. **用 CDP 脚本操作浏览器时，`ws.onopen = fn` 有竞态。**
+    如果 socket 在赋值之前就已 OPEN，`onopen` 永远不会触发，脚本静默挂死（我这周挂过两次）。
+    一律 `if (ws.readyState !== 1) await new Promise(r => ws.addEventListener("open", r));`，
+    并给脚本加超时看门狗。
 
 ## 五、隐私与合规红线（发布前逐条核对）
 

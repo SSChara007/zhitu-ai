@@ -173,6 +173,32 @@ graph TD
 | `static/css/style.css` | 1509 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
 | `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
 
+### 4.6 开发者端：两条流水线（别混）
+
+启动时加 `--dev` 或 `ZT_DEV=1` 才会注册 `/__dev`，关闭时连模块都不 import（404）。里面有两条**不同**的流水线：
+
+**① 产品链路 `/__dev/flow`** —— 用户实际走的七步：
+上传 → 解析 → 诊断 → 岗位匹配 → 出题 → 面试评估 → 简历优化。
+数据来自运行账本（`runlog.jsonl`）里按动作聚合的今日调用次数与耗时；不调模型、不读网络。
+
+**② 迭代流水线 `/__dev/pipeline`** —— 开发者每天跑的一圈，**有分叉**：
+
+```
+        ① 采集 ──→ ② 筛选 ──┐
+                              ├──→ ④ 工单
+        ③ 自查 ───────────────┘
+```
+
+- ② 与 ③ **并行**，互不依赖；④ 必须等两边都结束
+- 状态机在 `services/pipeline_run.py`：后台线程 + `ThreadPoolExecutor(2)`，
+  每个节点有 `idle / running / done / failed` 四态，前端每 700ms 轮询 `/__dev/pipeline/status` 就地改 SVG
+- ① 抓取（`services/intel.py`，公开求职/职场 RSS，仅开发者端）、② 规则打分 + 一次模型摘要、
+  ③ 四个检查器（+ 可选完整自检）、④ 合成 Markdown 落 `opc_reports/`
+- 情报**只作参考**进工单，不进入行动表
+
+> 画图时最容易犯的错：把 ①→②→③→④ 画成一条线。测试会断言"指向工单的边来自筛选与自查两条"，
+> 改回直线就会红。
+
 ## 五、数据落盘位置
 
 默认目录：`%USERPROFILE%\.zhitu_ai\`（Windows）或 `~/.zhitu_ai/`（macOS / Linux）。自动化测试可用 `ZT_DATA_DIR` 整体改到临时目录。

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -276,7 +277,12 @@ class TestRefreshOffline(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "intel_cache.json")))
         self.assertFalse(result["ok"])
 
-    def test_fetch_all_reads_local_file_url_offline(self):
+    def test_fetch_all_rejects_file_url_as_unsafe(self):
+        """file:// 现在是明确拒绝的：读本机文件不能算「抓公开信息源」。
+
+        真实联网的解析路径由 test_intel_sources 里的本地 http.server 覆盖；
+        这里验证配置里混入 file:// 时，单源失败而整个阶段仍能返回结构化结果。
+        """
         feed = os.path.join(self.tmp, "feed.xml")
         with open(feed, "w", encoding="utf-8") as f:
             f.write(RSS_SAMPLE)
@@ -286,9 +292,9 @@ class TestRefreshOffline(unittest.TestCase):
         result = intel.fetch_all()
 
         self.assertEqual(result["mode"], "live")
-        self.assertEqual(result["sources"][0]["ok"], True)
-        self.assertEqual(result["sources"][0]["count"], 2)
-        self.assertTrue(all(row["source"] == "Local" for row in result["items"]))
+        self.assertFalse(result["sources"][0]["ok"])
+        self.assertIn("http", result["sources"][0]["error"])
+        self.assertEqual(result["items"], [])
 
     def test_broken_sources_config_falls_back_to_defaults(self):
         with open(os.path.join(self.tmp, "intel_sources.json"), "w", encoding="utf-8") as f:
@@ -443,6 +449,120 @@ class TestDevOff(unittest.TestCase):
             self.assertEqual(lines, ["404", "False"])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestSsrfAndFetchSafety(unittest.TestCase):
+    """抓取层的安全边界：SSRF、重定向、XML 声明与阶段超时。
+
+    这里直接测 _validate_url/_read_url，不启动页面；需要「公网」的用例
+    统一替换 _resolve_addresses，避免测试依赖真实 DNS。
+    """
+
+    def test_rejects_loopback_private_and_metadata_targets(self):
+        for url in (
+            "http://127.0.0.1:5000/feed",
+            "http://localhost:8000/feed",
+            "http://10.0.0.5/feed",
+            "http://192.168.1.1/feed",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[::1]/feed",
+            "http://0.0.0.0/feed",
+            "http://metadata.google.internal/computeMetadata/v1/",
+            "http://intranet.local/feed",
+        ):
+            with self.subTest(url=url):
+                self.assertIn(
+                    "本机或内网",
+                    intel._validate_url(url),
+                    "内网目标必须在发出请求前被拒绝",
+                )
+
+    def test_ipv4_mapped_ipv6_is_treated_as_its_ipv4_address(self):
+        # ::ffff:127.0.0.1 在 ipaddress 里既不是 loopback 也不是 private，
+        # 不拆开内嵌 IPv4 就会被当成公网地址。
+        self.assertTrue(intel._blocked_address("::ffff:127.0.0.1"))
+        self.assertTrue(intel._blocked_address("::ffff:10.0.0.5"))
+        self.assertFalse(intel._blocked_address("::ffff:93.184.216.34"))
+
+    def test_accepts_public_host_when_every_address_is_public(self):
+        with mock.patch.object(
+            intel, "_resolve_addresses", return_value=["93.184.216.34"]
+        ):
+            self.assertEqual(intel._validate_url("https://example.com/feed"), "")
+
+    def test_rejects_when_dns_resolution_fails(self):
+        with mock.patch.object(
+            intel, "_resolve_addresses", side_effect=OSError("dns unavailable")
+        ):
+            self.assertIn("无法解析", intel._validate_url("https://no-such.invalid/"))
+
+    def test_rejects_when_any_resolved_address_is_internal(self):
+        with mock.patch.object(
+            intel,
+            "_resolve_addresses",
+            return_value=["93.184.216.34", "10.0.0.5"],
+        ):
+            self.assertIn(
+                "本机或内网", intel._validate_url("https://mixed.example/feed")
+            )
+
+    def test_rejects_file_scheme(self):
+        self.assertIn("http", intel._validate_url("file:///C:/Windows/win.ini"))
+
+    def test_redirect_to_loopback_is_rejected_before_following(self):
+        def address_for(host, port):
+            # 第一跳是公网（放行），第二跳是 IP 字面量，应被 _blocked_address 拦下。
+            return ["93.184.216.34"] if host == "example.com" else [host]
+
+        with mock.patch.object(intel, "_resolve_addresses", side_effect=address_for), \
+                mock.patch.object(
+                    intel,
+                    "_open_once",
+                    return_value=(None, "http://127.0.0.1:5000/feed"),
+                ) as opener:
+            with self.assertRaises(ValueError) as ctx:
+                intel._read_url("https://example.com/feed")
+        self.assertIn("跳转被拒绝", str(ctx.exception))
+        self.assertEqual(opener.call_count, 1, "被拒绝的跳转不能真的发出去")
+
+    def test_rejects_doctype_and_entity_declarations(self):
+        for payload in (
+            '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY x "y">]><rss version="2.0"/>',
+            '<!ENTITY x "y"><rss version="2.0"/>',
+        ):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError) as ctx:
+                    intel.parse_feed(payload)
+                self.assertIn("不是受支持", str(ctx.exception))
+
+    def test_fetch_all_returns_at_stage_deadline_and_marks_timeout(self):
+        source = {"name": "Slow", "url": "https://slow.example/feed"}
+        release = threading.Event()
+
+        def blocked_fetch(name, url):
+            # 模拟 DNS/连接卡住：单源没返回，但阶段不能等它。
+            release.wait(3)
+            return (
+                {"name": name, "url": url, "ok": True, "count": 0, "error": ""},
+                [],
+            )
+
+        try:
+            with mock.patch.object(intel, "load_sources", return_value=[source]), \
+                    mock.patch.object(intel, "_fetch_one", side_effect=blocked_fetch):
+                started = time.monotonic()
+                result = intel.fetch_all(timeout=0.05)
+                elapsed = time.monotonic() - started
+        finally:
+            release.set()
+
+        self.assertLess(elapsed, 0.5, "采集阶段必须到点就返回")
+        self.assertEqual(result["mode"], "live")
+        self.assertEqual(result["timed_out"], 1)
+        self.assertEqual(result["items"], [])
+        self.assertFalse(result["sources"][0]["ok"])
+        self.assertTrue(result["sources"][0]["timed_out"])
+        self.assertIn("超时", result["sources"][0]["error"])
 
 
 if __name__ == "__main__":

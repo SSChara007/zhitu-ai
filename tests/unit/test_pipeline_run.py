@@ -469,5 +469,196 @@ class PipelineRunTestCase(unittest.TestCase):
         self.assertEqual(status["stages"]["ticket"]["state"], "done")
 
 
+    # ---------- 诚实性：自查节点不能说假绿 ----------
+
+    def test_selfcheck_all_checkers_error_is_failed(self):
+        results = {
+            name: {"ok": False, "error": f"{name} boom", "items": []}
+            for name in ("docs_stale", "slow_calls", "privacy_wording", "data_shape")
+        }
+        with mock.patch.object(
+            pipeline_run.workplan_service, "run_all", return_value={"results": results}
+        ):
+            with self.assertRaises(pipeline_run._StageFailure) as ctx:
+                pipeline_run._stage_selfcheck()
+        self.assertEqual(ctx.exception.headline, "自查失败")
+        self.assertIn("全部检查器出错", ctx.exception.detail)
+
+    def test_selfcheck_partial_skipped_mentions_undecided(self):
+        results = {
+            "docs_stale": {"ok": True, "items": []},
+            "data_shape": {"ok": True, "items": [], "skipped": "没有当天数据"},
+        }
+        with mock.patch.object(
+            pipeline_run.workplan_service, "run_all", return_value={"results": results}
+        ):
+            node = pipeline_run._stage_selfcheck()
+        self.assertIn("未判定 1 项", node["detail"])
+        self.assertEqual(node["skipped_checkers"], 1)
+
+    def test_selfcheck_partial_error_mentions_error_count(self):
+        results = {
+            "docs_stale": {"ok": True, "items": []},
+            "slow_calls": {"ok": False, "error": "RuntimeError: boom", "items": []},
+        }
+        with mock.patch.object(
+            pipeline_run.workplan_service, "run_all", return_value={"results": results}
+        ):
+            node = pipeline_run._stage_selfcheck()
+        self.assertIn("出错 1 个", node["detail"])
+        self.assertEqual(node["failed_checkers"], 1)
+        self.assertIn("slow_calls", node["error"])
+
+    # ---------- 抓取阶段超时仍继续筛选 ----------
+
+    def test_collect_timeout_marks_failed_and_filter_still_runs(self):
+        fetched = {
+            "fetched_at": _now(),
+            "mode": "live",
+            "sources": [
+                {
+                    "name": "Slow",
+                    "url": "https://slow.example/feed",
+                    "ok": False,
+                    "count": 0,
+                    "error": "超时：采集阶段超过 0.1 秒未抓完",
+                    "timed_out": True,
+                }
+            ],
+            "items": [],
+            "timed_out": 1,
+            "timeout_s": 0.1,
+        }
+        filter_mock = mock.Mock(return_value=_ok_stage("最终 0 条"))
+        with mock.patch.object(intel_service, "fetch_all", return_value=fetched):
+            status = self._run_with(
+                real=("_stage_collect",), _stage_filter=filter_mock
+            )
+        self.assertEqual(status["stages"]["collect"]["state"], "failed")
+        self.assertIn("超时", status["stages"]["collect"]["error"])
+        # 采集失败不能卡住分支：filter 仍被调用，并自己说明「上游没产出」。
+        filter_mock.assert_called_once()
+        self.assertEqual(status["stages"]["filter"]["state"], "done")
+
+    # ---------- 生命周期：看门狗 / 取消 / run_id 隔离 ----------
+
+    def _blocked_collect_run(self):
+        """启动一轮 collect 卡住的运行，返回 (run_id, release, patches)。
+
+        调用方必须在 finally 里 release.set() 并等后台线程结束，再 stop patches；
+        否则 mock 会在后台线程还在运行时被还原。
+        """
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked(force):
+            started.set()
+            release.wait(5)
+            return _ok_stage("迟到")
+
+        patches = self._patches()
+        patches["_stage_collect"] = mock.patch.object(
+            pipeline_run, "_stage_collect", blocked
+        )
+        for patch in patches.values():
+            patch.start()
+        run_id = pipeline_run.start_run(force=True)
+        self.assertTrue(started.wait(2), "collect 应当已经开始")
+        return run_id, release, patches
+
+    @staticmethod
+    def _stop_blocked(release, patches):
+        release.set()
+        thread = pipeline_run._THREAD
+        if thread is not None:
+            thread.join(5)
+        for patch in patches.values():
+            patch.stop()
+
+    def test_watchdog_times_out_and_stops_spinner(self):
+        release = None
+        patches = {}
+        try:
+            with mock.patch.object(pipeline_run, "MAX_RUN_SECONDS", 0.5):
+                _, release, patches = self._blocked_collect_run()
+                deadline = time.time() + 3
+                while time.time() < deadline and pipeline_run.status()["running"]:
+                    time.sleep(0.01)
+                status = pipeline_run.status()
+            self.assertFalse(status["running"], "前端不能一直看到运行中")
+            self.assertTrue(status["timed_out"])
+            self.assertFalse(status["cancelled"])
+            self.assertEqual(status["stages"]["collect"]["state"], "failed")
+            self.assertIn("超时", status["stages"]["collect"]["error"])
+            # 迟到的 done 不能把看门狗写下的 failed 翻案。
+            just_done = pipeline_run._set_stage(
+                status["run_id"], "collect", "done", headline="迟到"
+            )
+            self.assertFalse(just_done)
+            self.assertEqual(
+                pipeline_run.status()["stages"]["collect"]["headline"], "超时"
+            )
+        finally:
+            if release is not None:
+                self._stop_blocked(release, patches)
+
+    def test_cancel_stops_spinner_and_late_done_is_dropped(self):
+        release = None
+        patches = {}
+        try:
+            run_id, release, patches = self._blocked_collect_run()
+            self.assertTrue(pipeline_run.cancel())
+            status = pipeline_run.status()
+            self.assertFalse(status["running"])
+            self.assertTrue(status["cancelled"])
+            self.assertFalse(status["timed_out"])
+            self.assertEqual(status["stages"]["collect"]["state"], "failed")
+            self.assertIn("已取消", status["stages"]["collect"]["error"])
+            self.assertFalse(
+                pipeline_run._set_stage(run_id, "collect", "done", headline="迟到")
+            )
+            self.assertEqual(
+                pipeline_run.status()["stages"]["collect"]["headline"], "已取消"
+            )
+            # 已经收尾后再点取消：明确返回 False，而不是再伪造一次取消。
+            self.assertFalse(pipeline_run.cancel())
+        finally:
+            if release is not None:
+                self._stop_blocked(release, patches)
+
+    def test_cancel_route_reports_idle_as_json(self):
+        response = self.client.post(
+            "/__dev/pipeline/cancel", headers={"Accept": "application/json"}
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertFalse(payload["cancelled"])
+        self.assertFalse(payload["status"]["running"])
+
+    def test_late_write_from_old_run_cannot_overwrite_new_run(self):
+        pipeline_run.reset()
+        with pipeline_run._LOCK:
+            pipeline_run._STATE["run_id"] = "20261102-100000-02"
+            pipeline_run._STATE["running"] = True
+        accepted = pipeline_run._set_stage(
+            "20261102-100000-01", "collect", "done", headline="旧 run 的迟到结果"
+        )
+        self.assertFalse(accepted)
+        self.assertEqual(
+            pipeline_run.status()["stages"]["collect"]["state"], "idle"
+        )
+
+    def test_pipeline_finished_syncs_daily_run_cache(self):
+        with mock.patch.object(web.opc, "_DAILY_RUN", None):
+            self._run_with()
+            # running=False 与 finished 回调不在同一把锁里；轮询等它写完，
+            # 不把调度时序当成失败。
+            deadline = time.time() + 2
+            while time.time() < deadline and web.opc._DAILY_RUN is None:
+                time.sleep(0.01)
+            self.assertIsInstance(web.opc._DAILY_RUN, dict)
+            self.assertTrue(web.opc._DAILY_RUN.get("generated_at"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,7 @@ TITLE = "仓库健康（完整自检）"
 PRIORITY = "P0"
 
 
-def run(root: Path) -> list[dict]:
+def run(root: Path):
     # tools/workplan.py 里已经写好了这六项，这里只做"翻译"：
     # 不复制第二份实现，避免两边判据漂移。
     repo_root = Path(root).resolve()
@@ -30,8 +30,8 @@ def run(root: Path) -> list[dict]:
     # ZT_FAST_HEALTH=1 时跳过"跑单元测试"这一步。
     # 用途：在测试套件里调用完整自检时，否则会让测试套件递归地跑自己
     # （一次 5 分钟起步，且结论无意义）。
-    with_tests = os.environ.get("ZT_FAST_HEALTH") != "1"
-    health = cli.collect_health(Path(root), with_tests=with_tests)
+    fast = os.environ.get("ZT_FAST_HEALTH") == "1"
+    health = cli.collect_health(Path(root), with_tests=not fast)
     items: list[dict] = []
 
     tests = health.get("tests") or {}
@@ -101,4 +101,11 @@ def run(root: Path) -> list[dict]:
             "priority": "P2",
         })
 
+    if fast:
+        # 不能只返回 []：那会让调用方把「没跑测试」当成「测试没问题」。
+        # 用 skipped 明确说明哪一项没判定，其余五项仍然是真跑过的。
+        return {
+            "items": items,
+            "skipped": "本次没跑单元测试（ZT_FAST_HEALTH=1），其余五项已检查",
+        }
     return items

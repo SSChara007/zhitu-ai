@@ -17,7 +17,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 
 import services.workplan as workplan  # noqa: E402
-from tools.checkers import data_shape, docs_stale, privacy_wording, slow_calls  # noqa: E402
+from tools.checkers import (  # noqa: E402
+    data_shape,
+    docs_stale,
+    privacy_wording,
+    repo_health,
+    slow_calls,
+)
 
 
 class CheckerCase(unittest.TestCase):
@@ -374,6 +380,70 @@ class TestWorkplanMerge(unittest.TestCase):
         self.assertIn("行动 A", text)
         self.assertIn("每条都能直接照着做", text)
 
+    # ---------- 诚实性：没判定 ≠ 没问题 ----------
+
+    @staticmethod
+    def _run(results, merged=None):
+        return {
+            "generated_at": "2026-11-02 10:00:00",
+            "run_id": "20261102-100000-01",
+            "results": results,
+            "merged": merged or [],
+        }
+
+    @staticmethod
+    def _result(ok=True, items=None, skipped="", error=""):
+        return {
+            "title": "检查器",
+            "ok": ok,
+            "items": items or [],
+            "skipped": skipped,
+            "error": error,
+            "elapsed_ms": 1,
+        }
+
+    def test_skipped_checker_is_marked_undecided_not_green(self):
+        run = self._run({"data_shape": self._result(skipped="样本不足，无法判定")})
+        text = workplan.render_markdown(run)
+        self.assertIn("⊘ 未判定", text)
+        self.assertIn("样本不足", text)
+        self.assertNotIn("✅ 无问题", text)
+        self.assertIn("未判定：data_shape（样本不足，无法判定）", text)
+        self.assertIn("本次运行：20261102-100000-01", text)
+
+    def test_empty_actions_when_everything_clean(self):
+        run = self._run({"docs_stale": self._result()})
+        text = workplan.render_markdown(run)
+        self.assertIn("今天没有必须做的事——适合补测试或打磨演示。", text)
+        self.assertNotIn("未判定：", text)
+
+    def test_empty_actions_when_some_checks_were_skipped(self):
+        run = self._run({"data_shape": self._result(skipped="没有当天数据")})
+        text = workplan.render_markdown(run)
+        self.assertIn(
+            "这次没有必须做的事，但有 1 项因为数据不足没判定", text
+        )
+        self.assertIn("不要当成", text)
+        self.assertNotIn("今天没有必须做的事", text)
+
+    def test_empty_actions_when_a_checker_errored(self):
+        run = self._run({"slow_calls": self._result(ok=False, error="RuntimeError: boom")})
+        text = workplan.render_markdown(run)
+        self.assertIn("有 1 个检查器出错，这次的自查不完整", text)
+        self.assertNotIn("今天没有必须做的事", text)
+
+    def test_summarize_never_calls_skipped_ok(self):
+        summary = workplan.summarize_results(
+            {
+                "docs_stale": self._result(),
+                "data_shape": self._result(skipped="没有样本"),
+            }
+        )
+        self.assertEqual(summary["level"], "warn")
+        self.assertEqual(summary["problems"], 0)
+        self.assertIn("未判定 1 项", summary["detail"])
+        self.assertNotIn("无问题", summary["headline"])
+
     def test_real_checkers_all_return_lists(self):
         # 不 patch：四个真实检查器最多读仓库/临时数据目录，都不应抛异常。
         run = workplan.run_all(ROOT)
@@ -383,6 +453,16 @@ class TestWorkplanMerge(unittest.TestCase):
         for name, result in run["results"].items():
             self.assertTrue(result["ok"], f"{name}: {result['error']}")
             self.assertIsInstance(result["items"], list)
+
+
+class TestRepoHealthFastMode(unittest.TestCase):
+    def test_fast_mode_reports_tests_as_skipped(self):
+        """ZT_FAST_HEALTH=1 不能只返回 []：那等于把「没跑」说成「没问题」。"""
+        with mock.patch.dict(os.environ, {"ZT_FAST_HEALTH": "1"}):
+            result = repo_health.run(Path(ROOT))
+        self.assertIsInstance(result, dict)
+        self.assertIn("没跑单元测试", result["skipped"])
+        self.assertIsInstance(result["items"], list)
 
 
 def _run_app(code: str, *, dev: bool, data_dir: str):

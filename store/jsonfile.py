@@ -8,6 +8,7 @@
 """
 import json
 import os
+import tempfile
 
 
 def read_json(path: str, default):
@@ -20,11 +21,25 @@ def read_json(path: str, default):
 
 
 def write_json_atomic(path: str, data) -> None:
-    """原子写入 JSON：先落同目录临时文件，再替换正式文件。"""
+    """原子写入 JSON：先落同目录临时文件，再替换正式文件。
+
+    临时文件名必须唯一：固定 `path + ".tmp"` 时，两个线程同时写会让一方
+    写到一半就被另一方截断，replace 后留下半截 JSON。tempfile.mkstemp 在
+    同目录创建唯一文件，os.replace 仍是原子的。
+    """
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp_path, path)
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=parent or "."
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        raise

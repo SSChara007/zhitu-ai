@@ -15,14 +15,17 @@
 from __future__ import annotations
 
 import html
+import ipaddress
 import json
 import os
+import queue
 import re
+import socket
 import threading
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import config
@@ -46,12 +49,39 @@ DEFAULT_SOURCES = [
 MAX_SOURCES = 20
 
 FETCH_TIMEOUT = 8
+# 整个采集阶段的 wall-clock 上限：单源 8 秒 × 最多 20 个源仍可能拖到很久，
+# 超过这个时间就不再等没回来的源，由流水线把节点标成「超时」继续往下走。
+COLLECT_TIMEOUT = 60
+# 最多跟随 3 跳；每一跳都重新做 SSRF 校验，防止公网地址 302 到内网。
+MAX_REDIRECTS = 3
 PER_SOURCE_LIMIT = 20
 TOP_BEFORE_LLM = 15
 SUMMARY_COUNT = 6
 
 # 单次响应最多读 2 MB：正常 RSS 只有几十 KB；防止某个源返回超大页面把启动线程卡住。
 MAX_BYTES = 2 * 1024 * 1024
+
+# SSRF 判定用固定网段，不依赖系统/云厂商的「私有地址」口径。
+# 169.254.0.0/16 单独列出：云元数据 169.254.169.254 就在这一段。
+_BLOCKED_NETWORKS = tuple(
+    ipaddress.ip_network(value)
+    for value in (
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "0.0.0.0/32",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+        "::/128",
+    )
+)
+_BLOCKED_HOST_NAMES = ("localhost", "metadata.google.internal")
+# `_ALLOWED_SCHEMES` 同时用于订阅源地址与文章链接白名单：file:// 能读本机
+# 文件，必须从两处一起拿掉，而不是只挡用户输入的那一处。
+_ALLOWED_SCHEMES = ("http", "https")
 
 USER_AGENT = "ZhituAI-Dev/1.0 (+local developer console; public feeds only)"
 
@@ -64,9 +94,9 @@ SCORE_KEYWORDS = (
 
 # 规则降级时也要保证顺序稳定；并发 refresh（启动线程 + 手动按钮）串行化，
 # 避免同一天写两次缓存、或两个请求同时读到半截数据。
-_REFRESH_LOCK = threading.Lock()
-
-_ALLOWED_SCHEMES = ("http", "https", "file")
+# 用 RLock：refresh() 持锁时还会调用 save_cache/cached，同一线程需要可重入；
+# 流水线的 filter 阶段也复用这把锁，不能再新建第二把。
+_REFRESH_LOCK = threading.RLock()
 
 
 # ---------- 路径与配置 ----------
@@ -83,8 +113,9 @@ def _sources_path() -> str:
 def load_sources() -> list[dict]:
     """读本机覆盖源；文件不存在/损坏时退回默认，绝不因此不抓。
 
-    格式：`[{"name": "...", "url": "..."}]`。这里仍允许手工写入 file://
-    （老的离线单测就靠它完全不联网）；UI 的保存与试抓会严格拒绝非 http(s)。
+    格式：`[{"name": "...", "url": "..."}]`。读到 file:// 等非 http(s) 地址也
+    原样返回，但真正抓取前会由 _validate_url 拒绝——配置文件可以手工改，
+    不能只依赖 UI 那一层校验。
 
     返回值始终是新列表、新 dict：调用方可以随意修改，不会污染 DEFAULT_SOURCES。
     """
@@ -110,24 +141,87 @@ def load_sources() -> list[dict]:
         return [dict(item) for item in DEFAULT_SOURCES]
 
 
-def _url_error(url: str) -> str:
-    """只允许 http(s)。返回错误文案，空串表示可用。
+def _resolve_addresses(host: str, port: int) -> list[str]:
+    """解析主机名的全部 A/AAAA 结果。
+
+    单独成函数是为了让测试能替换解析结果，而不必真的联网或访问内网。
+    """
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [str(info[4][0]) for info in infos if info[4]]
+
+
+def _blocked_hostname(host: str) -> bool:
+    """主机名本身就能判定为「本机/内网」的情况，连解析都不用做。"""
+    name = str(host or "").strip().lower().rstrip(".")
+    if not name:
+        return True
+    if name in _BLOCKED_HOST_NAMES:
+        return True
+    return name.endswith(".localhost") or name.endswith(".local")
+
+
+def _blocked_address(value: str) -> bool:
+    """单个解析结果是否落在禁止网段。解析不出来也按不安全处理。"""
+    text = str(value or "").split("%", 1)[0]  # IPv6 zone id（fe80::1%eth0）
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        return True
+    # IPv4-mapped IPv6（::ffff:127.0.0.1）在部分 Python 版本里 is_private /
+    # is_loopback 都是 False，会被当成公网地址放过去；拆出内嵌 IPv4 再判一次。
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        return _blocked_address(str(mapped))
+    if address.is_loopback or address.is_private or address.is_link_local:
+        return True
+    if address.is_unspecified or address.is_reserved:
+        return True
+    return any(address in network for network in _BLOCKED_NETWORKS)
+
+
+def _validate_url(url: str) -> str:
+    """只允许 http(s)，且解析结果不得指向本机/内网。返回错误文案，空串表示可用。
 
     为什么白名单而不是黑名单：`file://` 能读本机文件，`javascript:`/`data:`
     可能被以后的前端误当成可点击链接；只放行两种真正用于订阅的协议最省心。
+
+    为什么要解析 DNS：只查字符串挡不住 `127.0.0.1` 的各种写法（十进制整数、
+    IPv6 压缩形式），也挡不住域名解析到内网。这里要求**任何一个**解析结果
+    落在禁止网段就整体拒绝；解析失败同样拒绝，绝不「解析不了就放行」。
     """
     text = str(url or "").strip()
     if not text:
         return "地址不能为空"
     try:
         parsed = urlsplit(text)
+        host = parsed.hostname
+        port = parsed.port
     except Exception:
         return "地址格式不正确"
-    if parsed.scheme.lower() not in ("http", "https"):
+    if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
         return "地址必须以 http:// 或 https:// 开头"
-    if not parsed.netloc:
+    if not host:
         return "地址缺少域名"
+    if _blocked_hostname(host):
+        return "这个地址指向本机或内网，不允许添加"
+
+    try:
+        addresses = _resolve_addresses(
+            host, port or (443 if parsed.scheme.lower() == "https" else 80)
+        )
+    except Exception:
+        # 解析失败也要拒绝：放行等于把「未知」当成「公网」。
+        return "这个地址无法解析，已拒绝"
+    if not addresses:
+        return "这个地址无法解析，已拒绝"
+    if any(_blocked_address(address) for address in addresses):
+        return "这个地址指向本机或内网，不允许添加"
     return ""
+
+
+# 兼容旧调用名（tools/测试可能还引用）；实现只有 _validate_url 这一份。
+def _url_error(url: str) -> str:
+    return _validate_url(url)
 
 
 def save_sources(items: list[dict]) -> tuple[bool, str]:
@@ -267,6 +361,11 @@ def parse_feed(data: bytes | str, base_url: str = "") -> list[dict]:
     """
     if isinstance(data, str):
         data = data.encode("utf-8")
+    # ElementTree 不展开外部实体，但内部实体可以指数膨胀，2 MB 上限挡不住
+    # 展开后的字符串。订阅源不需要 DOCTYPE/ENTITY，直接判为不支持最安全。
+    lowered = data.lower()
+    if b"<!doctype" in lowered or b"<!entity" in lowered:
+        raise ValueError("不是受支持的订阅内容（包含 DOCTYPE/ENTITY 声明）")
     root = ET.fromstring(data)
 
     # 有些站点（例如改版后的 The Muse /feed）会把 HTML 页面当 200 返回。
@@ -332,8 +431,26 @@ def _off_payload(error: str) -> dict:
     }
 
 
-def _read_url(url: str) -> bytes:
-    """发一次 GET，最多读 2 MB。抓取与试抓共用，保证超时/上限不会两套口径。"""
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """让 urllib 不自动跟跳转，把 Location 交回给 _read_url 逐跳校验。
+
+    默认的 urlopen 会自动跟随 30x；如果只校验第一跳，一个公网地址 302 到
+    `http://127.0.0.1:5000/` 就能绕过全部 SSRF 防护。
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_REDIRECT_CODES = (301, 302, 303, 307, 308)
+
+
+def _open_once(url: str):
+    """发一次请求，返回 (response, redirect_location)。
+
+    30x 不自动跟随：返回 Location 字符串；非跳转响应返回 (response, None)。
+    单独成函数是为了让测试可以替换网络层，专注验证跳转校验。
+    """
     request = urllib.request.Request(
         url,
         headers={
@@ -342,8 +459,43 @@ def _read_url(url: str) -> bytes:
             "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
         },
     )
-    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
-        return response.read(MAX_BYTES)
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        response = opener.open(request, timeout=FETCH_TIMEOUT)
+    except urllib.error.HTTPError as exc:
+        if exc.code in _REDIRECT_CODES:
+            return None, exc.headers.get("Location")
+        raise
+    return response, None
+
+
+def _read_url(url: str) -> bytes:
+    """GET 并最多读 2 MB；重定向手动逐跳校验，最多 3 跳。
+
+    抓取与试抓共用，保证超时、上限与 SSRF 判定不会两套口径。
+    """
+    current = str(url or "").strip()
+    error = _validate_url(current)
+    if error:
+        raise ValueError(error)
+
+    for hop in range(MAX_REDIRECTS + 1):
+        response, location = _open_once(current)
+        if location:
+            if hop >= MAX_REDIRECTS:
+                raise ValueError(f"跳转超过 {MAX_REDIRECTS} 次，已停止")
+            next_url = urljoin(current, str(location).strip())
+            redirect_error = _validate_url(next_url)
+            if redirect_error:
+                # 不把内网地址原样回显给页面，避免变成探测内网的回声通道。
+                raise ValueError(f"跳转被拒绝：{redirect_error}")
+            current = next_url
+            continue
+        if response is None:
+            raise ValueError("跳转响应缺少目标地址")
+        with response:
+            return response.read(MAX_BYTES)
+    raise ValueError("跳转次数过多，已停止")
 
 
 def _fetch_one(name: str, url: str) -> tuple[dict, list[dict]]:
@@ -371,35 +523,94 @@ def _fetch_one(name: str, url: str) -> tuple[dict, list[dict]]:
         }, []
 
 
-def fetch_all(with_network: bool = True) -> dict:
-    """抓所有源并解析。
+def fetch_all(with_network: bool = True, timeout: float | None = None) -> dict:
+    """抓所有源并解析，整个阶段受 wall-clock 上限约束。
 
     with_network=False 用于断网演练/离线测试：不发任何请求，但保留源清单，
     让页面能明确显示「这次没有联网」，而不是看起来像所有源都挂了。
+
+    为什么不用 ThreadPoolExecutor：它的 shutdown(wait=True) 会等所有线程，
+    一旦某个 DNS/连接卡住，采集阶段就跟着卡到单请求超时之外。这里用守护
+    线程 + 队列，到点就返回，没回来的源标「超时」，阶段照常进入筛选。
+    守护线程可以继续在后台结束，但它只做读取，不写任何状态。
     """
     if not with_network:
         return _off_payload("这次没有联网")
 
     sources = load_sources()
+    limit = COLLECT_TIMEOUT if timeout is None else max(0.0, float(timeout))
+    finished: dict[int, tuple[dict, list[dict]]] = {}
+    inbox: queue.Queue = queue.Queue()
+
+    def worker(index: int, source: dict) -> None:
+        try:
+            inbox.put((index, _fetch_one(source["name"], source["url"])))
+        except BaseException as exc:  # noqa: BLE001 —— 线程里的异常必须变成该源状态
+            inbox.put(
+                (
+                    index,
+                    (
+                        {
+                            "name": source.get("name", ""),
+                            "url": source.get("url", ""),
+                            "ok": False,
+                            "count": 0,
+                            "error": f"{type(exc).__name__}: {exc}"[:300],
+                        },
+                        [],
+                    ),
+                )
+            )
+
+    for index, source in enumerate(sources):
+        threading.Thread(
+            target=worker,
+            args=(index, source),
+            name=f"intel-fetch-{index}",
+            daemon=True,
+        ).start()
+
+    deadline = time.monotonic() + limit
+    for _ in range(len(sources)):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            index, payload = inbox.get(timeout=remaining)
+        except queue.Empty:
+            break
+        finished[index] = payload
+
     stats: list[dict] = []
     items: list[dict] = []
-    # 三个源串行最坏要 24 秒；并行后启动线程最多等一个超时。
-    workers = max(1, min(len(sources), 6))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [
-            pool.submit(_fetch_one, source["name"], source["url"])
-            for source in sources
-        ]
-        for future in futures:
-            stat, rows = future.result()
-            stats.append(stat)
-            items.extend(rows)
+    timed_out = 0
+    # 按配置顺序输出，页面上的源顺序不会因为谁先返回而抖动。
+    for index, source in enumerate(sources):
+        payload = finished.get(index)
+        if payload is None:
+            timed_out += 1
+            stats.append(
+                {
+                    "name": source.get("name", ""),
+                    "url": source.get("url", ""),
+                    "ok": False,
+                    "count": 0,
+                    "error": f"超时：采集阶段超过 {limit:g} 秒未抓完",
+                    "timed_out": True,
+                }
+            )
+            continue
+        stat, rows = payload
+        stats.append(stat)
+        items.extend(rows)
 
     return {
         "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "mode": "live",
         "sources": stats,
         "items": items,
+        "timed_out": timed_out,
+        "timeout_s": limit,
     }
 
 
@@ -590,7 +801,10 @@ def summarize(candidates: list[dict]) -> tuple[list[dict], str]:
 
 
 def _read_cache() -> dict | None:
-    data = jsonfile.read_json(_cache_path(), None)
+    # 与 refresh/save_cache 共用 _REFRESH_LOCK：流水线 filter 正在写缓存时，
+    # 页面读到的必须是整份新旧之一，不能两套判断各读半截。
+    with _REFRESH_LOCK:
+        data = jsonfile.read_json(_cache_path(), None)
     return data if isinstance(data, dict) else None
 
 
@@ -650,11 +864,15 @@ def save_cache(payload: dict) -> None:
     但最终仍必须落同一份缓存，否则 /__dev/intel 与工单页读到的还是上一次的
     数据，拓扑图和明细页会互相矛盾。写失败不抛——缓存只决定下次是否重抓，
     不能反过来把这次已经成功的筛选变成失败。
+
+    写操作与 intel.refresh() 共用 _REFRESH_LOCK（RLock，refresh 持锁时再调用
+    这里也不会死锁）：两个线程同时写同一天缓存时，后写的不能覆盖前写的判断。
     """
-    try:
-        jsonfile.write_json_atomic(_cache_path(), payload)
-    except Exception:  # noqa: BLE001 —— 磁盘/权限问题只影响下次是否重抓
-        pass
+    with _REFRESH_LOCK:
+        try:
+            jsonfile.write_json_atomic(_cache_path(), payload)
+        except Exception:  # noqa: BLE001 —— 磁盘/权限问题只影响下次是否重抓
+            pass
 
 
 def refresh(force: bool = False) -> dict:

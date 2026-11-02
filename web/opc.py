@@ -17,6 +17,7 @@
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 
@@ -44,6 +45,21 @@ from web.common import download_bytes, unpack_deps
 # 检查器都是只读小文件，跑一次几十毫秒，但没必要每刷新一次页面就重扫仓库。
 _DAILY_LOCK = threading.Lock()
 _DAILY_RUN: dict | None = None
+
+
+def _sync_daily_run(run: dict) -> None:
+    """流水线跑完后把刚生成的工单接进日报缓存。
+
+    以前只有启动时 warm_daily() 与「立即重跑」会写 _DAILY_RUN；流水线跑完
+    后拓扑图是新的、/__dev/daily 还是旧的。这里通过 pipeline_run 的完成
+    回调同步，避免 services 反向 import web。
+    """
+    global _DAILY_RUN
+    with _DAILY_LOCK:
+        _DAILY_RUN = run
+
+
+pipeline_run.add_finished_listener(_sync_daily_run)
 
 
 def _current_intel() -> dict | None:
@@ -476,12 +492,14 @@ def _pipeline_selfcheck(run: dict | None, deep: dict | None) -> dict:
             "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
         }
 
-    total = sum(len(result.get("items") or []) for result in results.values())
-    failed = [name for name, result in results.items() if not result.get("ok")]
-    level = "bad" if failed else "ok"
-    note = "未含单元测试"
-    if failed:
-        note = f"{len(failed)} 个检查器失败"
+    # 和流水线节点共用同一个判定函数：页面不能自己再写一套「failed/skipped
+    # 都当绿灯」的逻辑，否则拓扑图和工单会给出相反的结论。
+    summary = workplan_service.summarize_results(results)
+    level = summary["level"]
+    # 基础结论只在不绿时单独写；全绿时的「四个检查器正常」与下面的
+    # 「未含单元测试」叠在一起会变成一句话里两个结论。
+    base = "" if level == "ok" else summary["detail"]
+    note = f"{base} · 未含单元测试" if base else "未含单元测试"
 
     # 完整自检是按钮触发的内存结果，重启就没了；没跑过时不能把四个绿勾
     # 说成「测试也过了」。
@@ -497,18 +515,25 @@ def _pipeline_selfcheck(run: dict | None, deep: dict | None) -> dict:
         elif health.get("error"):
             note = "含单元测试 · 出错"
             level = "bad"
+        elif str(health.get("skipped") or "").strip():
+            # ZT_FAST_HEALTH 等场景下测试没跑：如实写「未跑」，不能因为
+            # repo_health 没报错就显示「通过」。
+            note = f"{base} · 含单元测试 · 未跑" if base else "含单元测试 · 未跑"
+            if level in ("ok", "idle"):
+                level = "warn"
         else:
             test_items = [
                 item for item in (health.get("items") or [])
                 if isinstance(item, dict) and "单元测试" in str(item.get("title") or "")
             ]
-            note = "含单元测试 · 没通过" if test_items else "含单元测试 · 通过"
+            verdict = "没通过" if test_items else "通过"
+            note = f"{base} · 含单元测试 · {verdict}" if base else f"含单元测试 · {verdict}"
             if test_items:
                 level = "bad"
 
     return {
         "number": "③", "label": "自查", "level": level,
-        "headline": f"四个检查器 · 问题 {total} 条",
+        "headline": summary["headline"],
         "lines": [], "note": note,
     }
 
@@ -735,16 +760,23 @@ def _save_daily_report(run: dict) -> str:
     """把当前工单写进 opc_reports/workplan_YYYYMMDD.md，返回文件名。
 
     先写临时文件再 replace：报告浏览页随时可能读这个文件，
-    半截 Markdown 比「今天还没有」更难排查。
+    半截 Markdown 比「今天还没有」更难排查。临时文件名用 tempfile 生成，
+    保证和流水线并发写同一天工单时不会互相踩同一个 `.tmp`。
     """
     directory = _reports_dir()
     os.makedirs(directory, exist_ok=True)
     name = f"workplan_{time.strftime('%Y%m%d')}.md"
     path = os.path.join(directory, name)
-    temp = path + ".tmp"
+    payload = dict(run)
+    # 点击「立即重跑」也是一次独立的生成：没有流水线 run_id 时用时间戳
+    # 造一个可追溯的标识，文件头至少能分清是哪一次覆盖的。
+    payload.setdefault(
+        "run_id", f"daily-{time.strftime('%Y%m%d-%H%M%S')}"
+    )
+    fd, temp = tempfile.mkstemp(prefix=f".{name}.", suffix=".tmp", dir=directory)
     try:
-        with open(temp, "w", encoding="utf-8") as f:
-            f.write(workplan_service.render_markdown(run))
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(workplan_service.render_markdown(payload))
         os.replace(temp, path)
     except Exception:
         try:
@@ -1022,10 +1054,14 @@ def register(app, deps=None):
             }
         health = (run.get("results") or {}).get("repo_health") or {}
         problems = len(health.get("items") or [])
+        skipped = str(health.get("skipped") or "").strip()
         if health.get("error"):
             flash(f"完整自检跑完了，但仓库健康检查出错：{health['error']}", "error")
         elif problems:
             flash(f"完整自检完成（{elapsed} 秒）：仓库健康发现 {problems} 个问题。", "error")
+        elif skipped:
+            # 有一项没跑就不能说「全部正常」——这正是审计要的「未判定」。
+            flash(f"完整自检完成（{elapsed} 秒），但不是全部判定：{skipped}。", "error")
         else:
             flash(f"完整自检完成（{elapsed} 秒）：测试、版本、密钥、产物、TODO、工作区全部正常。", "ok")
         return redirect(url_for("dev_daily_home"))
@@ -1182,6 +1218,28 @@ def register(app, deps=None):
         )
         if wants_json:
             return jsonify({"run_id": run_id, "status": pipeline_run.status()})
+        return redirect(url_for("dev_pipeline_home"))
+
+    @app.route("/__dev/pipeline/cancel", methods=["POST"])
+    def dev_pipeline_cancel():
+        """取消当前 run：运行中的节点立刻标 failed，前端不再转。
+
+        只收状态，不强杀线程——被阻塞的模型/网络调用无法安全打断；但之后
+        所有阶段写入都会被 run_id / running 闸门丢弃。
+        """
+        cancelled = pipeline_run.cancel()
+        wants_json = (
+            request.headers.get("X-Requested-With") == "XMLHttpRequest"
+            or "application/json" in (request.headers.get("Accept") or "")
+        )
+        if wants_json:
+            return jsonify(
+                {"cancelled": cancelled, "status": pipeline_run.status()}
+            )
+        flash(
+            "已取消这次流水线运行。" if cancelled else "当前没有在跑的流水线。",
+            "ok" if cancelled else "error",
+        )
         return redirect(url_for("dev_pipeline_home"))
 
     @app.route("/__dev/pipeline/status")

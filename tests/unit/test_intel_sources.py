@@ -79,10 +79,18 @@ class SourceTestCase(unittest.TestCase):
         self._env.start()
         self._dev = mock.patch.object(config, "DEV_MODE", True)
         self._dev.start()
+        # 这一组用例验证的是配置/路由，不验证 DNS；example.* 域名没有真实
+        # 解析结果，若不替换，save_sources 会把「域名不存在」判成不安全。
+        # 真正的内网拒绝在 test_intel.py 的 SSRF 用例里用真实解析验证。
+        self._resolve = mock.patch.object(
+            intel, "_resolve_addresses", return_value=["93.184.216.34"]
+        )
+        self._resolve.start()
         self.client = app_module.app.test_client()
         self.path = os.path.join(self.tmp, "intel_sources.json")
 
     def tearDown(self):
+        self._resolve.stop()
         self._dev.stop()
         self._env.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import os
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -63,6 +64,12 @@ RUNNING_DETAILS = {
 # 与 web/opc.py 的报告目录口径保持一致：测试/演示可以用环境变量指到临时目录。
 REPORTS_DIR_ENV = "ZT_OPC_REPORTS_DIR"
 
+# 整轮流水线的硬上限。单次抓取已经有 8 秒超时，但一次模型调用可能卡很久；
+# 没有这层看门狗，页面会永远显示「运行中」，用户既等不到结果也点不了重跑。
+MAX_RUN_SECONDS = 180
+# 看门狗轮询间隔：最多让前端多转这么久，换来取消/超时能及时收尾。
+_WATCHDOG_TICK = 0.2
+
 
 class _StageFailure(Exception):
     """阶段失败。detail 是给图上那行小字看的，error 是给排查看的完整原因。"""
@@ -79,6 +86,28 @@ class _StageFailure(Exception):
 _LOCK = threading.RLock()
 _THREAD: threading.Thread | None = None
 _SEQ = 0
+
+# 流水线跑完后的回调（web/opc 用它把 _DAILY_RUN 换成刚生成的工单）。
+# 用回调而不是在 services 里 import web：web.opc 已经 import 本模块，
+# 反向 import 会形成循环；这里只依赖一个函数签名。
+_FINISHED_LISTENERS: list[callable] = []
+
+
+def add_finished_listener(callback) -> None:
+    """注册「本轮跑完」回调；重复注册同一函数只保留一次。"""
+    if callback not in _FINISHED_LISTENERS:
+        _FINISHED_LISTENERS.append(callback)
+
+
+def _notify_finished(run: dict | None) -> None:
+    """把最终工单快照交给监听者。单个监听者失败不能影响流水线收尾。"""
+    if not isinstance(run, dict):
+        return
+    for callback in list(_FINISHED_LISTENERS):
+        try:
+            callback(dict(run))
+        except Exception:  # noqa: BLE001 —— 同步缓存是附加动作，不能反噬主流程
+            continue
 
 
 def _blank_stage(key: str) -> dict:
@@ -98,6 +127,9 @@ def _blank_state() -> dict:
         "started_ts": None,
         "finished_ts": None,
         "running": False,
+        # 结束原因分开记：前端不用从错误文案里猜这次是取消还是超时。
+        "cancelled": False,
+        "timed_out": False,
         "stages": {key: _blank_stage(key) for key in STAGES},
         # 工单节点的业务字段单独放一层：页面要直接拿文件名做下载链接，
         # 不该从展示文案里再解析一次。
@@ -141,6 +173,7 @@ def _event(key: str, state: str, at: float) -> None:
 
 
 def _set_stage(
+    run_id: str,
     key: str,
     state: str,
     *,
@@ -149,8 +182,20 @@ def _set_stage(
     headline: str | None = None,
     detail: str | None = None,
     error: str | None = None,
-) -> None:
+) -> bool:
+    """更新节点状态；返回 False 表示这次写入已被丢弃。
+
+    两道闸：
+    1. run_id 必须仍是当前 run——reset() 或新 run 启动后，旧线程的迟到写入
+       不能覆盖新状态；
+    2. 本轮已经收尾（正常/取消/超时把 running 置 False）后，不再接受任何
+       节点迁移——看门狗已经把节点标成 failed，不能让晚回来的 done 翻案。
+    """
     with _LOCK:
+        if not run_id or _STATE.get("run_id") != run_id:
+            return False
+        if not _STATE.get("running"):
+            return False
         stage = _STATE["stages"][key]
         stage["state"] = state
         if started_ts is not None:
@@ -166,9 +211,19 @@ def _set_stage(
         if key == "ticket":
             _STATE["ticket"]["state"] = state
         _event(key, state, time.time())
+        return True
 
 
-def _run_stage(key: str, fn, *args) -> dict:
+def _is_cancelled(run_id: str) -> bool:
+    """本轮是否已被取消/超时收尾。阶段之间用它提前收手，不再白干活。"""
+    with _LOCK:
+        return (
+            _STATE.get("run_id") == run_id
+            and bool(_STATE.get("cancelled") or _STATE.get("timed_out"))
+        )
+
+
+def _run_stage(run_id: str, key: str, fn, *args) -> dict:
     """执行一个阶段并维护 running→done/failed 迁移。
 
     阶段函数只返回展示字段；异常一律在这里收敛成节点状态。调用方（分支线程）
@@ -176,7 +231,8 @@ def _run_stage(key: str, fn, *args) -> dict:
     「上游没产出」，这样分支 A 的失败不会悄悄消失。
     """
     started = time.time()
-    _set_stage(
+    accepted = _set_stage(
+        run_id,
         key,
         "running",
         started_ts=started,
@@ -185,10 +241,14 @@ def _run_stage(key: str, fn, *args) -> dict:
         detail=RUNNING_DETAILS[key],
         error="",
     )
+    if not accepted:
+        # 已经取消/超时或被新 run 取代：不再执行阶段函数，避免白占用线程。
+        raise _StageFailure("已取消", "本轮运行已结束", headline="已取消")
     try:
         result = fn(*args) or {}
     except _StageFailure as exc:
         _set_stage(
+            run_id,
             key,
             "failed",
             finished_ts=time.time(),
@@ -199,6 +259,7 @@ def _run_stage(key: str, fn, *args) -> dict:
         raise
     except Exception as exc:  # noqa: BLE001 —— 任何阶段都不能把整条流水线带崩
         _set_stage(
+            run_id,
             key,
             "failed",
             finished_ts=time.time(),
@@ -211,6 +272,7 @@ def _run_stage(key: str, fn, *args) -> dict:
     finished = time.time()
     result = dict(result)
     _set_stage(
+        run_id,
         key,
         "done",
         finished_ts=finished,
@@ -220,15 +282,18 @@ def _run_stage(key: str, fn, *args) -> dict:
     )
     if key == "ticket":
         with _LOCK:
-            _STATE["ticket"].update(
-                {
-                    "state": "done",
-                    "file": str(result.get("file") or ""),
-                    "actions": int(result.get("actions") or 0),
-                    "intel": int(result.get("intel") or 0),
-                    "generated_at": str(result.get("generated_at") or ""),
-                }
-            )
+            # running 也要一起判：工单阶段跑到一半被取消/超时时，迟到的
+            # done 不能把 _close_run 写下的 failed 改回去。
+            if _STATE.get("run_id") == run_id and _STATE.get("running"):
+                _STATE["ticket"].update(
+                    {
+                        "state": "done",
+                        "file": str(result.get("file") or ""),
+                        "actions": int(result.get("actions") or 0),
+                        "intel": int(result.get("intel") or 0),
+                        "generated_at": str(result.get("generated_at") or ""),
+                    }
+                )
     return result
 
 
@@ -280,8 +345,92 @@ def status() -> dict:
     return data
 
 
+def _close_run(
+    run_id: str,
+    *,
+    headline: str,
+    detail: str,
+    error: str,
+    cancelled: bool = False,
+    timed_out: bool = False,
+) -> bool:
+    """无条件结束本轮：仍处于 running 的节点标 failed，然后 running=False。
+
+    和 _set_stage 不同，这里必须能在 running=False 之前把节点写完，所以直接
+    持锁修改；同一把 _LOCK 保证「节点状态 + 结束标志」是一个原子快照，
+    前端轮询不会看到「running=False 但节点还在转」的中间态。
+    """
+    with _LOCK:
+        if _STATE.get("run_id") != run_id or not _STATE.get("running"):
+            return False
+        now = time.time()
+        for key in STAGES:
+            stage = _STATE["stages"][key]
+            if stage.get("state") != "running":
+                continue
+            stage["state"] = "failed"
+            stage["finished_ts"] = now
+            stage["headline"] = headline
+            stage["detail"] = detail
+            stage["error"] = error
+            if key == "ticket":
+                _STATE["ticket"]["state"] = "failed"
+            _event(key, "failed", now)
+        if cancelled:
+            _STATE["cancelled"] = True
+        if timed_out:
+            _STATE["timed_out"] = True
+        _STATE["running"] = False
+        _STATE["finished_ts"] = now
+        return True
+
+
+def cancel() -> bool:
+    """取消当前 run。返回 False 表示本来就没有在跑。
+
+    只是把状态收尾；正在阻塞的阶段函数（例如一次卡住的模型调用）无法被打断，
+    但它之后所有 _set_stage 都会因为 running=False 而丢弃，前端不会一直转。
+    """
+    with _LOCK:
+        run_id = str(_STATE.get("run_id") or "")
+        running = bool(_STATE.get("running"))
+    if not running:
+        return False
+    return _close_run(
+        run_id,
+        headline="已取消",
+        detail="已取消",
+        error="已取消",
+        cancelled=True,
+    )
+
+
+def _watchdog(run_id: str, seconds: float) -> None:
+    """整体看门狗：超过 seconds 仍未收尾就强制结束本轮。"""
+    deadline = time.time() + max(0.0, seconds)
+    while True:
+        with _LOCK:
+            if _STATE.get("run_id") != run_id or not _STATE.get("running"):
+                return
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            _close_run(
+                run_id,
+                headline="超时",
+                detail=f"超过 {seconds:g} 秒未完成",
+                error="超时",
+                timed_out=True,
+            )
+            return
+        time.sleep(min(_WATCHDOG_TICK, remaining))
+
+
 def reset() -> None:
-    """清空内存状态。只给测试用；正在跑时先等它结束，避免旧线程写新状态。"""
+    """清空内存状态。只给测试用；正在跑时先等它结束，避免旧线程写新状态。
+
+    等不到（线程卡住）也照样清空：之后旧线程的 _set_stage 会因为 run_id
+    对不上而被丢弃，这就是 run_id 闸门存在的意义。
+    """
     global _THREAD, _SEQ, _STATE
     thread = _THREAD
     if thread is not None and thread.is_alive():
@@ -329,6 +478,15 @@ def start_run(force: bool = True) -> str:
         )
         _THREAD = thread
         thread.start()
+        # 看门狗独立于工作线程：即使某个阶段卡死在网络/模型调用里，
+        # 它也能把状态收尾，前端不会永远转圈。上限在启动时读取，
+        # 方便测试 monkeypatch 成秒级。
+        threading.Thread(
+            target=_watchdog,
+            args=(run_id, float(MAX_RUN_SECONDS)),
+            name=f"pipeline-watchdog-{run_id}",
+            daemon=True,
+        ).start()
     return run_id
 
 
@@ -336,11 +494,12 @@ def _run_pipeline(run_id: str, force: bool) -> None:
     """两条分支并行，等齐后生成工单；ticket 本身再失败也不改前面节点的结果。"""
     branch_a: dict = {}
     branch_b: dict = {}
+    daily_run: dict | None = None
     try:
         pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="pipeline")
         try:
-            future_a = pool.submit(_branch_collect_filter, force)
-            future_b = pool.submit(_branch_selfcheck)
+            future_a = pool.submit(_branch_collect_filter, run_id, force)
+            future_b = pool.submit(_branch_selfcheck, run_id)
             # 两个分支自己会吞掉异常；这里再兜一层，防止未来有人改成直接抛。
             try:
                 branch_a = future_a.result() or {}
@@ -355,31 +514,50 @@ def _run_pipeline(run_id: str, force: bool) -> None:
             # join 更明确，也保证没有线程还在写分支结果。
             pool.shutdown(wait=True)
 
-        try:
-            _run_stage("ticket", _stage_ticket, branch_a, branch_b)
-        except Exception:  # noqa: BLE001 —— ticket 已标 failed；前面的节点保持原样
-            pass
+        # 已取消/超时就不再落工单：否则用户刚点完取消，报告目录里又多出
+        # 一份「这次运行」的产物，状态与文件互相矛盾。
+        if not _is_cancelled(run_id):
+            try:
+                ticket = _run_stage(
+                    run_id, "ticket", _stage_ticket, branch_a, branch_b, run_id
+                )
+                daily_run = ticket.get("run")
+            except Exception:  # noqa: BLE001 —— ticket 已标 failed；前面的节点保持原样
+                pass
+        if not isinstance(daily_run, dict) and isinstance(branch_b, dict):
+            # 工单节点没产出（取消/写盘失败）时，至少把自查结果同步给日报页，
+            # 免得流水线刚跑完、/__dev/daily 还是启动那一刻的旧数据。
+            daily_run = branch_b.get("run")
     finally:
         with _LOCK:
-            # 只有本轮仍是当前 run 时才收尾；避免极端情况下旧线程结束把新 run
-            # 的 running 改成 False。
-            if _STATE.get("run_id") == run_id:
+            # 只有本轮仍是当前 run 时才收尾/同步；避免极端情况下旧线程结束
+            # 把新 run 的 running 改成 False，或把旧工单盖到新日报缓存上。
+            current = _STATE.get("run_id") == run_id
+            if current and _STATE.get("running"):
                 _STATE["running"] = False
                 _STATE["finished_ts"] = time.time()
+        # 取消/超时的 run 不往日报缓存里写：否则用户刚取消，日报页却换成了
+        # 这次未完成的工单。正常失败（例如采集全挂）仍然同步，因为自查结果
+        # 是真实跑完的，日报需要有东西可看。
+        if current and not _is_cancelled(run_id):
+            _notify_finished(daily_run if isinstance(daily_run, dict) else None)
 
 
 # ---------- 分支 A：采集 → 筛选 ----------
 
 
-def _branch_collect_filter(force: bool) -> dict:
+def _branch_collect_filter(run_id: str, force: bool) -> dict:
     collected = None
     filtered = None
     try:
-        collected = _run_stage("collect", _stage_collect, force)
+        collected = _run_stage(run_id, "collect", _stage_collect, force)
     except Exception:  # noqa: BLE001
         collected = None
+    # 取消/超时后上游 next stage 直接跳过；_run_stage 自己也会拒绝写入。
+    if _is_cancelled(run_id):
+        return {"collected": collected, "filtered": None}
     try:
-        filtered = _run_stage("filter", _stage_filter, collected)
+        filtered = _run_stage(run_id, "filter", _stage_filter, collected)
     except Exception:  # noqa: BLE001
         filtered = None
     return {"collected": collected, "filtered": filtered}
@@ -457,6 +635,10 @@ def _stage_collect(force: bool) -> dict:
         detail += f" · 抓取于 {_time_part(fetched.get('fetched_at'))}"
     if len(ok_stats) < len(stats):
         detail += f" · {len(stats) - len(ok_stats)} 个源失败"
+    timed_out = sum(1 for stat in stats if stat.get("timed_out"))
+    if timed_out:
+        # 超时是「没抓完」，不是「源挂了」：分开写，才知道该重试还是该删源。
+        detail += f"（其中 {timed_out} 个超时）"
 
     return {
         "headline": f"{raw_count} 条",
@@ -568,19 +750,21 @@ def _stage_filter(collected: dict | None) -> dict:
 # ---------- 分支 B：自查 ----------
 
 
-def _branch_selfcheck() -> dict:
+def _branch_selfcheck(run_id: str) -> dict:
     try:
         # 直接返回阶段结果：ticket 需要里面的 run（检查器结果）来渲染行动表。
-        return _run_stage("selfcheck", _stage_selfcheck)
+        return _run_stage(run_id, "selfcheck", _stage_selfcheck)
     except Exception:  # noqa: BLE001
         return {}
 
 
 def _stage_selfcheck() -> dict:
-    """③ 自查：四个只读检查器并行跑。单个检查器出错仍算 done。
+    """③ 自查：四个只读检查器并行跑。
 
-    检查器自己的异常已经由 workplan.run_all 收敛到 results[name].error；
-    只有 run_all 整体崩了（例如导入失败）才是 selfcheck failed。
+    判定口径与工单 Markdown 完全一致（都走 workplan.summarize_results）：
+    - 全部检查器出错 → 这个节点就是 failed，不能写「问题 0 条」；
+    - 部分 skipped / 出错 → 节点仍算 done（自己没崩），但 detail 必须写出
+      「未判定 N 项 / 出错 M 个」，不能只报「问题 2 条」。
     """
     run = workplan_service.run_all()
     results = {
@@ -588,42 +772,50 @@ def _stage_selfcheck() -> dict:
         for name, result in (run.get("results") or {}).items()
         if isinstance(result, dict)
     }
-    total = sum(len(result.get("items") or []) for result in results.values())
-    failed = [name for name, result in results.items() if not result.get("ok")]
-    detail = "四个检查器正常"
-    error = ""
-    if failed:
-        detail = f"{len(failed)} 个检查器出错"
-        error = "；".join(
-            f"{name}: {results[name].get('error') or '未知错误'}" for name in failed
-        )
+    summary = workplan_service.summarize_results(results)
+    failed = summary["failed"]
+    error = "；".join(f"{item['name']}: {item['error']}" for item in failed)
+
+    if summary["all_failed"]:
+        # 一个检查器都没给出结果时，「问题 0 条」是彻头彻尾的假绿。
+        raise _StageFailure("全部检查器出错", error or "自查没有产生任何检查器结果", headline="自查失败")
+
     return {
-        "headline": f"四个检查器 · 问题 {total} 条",
-        "detail": detail,
+        "headline": summary["headline"],
+        "detail": summary["detail"],
         "error": error,
         "run": run,
-        "problems": total,
+        "problems": summary["problems"],
         "failed_checkers": len(failed),
+        "skipped_checkers": len(summary["skipped"]),
     }
 
 
 # ---------- 汇合：工单 ----------
 
 
-def write_workplan(run: dict) -> str:
+def write_workplan(run: dict, run_id: str = "") -> str:
     """把工单写成 opc_reports/workplan_YYYYMMDD.md，返回文件名。
 
     先写临时文件再 replace：报告页随时可能读它，半截 Markdown 比「今天还没有」
-    更难排查。这里用和 web/opc.py 相同的环境变量口径，测试可以指到临时目录。
+    更难排查。临时文件名必须唯一（tempfile），固定 `path + ".tmp"` 会让并发
+    的两次写互相截断。这里用和 web/opc.py 相同的环境变量口径，测试可以指到
+    临时目录。
     """
     directory = os.environ.get(REPORTS_DIR_ENV) or config.resource_path("opc_reports")
     os.makedirs(directory, exist_ok=True)
     name = f"workplan_{time.strftime('%Y%m%d')}.md"
     path = os.path.join(directory, name)
-    temp = path + ".tmp"
+    payload = dict(run)
+    run_id = run_id or str(payload.get("run_id") or "")
+    if run_id:
+        payload["run_id"] = run_id
+    fd, temp = tempfile.mkstemp(
+        prefix=f".{name}.", suffix=".tmp", dir=directory
+    )
     try:
-        with open(temp, "w", encoding="utf-8") as handle:
-            handle.write(workplan_service.render_markdown(run))
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(workplan_service.render_markdown(payload))
         os.replace(temp, path)
     except Exception:
         try:
@@ -634,7 +826,7 @@ def write_workplan(run: dict) -> str:
     return name
 
 
-def _stage_ticket(branch_a: dict, branch_b: dict) -> dict:
+def _stage_ticket(branch_a: dict, branch_b: dict, run_id: str = "") -> dict:
     """④ 工单：等两条分支都结束后才执行，缺一条来源也照常落盘。
 
     自查分支整体失败时 run 为空，这里用一张空工单继续写——工单是每天要看的
@@ -650,6 +842,8 @@ def _stage_ticket(branch_a: dict, branch_b: dict) -> dict:
         }
     run = dict(run)
     run.setdefault("generated_at", time.strftime("%Y-%m-%d %H:%M:%S"))
+    if run_id:
+        run["run_id"] = run_id
 
     filtered = branch_a.get("filtered") if isinstance(branch_a, dict) else None
     collected = branch_a.get("collected") if isinstance(branch_a, dict) else None
@@ -675,4 +869,7 @@ def _stage_ticket(branch_a: dict, branch_b: dict) -> dict:
         "actions": actions,
         "intel": intel_count,
         "generated_at": generated_at,
+        # 给「跑完后同步日报缓存」用：完整 run 里有检查器结果与行动表，
+        # 不能只拿拓扑节点的展示字段。
+        "run": run,
     }

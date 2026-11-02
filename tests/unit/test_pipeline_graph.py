@@ -231,6 +231,39 @@ class TestPipelinePage(PipelineTestCase):
         self.assertIn("含单元测试 · 没通过", self._svg_texts(self._svg(html)))
         self.assertIn('data-node="selfcheck" data-level="bad"', html)
 
+    def test_selfcheck_skipped_deep_result_is_not_green(self):
+        """完整自检没跑测试时只能写「未跑」，不能沿用「通过」。"""
+        web.opc.warm_daily()
+        web.opc._DEEP_RUN = {
+            "run": {
+                "results": {
+                    "repo_health": {
+                        "ok": True,
+                        "items": [],
+                        "skipped": "本次没跑单元测试",
+                    }
+                }
+            },
+            "elapsed_s": 1.0,
+            "at": _today(),
+        }
+        html = self._page()
+        self.assertIn("含单元测试 · 未跑", self._svg_texts(self._svg(html)))
+        self.assertIn('data-node="selfcheck" data-level="warn"', html)
+
+    def test_selfcheck_all_checkers_error_is_bad(self):
+        run = {
+            "generated_at": _today(),
+            "results": {
+                "docs_stale": {"ok": False, "error": "boom", "items": []},
+                "slow_calls": {"ok": False, "error": "boom", "items": []},
+            },
+        }
+        panel = web.opc._pipeline_selfcheck(run, None)
+        self.assertEqual(panel["level"], "bad")
+        self.assertIn("全部检查器出错", panel["note"])
+        self.assertNotIn("无问题", panel["headline"])
+
     def test_two_independent_edges_merge_into_ticket(self):
         """防止以后把拓扑改回一条直线。
 

@@ -116,6 +116,8 @@
       id="pipeRunForm" data-stream="1">
         <button type="submit" class="btn" id="pipeRunBtn"{% if status.running %} disabled{% endif %}>{% if status.running %}运行中…{% else %}跑一次流水线{% endif %}</button>
       </form>
+      {# 只在运行中出现：不能让人对着一个永远转的页面无从下手。 #}
+      <button type="button" class="btn secondary" id="pipeCancelBtn"{% if not status.running %} hidden{% endif %}>取消</button>
       <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">看产品链路 →</a>
       <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
     </div>
@@ -125,6 +127,10 @@
   <div class="pipe-statusbar" id="pipeStatusLine" data-state="{% if status.running %}running{% elif status.finished_at %}done{% else %}idle{% endif %}">
     {%- if status.running -%}
       正在运行第 {{ status.step or 1 }} 步…
+    {%- elif status.cancelled -%}
+      最近一次运行：{{ status.finished_at[11:19] }} 已取消（{{ '%.1f'|format(status.elapsed_s or 0) }} 秒）
+    {%- elif status.timed_out -%}
+      最近一次运行：{{ status.finished_at[11:19] }} 超时结束（{{ '%.1f'|format(status.elapsed_s or 0) }} 秒）
     {%- elif status.finished_at -%}
       最近一次运行：{{ status.finished_at[11:19] }} 完成（{{ '%.1f'|format(status.elapsed_s or 0) }} 秒）{% if status.stages.ticket.state == 'failed' %} · 工单生成失败{% endif %}
     {%- else -%}
@@ -153,6 +159,7 @@
 (function () {
   var form = document.getElementById('pipeRunForm');
   var btn = document.getElementById('pipeRunBtn');
+  var cancelBtn = document.getElementById('pipeCancelBtn');
   var line = document.getElementById('pipeStatusLine');
   var graph = document.querySelector('.pipe-graph');
   var initial = document.getElementById('pipeInitialStatus');
@@ -200,6 +207,11 @@
   function setRunningUi(isRunning) {
     btn.disabled = !!isRunning;
     btn.textContent = isRunning ? '运行中…' : '跑一次流水线';
+    // 取消按钮只在运行中出现；恢复时保持可用，避免上一次点击把它永久禁用。
+    if (cancelBtn) {
+      cancelBtn.hidden = !isRunning;
+      cancelBtn.disabled = false;
+    }
     // 从静态首屏点下按钮后，节点还没被服务端标成 live；先手动切换配色模式。
     if (isRunning && graph) graph.classList.add('is-live');
   }
@@ -208,6 +220,14 @@
     if (s.running) {
       line.textContent = '正在运行第 ' + (s.step || 1) + ' 步…';
       line.dataset.state = 'running';
+    } else if (s.cancelled) {
+      line.textContent = '最近一次运行：' + String(s.finished_at).slice(11, 19) +
+        ' 已取消（' + seconds(s.elapsed_s).replace('s', '') + ' 秒）';
+      line.dataset.state = 'idle';
+    } else if (s.timed_out) {
+      line.textContent = '最近一次运行：' + String(s.finished_at).slice(11, 19) +
+        ' 超时结束（' + seconds(s.elapsed_s).replace('s', '') + ' 秒）';
+      line.dataset.state = 'idle';
     } else if (s.finished_at) {
       var failed = !!(s.stages && s.stages.ticket && s.stages.ticket.state === 'failed');
       line.textContent = '最近一次运行：' + String(s.finished_at).slice(11, 19) +
@@ -343,6 +363,38 @@
         }
       });
   });
+
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', function () {
+      if (cancelBtn.disabled) return;
+      cancelBtn.disabled = true;
+      fetch('{{ url_for("dev_pipeline_cancel") }}', {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        cache: 'no-store'
+      })
+        .then(function (resp) {
+          if (!resp.ok) throw new Error('取消失败');
+          return resp.json();
+        })
+        .then(function (data) {
+          // 服务端已把运行中节点标 failed、running 置 false；这里立刻用同一份
+          // 快照渲染，避免等下一次轮询才停转。
+          render(data.status || { running: false });
+          setRunningUi(false);
+          stopPolling();
+          stopTicker();
+          schedule(data.status || { running: false });
+        })
+        .catch(function (err) {
+          cancelBtn.disabled = false;
+          if (line) {
+            line.textContent = '取消失败：' + (err.message || '请重试');
+            line.dataset.state = 'running';
+          }
+        });
+    });
+  }
 
   if (state.running) {
     // 打开页面时已经在跑：用首屏 JSON 建好耗时基准，再开始 700ms 轮询。

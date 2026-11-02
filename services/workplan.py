@@ -96,6 +96,69 @@ def _execute(checker, root: Path) -> tuple[str, dict]:
         }
 
 
+def summarize_results(results: dict) -> dict:
+    """把检查器结果收敛成一套「能不能说没问题」的判定。
+
+    为什么单独成函数：流水线节点（pipeline_run）与拓扑页（web.opc）都要回答
+    同一个问题——这次自查到底判定了几项、错了几项。两处各写一套判断，迟早
+    会有一处把 skipped 当绿。返回值只描述事实，不绑定任何展示模板：
+
+    - level=ok 只有「全部跑完、没有跳过、没有出错」才成立；
+    - level=warn 表示有检查器因样本不足没判定，不能算通过；
+    - level=bad 表示至少一个检查器自己出错了；
+    - all_failed 只在整个自查一个结果都没有时也成立——没跑出结果不能当绿。
+    """
+    valid = {
+        str(name): result
+        for name, result in (results or {}).items()
+        if isinstance(result, dict)
+    }
+    problems = sum(len(result.get("items") or []) for result in valid.values())
+    skipped = [
+        {"name": name, "reason": str(result.get("skipped") or "").strip()}
+        for name, result in valid.items()
+        if result.get("ok") and str(result.get("skipped") or "").strip()
+    ]
+    failed = [
+        {"name": name, "error": str(result.get("error") or "未知错误")}
+        for name, result in valid.items()
+        if not result.get("ok")
+    ]
+
+    all_failed = not valid or len(failed) == len(valid)
+    if all_failed:
+        detail = "全部检查器出错"
+    else:
+        parts = []
+        if failed:
+            parts.append(f"出错 {len(failed)} 个")
+        if skipped:
+            parts.append(f"未判定 {len(skipped)} 项")
+        detail = " · ".join(parts) or "四个检查器正常"
+
+    if not valid:
+        level = "idle"
+    elif failed:
+        level = "bad"
+    elif skipped:
+        level = "warn"
+    else:
+        level = "ok"
+
+    return {
+        "checker_count": len(valid),
+        "problems": problems,
+        "skipped": skipped,
+        "failed": failed,
+        "all_failed": all_failed,
+        "level": level,
+        "detail": detail,
+        # headline 永远不带「无问题」：问题数为 0 也可能是「没判定」，
+        # 是否真的没问题要看 detail 里的未判定/出错计数。
+        "headline": f"四个检查器 · 问题 {problems} 条",
+    }
+
+
 def sort_items(items: list[dict]) -> list[dict]:
     """P0 → P1 → P2；同级保持传入顺序（= CHECKERS 的声明顺序）。"""
     ordered = sorted(
@@ -241,6 +304,13 @@ def render_markdown(run: dict) -> str:
         f"# 职途 AI 每日工单（{day}）",
         "",
         f"- 生成时间：{generated_at}",
+    ]
+    # 同一天多次运行会覆盖同名文件；把 run_id 留在文件头，才能回答
+    # 「这份到底是哪一次跑出来的」，而不是只能看修改时间猜。
+    run_id = str(run.get("run_id") or "").strip()
+    if run_id:
+        lines.append(f"- 本次运行：{run_id}")
+    lines += [
         "- 每条都能直接照着做：改哪个文件、怎么自己验证改好了",
         "",
     ]
@@ -252,21 +322,34 @@ def render_markdown(run: dict) -> str:
     lines += [
         "## 检查器",
         "",
-        "| 检查器 | 状态 | 问题数 | 耗时 | 错误 |",
+        "| 检查器 | 状态 | 问题数 | 耗时 | 说明 / 错误 |",
         "|---|---|---|---|---|",
     ]
+    skipped_checkers: list[tuple[str, str]] = []
+    failed_checkers: list[str] = []
     if results:
         for name, result in results.items():
             items = result.get("items") or []
+            skipped_reason = str(result.get("skipped") or "").strip()
             if not result.get("ok"):
                 status = "❌ 失败"
+                failed_checkers.append(name)
+                note = _cell(result.get("error")) or "—"
+            elif skipped_reason:
+                # 没跑成 ≠ 没问题：⊘ 与具体原因必须一起出现，否则读者只会
+                # 看到一行「0 个问题」并误以为这一项已经判定过了。
+                status = "⊘ 未判定"
+                skipped_checkers.append((name, skipped_reason))
+                note = _cell(skipped_reason)
             elif items:
                 status = "⚠️ 有发现"
+                note = "—"
             else:
                 status = "✅ 无问题"
+                note = "—"
             lines.append(
                 f"| {_cell(result.get('title') or name)} | {status} | {len(items)} | "
-                f"{result.get('elapsed_ms', 0)} ms | {_cell(result.get('error')) or '—'} |"
+                f"{result.get('elapsed_ms', 0)} ms | {note} |"
             )
     else:
         lines.append("| （无） | — | 0 | — | — |")
@@ -299,7 +382,23 @@ def render_markdown(run: dict) -> str:
                 f"{_cell(item.get('checker_title') or item.get('checker'))} |"
             )
     else:
-        lines.append("| — | — | 今天没有必须做的事——适合补测试或打磨演示。 | — | — | — |")
+        # 空行动表有三种完全不同的含义，不能一律写成「今天没有必须做的事」：
+        # 全绿才是真没事；有跳过说明这次没判定；有出错说明自查本身不完整。
+        if failed_checkers:
+            empty_text = f"有 {len(failed_checkers)} 个检查器出错，这次的自查不完整，先修检查器本身。"
+            if skipped_checkers:
+                empty_text += (
+                    f"另外有 {len(skipped_checkers)} 项因为数据不足没判定"
+                    "（见上表的 ⊘），不要当成\"没问题\"。"
+                )
+        elif skipped_checkers:
+            empty_text = (
+                f"这次没有必须做的事，但有 {len(skipped_checkers)} 项因为数据不足没判定"
+                "（见上表的 ⊘），不要当成\"没问题\"。"
+            )
+        else:
+            empty_text = "今天没有必须做的事——适合补测试或打磨演示。"
+        lines.append(f"| — | — | {empty_text} | — | — | — |")
 
     # 情报放在行动表之后：先看「要改什么」，再看「外面在发生什么」。
     # 这一节不参与上面的排序，也不会把任何条目升成 P0/P1/P2。
@@ -316,4 +415,10 @@ def render_markdown(run: dict) -> str:
         "只作参考，不产生代码改动。CLI 入口是 `python tools/workplan.py`。",
         "",
     ]
+    # 结尾再列一次未判定的检查器：表格里的 ⊘ 可能被跳过，这一行是
+    # 「今天哪些项不能当结论」的最后一道提醒。
+    if skipped_checkers:
+        joined = "、".join(f"{name}（{reason}）" for name, reason in skipped_checkers)
+        lines.append(f"未判定：{joined}")
+        lines.append("")
     return "\n".join(lines)
