@@ -2,7 +2,7 @@
 {% block title %}迭代流水线{% endblock %}
 {% block content %}
 <style>
-  /* 迭代流水线页：SVG 由 services/viz.py 生成，这里只负责外框与底部入口。
+  /* 迭代流水线页：SVG 由 services/viz.py 生成，这里只负责外框、状态条与轮询。
      颜色含义（绿/黄/红/灰）已经画在图例里，不在模板里重复一套。 */
   .pipe-head {
     display: flex; align-items: flex-start; justify-content: space-between;
@@ -10,7 +10,27 @@
   }
   .pipe-head h2 { margin: 0; }
   .pipe-head .btn { margin: 0; }
-  .pipe-head-links { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .pipe-head-links { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+  .pipe-run-form { display: inline; }
+  .pipe-statusbar {
+    margin: var(--space-3) 0 0;
+    padding: 10px var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03);
+    font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted);
+    transition: border-color .2s ease, color .2s ease, background .2s ease;
+  }
+  .pipe-statusbar[data-state="running"] {
+    border-color: rgba(251,191,36,.55);
+    background: rgba(251,191,36,.08);
+    color: #fbbf24;
+  }
+  .pipe-statusbar[data-state="done"] {
+    border-color: rgba(52,211,153,.45);
+    background: rgba(52,211,153,.07);
+    color: #6ee7b7;
+  }
   .pipe-reader {
     margin: var(--space-3) 0 var(--space-4);
     padding: var(--space-3) var(--space-4);
@@ -30,6 +50,53 @@
   }
   .pipe-links a { color: var(--primary-dark, #67e8f9); text-decoration: none; font-weight: 600; }
   .pipe-links a:hover { text-decoration: underline; }
+
+  /* 活状态：只有轮询/完成后才给 SVG 换色。静态首屏仍沿用 level 的琥珀警告色，
+     避免「有降级」被 done 的绿色盖掉。is-live 由服务端（已有运行记录）或
+     JS（用户刚点下按钮）加在容器上。 */
+  .pipe-graph.is-live .pipe-frame,
+  .pipe-graph.is-live .pipe-frame-inner,
+  .pipe-graph.is-live .pipe-accent,
+  .pipe-graph.is-live .pipe-state-dot { transition: stroke .25s ease, fill .25s ease, opacity .25s ease; }
+  .pipe-graph.is-live .st-idle .pipe-frame,
+  .pipe-graph.is-live .st-idle .pipe-frame-inner { stroke: #97a4bd; stroke-opacity: .45; }
+  .pipe-graph.is-live .st-idle .pipe-accent { fill: #97a4bd; }
+  .pipe-graph.is-live .st-idle .pipe-state-dot { fill: #97a4bd; stroke: #97a4bd; }
+  .pipe-graph.is-live .st-running .pipe-frame,
+  .pipe-graph.is-live .st-running .pipe-frame-inner { stroke: #fbbf24; stroke-opacity: .95; }
+  .pipe-graph.is-live .st-running .pipe-accent { fill: #fbbf24; }
+  .pipe-graph.is-live .st-running .pipe-state-dot { fill: #fbbf24; stroke: #fbbf24; fill-opacity: .35; }
+  .pipe-graph.is-live .st-done .pipe-frame,
+  .pipe-graph.is-live .st-done .pipe-frame-inner { stroke: #34d399; stroke-opacity: .8; }
+  .pipe-graph.is-live .st-done .pipe-accent { fill: #34d399; }
+  .pipe-graph.is-live .st-done .pipe-state-dot { fill: #34d399; stroke: #34d399; }
+  .pipe-graph.is-live .st-failed .pipe-frame,
+  .pipe-graph.is-live .st-failed .pipe-frame-inner { stroke: #f87171; stroke-opacity: .95; }
+  .pipe-graph.is-live .st-failed .pipe-accent { fill: #f87171; }
+  .pipe-graph.is-live .st-failed .pipe-state-dot { fill: #f87171; stroke: #f87171; }
+  /* 节点编号与圆点同色，状态切换时不用 JS 逐个改 fill。 */
+  .pipe-graph.is-live .st-running .pipe-state-dot + text { fill: #fbbf24; }
+  .pipe-graph.is-live .st-done .pipe-state-dot + text { fill: #34d399; }
+  .pipe-graph.is-live .st-failed .pipe-state-dot + text { fill: #f87171; }
+  .pipe-graph.is-live .st-idle .pipe-state-dot + text { fill: #97a4bd; }
+
+  /* 「在转」的观感：圆点呼吸。只改 opacity/transform，不触发布局抖动。 */
+  @keyframes pipe-breathe {
+    0%, 100% { opacity: .55; transform: scale(.92); }
+    50%      { opacity: 1;   transform: scale(1.12); }
+  }
+  .pipe-node.st-running .pipe-state-dot {
+    animation: pipe-breathe 1.1s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  /* 系统要求减弱动态效果时不转圈，改成静态加粗描边，状态仍能分辨。 */
+  @media (prefers-reduced-motion: reduce) {
+    .pipe-node.st-running .pipe-state-dot {
+      animation: none;
+      stroke-width: 3px;
+    }
+  }
 </style>
 
 <div class="card">
@@ -42,20 +109,246 @@
       </p>
     </div>
     <div class="pipe-head-links">
+      {# data-stream="1"：跳过全局提交拦截器的「AI 正在分析中」转圈。
+   这是流水线运行，不是模型分析；进度已经由拓扑图和状态条自己表达了，
+   再叠一个转圈只会挡住按钮、并让人以为在等模型。 #}
+<form class="pipe-run-form" method="post" action="{{ url_for('dev_pipeline_run') }}"
+      id="pipeRunForm" data-stream="1">
+        <button type="submit" class="btn" id="pipeRunBtn"{% if status.running %} disabled{% endif %}>{% if status.running %}运行中…{% else %}跑一次流水线{% endif %}</button>
+      </form>
       <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">看产品链路 →</a>
       <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
     </div>
   </div>
 
+  {# 服务端先写一遍状态条：没有 JS 时它也是准的；轮询后由 JS 改写。 #}
+  <div class="pipe-statusbar" id="pipeStatusLine" data-state="{% if status.running %}running{% elif status.finished_at %}done{% else %}idle{% endif %}">
+    {%- if status.running -%}
+      正在运行第 {{ status.step or 1 }} 步…
+    {%- elif status.finished_at -%}
+      最近一次运行：{{ status.finished_at[11:19] }} 完成（{{ '%.1f'|format(status.elapsed_s or 0) }} 秒）{% if status.stages.ticket.state == 'failed' %} · 工单生成失败{% endif %}
+    {%- else -%}
+      今天还没跑过
+    {%- endif -%}
+  </div>
+
   {# 这句话是页面的读法说明：不先说并行，SVG 很容易被看成一条直线。 #}
   <div class="pipe-reader">这条流水线是并行的：筛选和自查同时跑，结果一起交给工单。</div>
 
-  <div class="pipe-graph">{{ graph|safe }}</div>
+  <div class="pipe-graph{% if status.run_id %} is-live{% endif %}">{{ graph|safe }}</div>
 
   <div class="pipe-links">
     <span>查看每个环节的明细：</span>
     <a href="{{ url_for('dev_intel_home') }}">采集 / 筛选 → 行业动态</a>
     <a href="{{ url_for('dev_daily_home') }}">自查 / 工单 → 每日工单</a>
+    {% if status.ticket.file %}
+    <a href="{{ url_for('dev_report_view', filename=status.ticket.file) }}">本次工单（{{ status.ticket.file }}）→</a>
+    {% endif %}
   </div>
 </div>
+
+{# 首屏状态由后端渲染；这份 JSON 只给脚本做「页面打开时是否已经在跑」的判断。 #}
+<script id="pipeInitialStatus" type="application/json">{{ status|tojson }}</script>
+<script>
+(function () {
+  var form = document.getElementById('pipeRunForm');
+  var btn = document.getElementById('pipeRunBtn');
+  var line = document.getElementById('pipeStatusLine');
+  var graph = document.querySelector('.pipe-graph');
+  var initial = document.getElementById('pipeInitialStatus');
+  var STAGES = ['collect', 'filter', 'selfcheck', 'ticket'];
+  var POLL_MS = 700;
+  var RETRY_MS = 1500;
+
+  var state = {};
+  try { state = JSON.parse(initial.textContent || '{}'); } catch (err) { state = {}; }
+
+  var running = !!state.running;
+  var inFlight = false;   // 同一时刻只允许一个 status 请求
+  var pollTimer = null;   // setTimeout id；用递归 setTimeout 而不是 setInterval
+  var tickTimer = null;   // 100ms 本地计时
+  var reloading = false;  // 完成后的刷新只做一次
+  // 每个 running 节点的「本地零时刻」。不能用服务端 started_ts 直接减 Date.now()：
+  // 客户端时钟快/慢几分钟时，耗时会被算成几百秒。这里只用服务端的 elapsed_s
+  // 建立一次基准，之后保持单调，轮询不再重置它。
+  var anchors = {};
+
+  function stageNode(key) {
+    return graph ? graph.querySelector('[data-stage="' + key + '"]') : null;
+  }
+  function roleNode(key, role) {
+    var node = stageNode(key);
+    return node ? node.querySelector('[data-role="' + role + '"]') : null;
+  }
+  function clip(text, limit) {
+    text = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
+  }
+  function seconds(value) {
+    var n = Number(value);
+    if (!isFinite(n) || n < 0) n = 0;
+    return n.toFixed(1) + 's';
+  }
+  function detailFor(stage) {
+    var detail = stage.detail || '';
+    // 失败节点必须把原因带出来；只写「0 个源可用」看不出是断网还是配置空。
+    if (stage.state === 'failed' && stage.error && detail.indexOf(stage.error) === -1) {
+      detail = detail ? detail + ' · ' + stage.error : stage.error;
+    }
+    return clip(detail, 30);
+  }
+  function setRunningUi(isRunning) {
+    btn.disabled = !!isRunning;
+    btn.textContent = isRunning ? '运行中…' : '跑一次流水线';
+    // 从静态首屏点下按钮后，节点还没被服务端标成 live；先手动切换配色模式。
+    if (isRunning && graph) graph.classList.add('is-live');
+  }
+  function updateLine(s) {
+    if (!line) return;
+    if (s.running) {
+      line.textContent = '正在运行第 ' + (s.step || 1) + ' 步…';
+      line.dataset.state = 'running';
+    } else if (s.finished_at) {
+      var failed = !!(s.stages && s.stages.ticket && s.stages.ticket.state === 'failed');
+      line.textContent = '最近一次运行：' + String(s.finished_at).slice(11, 19) +
+        ' 完成（' + seconds(s.elapsed_s).replace('s', '') + ' 秒）' +
+        (failed ? ' · 工单生成失败' : '');
+      line.dataset.state = 'done';
+    } else {
+      line.textContent = '今天还没跑过';
+      line.dataset.state = 'idle';
+    }
+  }
+  function render(s) {
+    state = s || {};
+    running = !!state.running;
+    var stages = state.stages || {};
+    STAGES.forEach(function (key) {
+      var stage = stages[key] || {};
+      var node = stageNode(key);
+      if (!node) return;
+      node.classList.remove('st-idle', 'st-running', 'st-done', 'st-failed');
+      node.classList.add('st-' + (stage.state || 'idle'));
+      var headline = roleNode(key, 'headline');
+      if (headline) headline.textContent = clip(stage.headline || stage.detail || '', 24);
+      var detail = roleNode(key, 'detail');
+      if (detail) detail.textContent = detailFor(stage);
+      var elapsed = roleNode(key, 'elapsed');
+      if (elapsed) {
+        if (stage.state === 'running') {
+          // 首次看到 running 时才建基准；后续轮询保留它，避免取整造成数字回退。
+          if (anchors[key] == null) {
+            anchors[key] = Date.now() / 1000 - (Number(stage.elapsed_s) || 0);
+          }
+          elapsed.textContent = seconds(Date.now() / 1000 - anchors[key]);
+        } else {
+          delete anchors[key];
+          elapsed.textContent = stage.state === 'idle' ? '' : seconds(stage.elapsed_s);
+        }
+      }
+    });
+    setRunningUi(running);
+    updateLine(state);
+    if (running) startTicker(); else stopTicker();
+  }
+  function startTicker() {
+    if (tickTimer) return;
+    // 耗时每 100ms 本地自增；700ms 的轮询只负责校准状态，不重设基准，
+    // 所以数字不会跟着网络抖动倒退。
+    tickTimer = setInterval(function () {
+      var stages = state.stages || {};
+      STAGES.forEach(function (key) {
+        var stage = stages[key];
+        if (!stage || stage.state !== 'running' || anchors[key] == null) return;
+        var elapsed = roleNode(key, 'elapsed');
+        if (elapsed) elapsed.textContent = seconds(Date.now() / 1000 - anchors[key]);
+      });
+    }, 100);
+  }
+  function stopTicker() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+  function stopPolling() {
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+  function schedule(s) {
+    if (s && s.running) {
+      stopPolling();
+      pollTimer = setTimeout(poll, POLL_MS);
+    } else if (!reloading) {
+      // 完成/失败后刷新一次：底部工单链接与服务端时间戳都来自新快照。
+      // 新页面 running=false，不会自动再开轮询，所以不会循环。
+      reloading = true;
+      stopPolling();
+      stopTicker();
+      window.location.reload();
+    }
+  }
+  function poll() {
+    pollTimer = null;
+    if (inFlight) return;   // 上一请求还没回来：这一轮直接跳过，绝不叠加请求
+    inFlight = true;
+    fetch('{{ url_for("dev_pipeline_status") }}', {
+      headers: { 'Accept': 'application/json' },
+      cache: 'no-store'
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('状态读取失败');
+        return resp.json();
+      })
+      .then(function (s) {
+        inFlight = false;
+        render(s);
+        schedule(s);
+      })
+      .catch(function () {
+        inFlight = false;
+        // 临时抖动不立刻放弃：还在跑就隔久一点重试；已经不该跑就恢复按钮。
+        if (running && !reloading) {
+          stopPolling();
+          pollTimer = setTimeout(poll, RETRY_MS);
+        } else {
+          setRunningUi(false);
+          stopTicker();
+        }
+      });
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (btn.disabled) return;       // 双击/重复提交在入口就挡住
+    setRunningUi(true);
+    updateLine({ running: true, step: 1 });
+    startTicker();
+    fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      cache: 'no-store'
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('启动失败');
+        return resp.json();
+      })
+      .then(function (data) {
+        render(data.status || { running: true, stages: {} });
+        schedule(data.status || { running: true });
+      })
+      .catch(function (err) {
+        setRunningUi(false);
+        stopTicker();
+        if (line) {
+          line.textContent = '启动失败：' + (err.message || '请重试');
+          line.dataset.state = 'idle';
+        }
+      });
+  });
+
+  if (state.running) {
+    // 打开页面时已经在跑：用首屏 JSON 建好耗时基准，再开始 700ms 轮询。
+    render(state);
+    schedule(state);
+  }
+})();
+</script>
 {% endblock %}

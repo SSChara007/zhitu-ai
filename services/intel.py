@@ -643,6 +643,20 @@ def _collect_error(fetched: dict, candidates: list[dict], model_error: str) -> s
     return model_error
 
 
+def save_cache(payload: dict) -> None:
+    """把一次完整的采集/筛选结果写成当天缓存。
+
+    为什么单独暴露：流水线要把「采集」与「筛选」拆成两个状态节点自己编排，
+    但最终仍必须落同一份缓存，否则 /__dev/intel 与工单页读到的还是上一次的
+    数据，拓扑图和明细页会互相矛盾。写失败不抛——缓存只决定下次是否重抓，
+    不能反过来把这次已经成功的筛选变成失败。
+    """
+    try:
+        jsonfile.write_json_atomic(_cache_path(), payload)
+    except Exception:  # noqa: BLE001 —— 磁盘/权限问题只影响下次是否重抓
+        pass
+
+
 def refresh(force: bool = False) -> dict:
     """当天缓存优先；force=True 才重抓。
 
@@ -711,8 +725,5 @@ def refresh(force: bool = False) -> dict:
             "candidate_count": candidate_count,
             "sent_to_model": sent_to_model,
         }
-        try:
-            jsonfile.write_json_atomic(_cache_path(), payload)
-        except Exception:  # noqa: BLE001 —— 缓存写失败只影响下次是否重抓，页面照常显示
-            pass
+        save_cache(payload)
         return payload

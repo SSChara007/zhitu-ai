@@ -20,12 +20,22 @@ import re
 import threading
 import time
 
-from flask import Response, abort, flash, redirect, render_template, request, url_for
+from flask import (
+    Response,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 import config
 import thinking
 from services import intel as intel_service
 from services import kb_admin, pilot, preflight, qaudit, runlog
+from services import pipeline_run
 from services import viz as viz_service
 from services import workplan as workplan_service
 from web.common import download_bytes, unpack_deps
@@ -533,8 +543,55 @@ def _pipeline_ticket(run: dict | None) -> dict:
     }
 
 
-def _pipeline_overview() -> dict:
-    """把四段真实数据汇总成拓扑图节点；单个数据源坏掉只让该节点变灰/红。"""
+def _level_for_state(state: str) -> str:
+    """运行状态 → 旧 level。保留 level 是为了不动 SVG 的旧选择器与测试。"""
+    return {
+        "done": "ok",
+        "running": "warn",
+        "failed": "bad",
+        "idle": "idle",
+    }.get(state, "idle")
+
+
+def _pipeline_overview_from_run(status: dict) -> dict:
+    """运行中/刚跑完时，节点文案直接取状态机的阶段快照。
+
+    这里不重新读缓存：正在采集时读到的会是上一轮的数据，和「运行中」矛盾。
+    每个阶段自己带 headline/detail，页面只用替换文本。
+    """
+    stages = status.get("stages") if isinstance(status.get("stages"), dict) else {}
+    nodes = {}
+    for key in pipeline_run.STAGES:
+        stage = stages.get(key) if isinstance(stages.get(key), dict) else {}
+        state = str(stage.get("state") or "idle")
+        nodes[key] = {
+            "number": pipeline_run.STAGE_NUMBERS[key],
+            "label": pipeline_run.STAGE_LABELS[key],
+            "level": _level_for_state(state),
+            "state": state,
+            "headline": str(
+                stage.get("headline") or pipeline_run.IDLE_HEADLINES[key]
+            ),
+            "detail": str(stage.get("detail") or ""),
+            "elapsed_s": stage.get("elapsed_s"),
+        }
+    return {
+        "today": time.strftime("%Y-%m-%d"),
+        "nodes": nodes,
+        "status": status,
+    }
+
+
+def _pipeline_overview(status: dict | None = None) -> dict:
+    """拓扑节点。
+
+    - 有 run_id：用状态机的实时快照（运行中/刚完成）；
+    - 没有运行记录：沿用旧逻辑，用今天缓存/工单/自查结果显示上次完成的状态。
+      这样无 JS 首屏仍然有真实数据，而不是一排空白灰节点。
+    """
+    if isinstance(status, dict) and status.get("run_id"):
+        return _pipeline_overview_from_run(status)
+
     intel_data = _current_intel()
     run = _pipeline_daily()
     return {
@@ -1099,14 +1156,40 @@ def register(app, deps=None):
     # ---------- 迭代流水线（/__dev/pipeline） ----------
     @app.route("/__dev/pipeline")
     def dev_pipeline_home():
-        overview = _pipeline_overview()
+        # 首屏直接按后端当前状态渲染：没有 JS 时也能看到上次完成/正在跑的节点，
+        # 而不是静态图 + 一个只在前端生效的按钮。
+        run_status = pipeline_run.status()
+        live = bool(run_status.get("run_id"))
+        overview = _pipeline_overview(run_status if live else None)
         return render_template(
             "opc_pipeline.html",
             title="迭代流水线",
             overview=overview,
-            graph=viz_service.pipeline_graph(overview),
+            status=run_status,
+            graph=viz_service.pipeline_graph(
+                overview, run_status if live else None
+            ),
             dev_mode=config.DEV_MODE,
         )
+
+    @app.route("/__dev/pipeline/run", methods=["POST"])
+    def dev_pipeline_run():
+        """起后台线程。普通表单提交 302 回页面；前端 fetch 拿 JSON 立即开始轮询。"""
+        run_id = pipeline_run.start_run(force=True)
+        wants_json = (
+            request.headers.get("X-Requested-With") == "XMLHttpRequest"
+            or "application/json" in (request.headers.get("Accept") or "")
+        )
+        if wants_json:
+            return jsonify({"run_id": run_id, "status": pipeline_run.status()})
+        return redirect(url_for("dev_pipeline_home"))
+
+    @app.route("/__dev/pipeline/status")
+    def dev_pipeline_status():
+        """轮询接口。不缓存，否则浏览器可能一直看到 running=true。"""
+        response = jsonify(pipeline_run.status())
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     # ---------- 任务看板（/__dev/tasks） ----------
     @app.route("/__dev/tasks")
