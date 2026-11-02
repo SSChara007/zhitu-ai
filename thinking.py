@@ -63,6 +63,10 @@ def new_task(action: str) -> str:
     steps = STAGES.get(action, ["🧠 正在分析…", "✅ 完成"])
     with _TASKS_LOCK:
         _TASKS[task_id] = {
+            # action 是任务看板唯一能显示「这是什么任务」的字段：阶段文案
+            # （“正在读取你的简历…”）在诊断/优化/出题里是重复的，没有它
+            # 页面上只能看到一条条长得一样的进度。
+            "action": action,
             "status": "pending",
             "stage": steps[0] if steps else "🧠 正在分析…",
             "steps": steps,
@@ -70,6 +74,7 @@ def new_task(action: str) -> str:
             "result_url": None,
             "message": None,
             "created_at": time.time(),
+            "finished_at": None,
         }
     _log(f"new_task action={action} task_id={task_id} steps={steps}")
     return task_id
@@ -98,6 +103,44 @@ def get_task(task_id: str) -> dict | None:
         }
 
 
+def snapshot_tasks(limit: int = 20) -> list[dict]:
+    """开发者任务看板用的快照：按创建时间倒序，最多 limit 条。
+
+    为什么不直接在路由里读 _TASKS：后台线程随时可能写 status/stage，直接遍历
+    会读到字段中间态；这里统一在锁内拷贝，页面拿到的每条都是自洽的。
+    TTL 清理也留在 thinking 自己手里（cleanup_expired），看板不另写一套过期规则。
+    """
+    cleanup_expired()
+    now = time.time()
+    with _TASKS_LOCK:
+        rows = []
+        for task_id, rec in _TASKS.items():
+            created = float(rec.get("created_at") or 0)
+            finished = rec.get("finished_at")
+            # 已结束的任务停在结束时刻；进行中的任务用当前时间。
+            end = float(finished) if finished else now
+            steps = list(rec.get("steps") or [])
+            index = int(rec.get("step_index") or 0)
+            rows.append(
+                {
+                    "task_id": task_id,
+                    "action": str(rec.get("action") or ""),
+                    "status": str(rec.get("status") or "pending"),
+                    "stage": str(rec.get("stage") or ""),
+                    "steps": steps,
+                    "step_index": index,
+                    "step_current": min(max(index + 1, 1), max(len(steps), 1)),
+                    "step_total": len(steps),
+                    "result_url": rec.get("result_url"),
+                    "message": rec.get("message"),
+                    "created_at": created,
+                    "elapsed_seconds": max(0, int(round(end - created))) if created else 0,
+                }
+            )
+    rows.sort(key=lambda row: row["created_at"], reverse=True)
+    return rows[: max(0, int(limit))]
+
+
 def set_stage(task_id: str, index: int):
     """推进到第 index 个阶段文案（用于后台线程标记进度）。"""
     with _TASKS_LOCK:
@@ -118,6 +161,9 @@ def fail_task(task_id: str, message: str):
             return
         rec["status"] = "error"
         rec["message"] = message
+        # 记下结束时刻：看板展示「已耗时」时，已完成任务应停在结束那一刻，
+        # 而不是随着页面刷新一直涨到 TTL 过期。
+        rec["finished_at"] = time.time()
 
 
 def mark_cached(task_id: str):
@@ -143,6 +189,7 @@ def complete_task(task_id: str, result_url: str):
         rec["stage"] = steps[-1] if steps else "✅ 完成"
         rec["status"] = "done"
         rec["result_url"] = result_url
+        rec["finished_at"] = time.time()
         _log(f"complete_task task_id={task_id} step_index={rec['step_index']} stage={rec['stage']} result_url={result_url}")
 
 

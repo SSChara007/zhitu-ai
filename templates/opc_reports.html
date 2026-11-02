@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}报告与工单{% endblock %}
+{% block content %}
+<style>
+  /* 报告浏览：两组文件，同一张表样式；只读，不解析 Markdown。 */
+  .reports-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .reports-head h2 { margin: 0; }
+  .reports-reader {
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm); font-weight: 600; line-height: 1.7;
+  }
+  .reports-section { margin-top: var(--space-5); }
+  .reports-section h3 { margin: 0 0 var(--space-1); }
+  .reports-section .hint { margin: 0 0 var(--space-2); }
+  .reports-table th, .reports-table td { padding: var(--space-2) var(--space-3); }
+  .reports-table .num { white-space: nowrap; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .reports-empty {
+    margin: var(--space-3) 0;
+    padding: var(--space-4);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    line-height: 1.8;
+  }
+  .reports-dir { font-size: var(--fs-xs); color: var(--color-hint); }
+</style>
+
+<div class="card">
+  <div class="reports-head">
+    <div>
+      <h2>🗂 报告与工单</h2>
+      <div class="hint" style="margin-top:var(--space-1)">
+        读取目录：<code class="reports-dir">{{ listing.dir }}</code>
+      </div>
+    </div>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+  </div>
+
+  <div class="reports-reader">每天生成的工单，和旧流水线留下的历史报告，都在这儿按日期翻。点文件名看原文。</div>
+
+  <section class="reports-section">
+    <h3>每日工单</h3>
+    <p class="hint">文件名 <code>workplan_YYYYMMDD.md</code>，由每日工单页的「立即重跑」生成。</p>
+    {% if listing.daily %}
+    <table class="reports-table" style="width:100%">
+      <thead><tr><th>日期</th><th>文件</th><th>大小</th><th>最后修改</th></tr></thead>
+      <tbody>
+        {% for item in listing.daily %}
+        <tr>
+          <td class="num">{{ item.date }}</td>
+          <td><a href="{{ url_for('dev_report_view', filename=item.name) }}">{{ item.name }}</a></td>
+          <td class="num">{{ item.size }} B</td>
+          <td class="num">{{ item.mtime }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="reports-empty">
+      还没有工单。在 <a href="{{ url_for('dev_daily_home') }}">/__dev/daily</a> 点一次「立即重跑」就会生成一份。
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="reports-section">
+    <h3>历史报告</h3>
+    <p class="hint">旧流水线留下的产物；那条流水线已停用，不会再生成新文件。</p>
+    {% if listing.legacy %}
+    <table class="reports-table" style="width:100%">
+      <thead><tr><th>日期</th><th>文件</th><th>大小</th><th>最后修改</th></tr></thead>
+      <tbody>
+        {% for item in listing.legacy %}
+        <tr>
+          <td class="num">{{ item.date }}</td>
+          <td>
+            <a href="{{ url_for('dev_report_view', filename=item.name) }}">{{ item.name }}</a>
+            <span class="badge amber" style="margin-left:var(--space-2)">旧版流水线产物</span>
+          </td>
+          <td class="num">{{ item.size }} B</td>
+          <td class="num">{{ item.mtime }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="reports-empty">
+      还没有历史报告。这里只展示旧流水线留下的 <code>opc_report_*.md</code>；
+      当前产品不再生成这类文件，所以长期为空是正常的。
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

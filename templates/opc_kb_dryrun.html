@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}知识库预演{% endblock %}
+{% block content %}
+<style>
+  /* 知识库预演：左边看当前文件，下边粘改动后的整份 JSON。
+     校验与写入是两个按钮，默认只走校验；写入按钮只有校验通过才可用。 */
+  .kbdry-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .kbdry-head h2 { margin: 0; }
+  .kbdry-reader {
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm); font-weight: 600; line-height: 1.7;
+  }
+  .kbdry-tabs { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); }
+  .kbdry-tab {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border); border-radius: var(--radius-pill);
+    color: var(--text-muted); text-decoration: none; font-size: var(--fs-sm);
+  }
+  .kbdry-tab.active {
+    border-color: rgba(34,211,238,.55);
+    background: rgba(34,211,238,.1);
+    color: var(--primary-dark, #67e8f9); font-weight: 700;
+  }
+  .kbdry-flash {
+    padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    font-size: var(--fs-sm); white-space: pre-line;
+  }
+  .kbdry-flash.ok { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.08); color: var(--primary-dark); }
+  .kbdry-flash.error { border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); color: #fca5a5; }
+  .kbdry-current {
+    max-height: 320px; overflow: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: rgba(11,16,38,.5);
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    font-size: var(--fs-xs); line-height: 1.7;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .kbdry-table { width: 100%; border-collapse: collapse; margin-top: var(--space-2); font-size: var(--fs-xs); }
+  .kbdry-table th, .kbdry-table td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  .kbdry-table th { color: var(--text-muted); font-weight: 600; }
+  .kbdry-lines { margin: var(--space-2) 0 0; padding-left: var(--space-4); font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-xs); line-height: 1.8; color: var(--text-muted); }
+  .kbdry-form { margin-top: var(--space-4); }
+  .kbdry-form textarea {
+    width: 100%; min-height: 300px; box-sizing: border-box;
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    font-size: var(--fs-xs); line-height: 1.7;
+  }
+  .kbdry-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+  .kbdry-result { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--border); }
+  .kbdry-result.ok { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.06); }
+  .kbdry-result.bad { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.08); }
+  .kbdry-result-title { font-weight: 700; font-size: var(--fs-md); }
+  .kbdry-result.ok .kbdry-result-title { color: var(--primary-dark, #67e8f9); }
+  .kbdry-result.bad .kbdry-result-title { color: #fca5a5; }
+  .kbdry-diff { margin-top: var(--space-2); font-size: var(--fs-sm); line-height: 1.8; }
+  .kbdry-errors { margin: var(--space-2) 0 0; padding-left: var(--space-4); color: #fca5a5; font-size: var(--fs-sm); line-height: 1.8; }
+  .kbdry-ids { margin-top: var(--space-2); font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.8; }
+  .kbdry-section-title { margin: var(--space-4) 0 var(--space-2); font-weight: 700; }
+  .kbdry-note { margin-top: var(--space-2); font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.7; }
+  .kbdry-empty { color: var(--color-hint); font-size: var(--fs-sm); }
+</style>
+
+<div class="card">
+  <div class="kbdry-head">
+    <div>
+      <h2>🧪 知识库预演</h2>
+      <div class="hint" style="margin-top:var(--space-1)">当前文件：<code>{{ filename }}</code></div>
+    </div>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+  </div>
+
+  <div class="kbdry-reader">先看会改成什么样，再决定存不存。校验不过就不让存。</div>
+
+  <div class="kbdry-tabs">
+    {% for item in tabs %}
+    <a class="kbdry-tab {{ 'active' if item.value == tab.value else '' }}"
+       href="{{ url_for('dev_kb_dryrun', lib=item.value) }}">{{ item.name }}</a>
+    {% endfor %}
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% for category, message in messages %}
+    <div class="kbdry-flash {{ 'error' if category == 'error' else 'ok' }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% if current_error %}
+  <div class="kbdry-flash error">当前文件读不出来：{{ current_error }}。你仍然可以在下面粘贴一份完整的 JSON 再校验。</div>
+  {% endif %}
+
+  <div class="kbdry-section-title">当前整份 JSON（只读）</div>
+  {% if current_items %}
+  <pre class="kbdry-current">{{ current_json }}</pre>
+  {# 这里原来又用 <ol> 把每条 JSON 原样列一遍：和上面的 <pre> 完全重复，
+     而且长条目会把整页撑爆。改成"条目一览"：只看 id 和标题，够判断改的是哪条。 #}
+  {% if current_items %}
+  <table class="kbdry-table">
+    <thead><tr><th style="width:34%">条目 id</th><th>标题</th></tr></thead>
+    <tbody>
+      {% for item in current_items %}
+      <tr><td><code>{{ item.id }}</code></td><td>{{ item.title }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% elif not current_error %}
+  <div class="kbdry-empty">这个库现在是空的（0 条）。在下面粘贴一份完整 JSON 就能新增条目。</div>
+  {% endif %}
+
+  <form class="kbdry-form" method="post" action="{{ url_for('dev_kb_dryrun') }}">
+    <input type="hidden" name="lib" value="{{ tab.value }}">
+    <div class="kbdry-section-title">改动后的整份 JSON</div>
+    <textarea name="json" spellcheck="false">{{ draft_json }}</textarea>
+    <div class="kbdry-note">
+      表单里默认就是当前内容：改完点「先校验」只比对、不写盘；确认无误再点「确认写入」。
+      写入前会再校验一次，并自动留一份备份。
+    </div>
+    {% set can_commit = result and result.valid %}
+    <div class="kbdry-actions">
+      <button type="submit" class="btn">先校验（不写盘）</button>
+      <button type="submit" class="btn success"
+              formaction="{{ url_for('dev_kb_dryrun_commit') }}"
+              {% if not can_commit %}disabled{% endif %}>确认写入</button>
+    </div>
+  </form>
+
+  {% if result %}
+  <div class="kbdry-result {{ 'ok' if result.valid else 'bad' }}">
+    {% if result.valid %}
+    <div class="kbdry-result-title">✅ 通过</div>
+    <div class="kbdry-diff">
+      会新增 {{ result.diff.added_count }} 条 / 修改 {{ result.diff.modified_count }} 条 / 删除 {{ result.diff.deleted_count }} 条
+    </div>
+    {% if result.diff.added %}
+    <div class="kbdry-ids">新增的 id：{{ result.diff.added|join('、') }}</div>
+    {% endif %}
+    {% if result.diff.modified %}
+    <div class="kbdry-ids">修改的 id：{{ result.diff.modified|join('、') }}</div>
+    {% endif %}
+    {% if result.diff.deleted %}
+    <div class="kbdry-ids">删除的 id：{{ result.diff.deleted|join('、') }}</div>
+    {% endif %}
+    <div class="kbdry-note">这只是预演，文件还没有变。点上面的「确认写入」才会真正保存。</div>
+    {% else %}
+    <div class="kbdry-result-title">❌ 不通过，未写入任何文件</div>
+    <ul class="kbdry-errors">
+      {% for error in result.errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}任务看板{% endblock %}
+{% block content %}
+<style>
+  /* 任务看板：只读展示 thinking._TASKS 的快照。 */
+  .tasks-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .tasks-head h2 { margin: 0; }
+  .tasks-reader {
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm); font-weight: 600; line-height: 1.7;
+  }
+  .tasks-empty {
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    line-height: 1.8;
+  }
+  .tasks-table th, .tasks-table td { padding: var(--space-2) var(--space-3); vertical-align: top; }
+  .tasks-id { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-xs); color: var(--text-muted); }
+  .tasks-stage { font-size: var(--fs-sm); line-height: 1.7; }
+  .tasks-progress { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tasks-elapsed { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+  .tasks-message { margin-top: var(--space-1); font-size: var(--fs-xs); color: #fca5a5; line-height: 1.7; }
+  .tasks-hint { font-size: var(--fs-xs); color: var(--color-hint); }
+</style>
+
+<div class="card">
+  <div class="tasks-head">
+    <div>
+      <h2>🛰 任务看板</h2>
+      <div class="hint" style="margin-top:var(--space-1)">按创建时间倒序，最多 20 条 · 10 分钟后自动清理</div>
+    </div>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+  </div>
+
+  <div class="tasks-reader">现在有哪些任务在跑、卡在哪一步；刚结束的成功或失败也会留在这里一会儿。</div>
+
+  {% if tasks %}
+  <table class="tasks-table" style="width:100%">
+    <thead>
+      <tr>
+        <th>任务</th><th>动作</th><th>状态</th><th>当前阶段</th><th>进度</th><th>已耗时</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for task in tasks %}
+      <tr>
+        <td>
+          <div class="tasks-id">{{ task.task_id }}</div>
+          <div class="tasks-hint">创建于 {{ task.created_at_text }}</div>
+        </td>
+        <td>{{ task.label }}</td>
+        <td><span class="badge {{ task.status_class }}">{{ task.status_label }}</span></td>
+        <td>
+          <div class="tasks-stage">{{ task.stage or '—' }}</div>
+          {% if task.message and task.status == 'error' %}
+          <div class="tasks-message">{{ task.message }}</div>
+          {% endif %}
+        </td>
+        <td class="tasks-progress">
+          {% if task.step_total %}第 {{ task.step_current }} 步 / 共 {{ task.step_total }} 步{% else %}—{% endif %}
+        </td>
+        <td class="tasks-elapsed">{{ task.elapsed_seconds }} 秒</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="tasks-empty">现在没有进行中的任务。发起一次诊断或面试，这里会显示它走到哪一步。</div>
+  {% endif %}
+</div>
+{% endblock %}

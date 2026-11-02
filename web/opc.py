@@ -15,12 +15,15 @@
 """
 
 import json
+import os
+import re
 import threading
 import time
 
-from flask import Response, flash, redirect, render_template, request, url_for
+from flask import Response, abort, flash, redirect, render_template, request, url_for
 
 import config
+import thinking
 from services import kb_admin, pilot, preflight, qaudit, runlog
 from services import workplan as workplan_service
 from web.common import download_bytes, unpack_deps
@@ -119,6 +122,357 @@ def _import_feedback(result: dict) -> tuple[str, str]:
         parts.append(f"冲突 {len(result['conflicts'])} 条待人工核对")
     category = "error" if rejected_count or result.get("conflicts") else "ok"
     return category, "导入完成：" + "；".join(parts) + "。"
+
+
+# ---------- 流水线拓扑（/__dev/flow） ----------
+# 产品固定的 7 个环节。action 为空表示这一步不经过模型（上传只在本机读文件），
+# 它不应该被硬塞一个账本动作来「凑数」。
+FLOW_NODES = (
+    {"key": "upload", "label": "上传简历", "action": "", "note": "只在本机读取文件，不调用模型"},
+    {"key": "extract", "label": "解析", "action": "extract"},
+    {"key": "diagnose", "label": "诊断", "action": "diagnose"},
+    {"key": "match", "label": "岗位匹配", "action": "match"},
+    {"key": "questions", "label": "出题", "action": "questions"},
+    {"key": "evaluate", "label": "面试评估", "action": "evaluate"},
+    {"key": "optimize", "label": "简历优化", "action": "optimize"},
+)
+
+
+def _flow_overview() -> dict:
+    """把今日 runlog 按 action 聚合到固定节点上。
+
+    口径：
+    - 「调用次数」= 今天账本里该动作的行数（含缓存命中行，因为用户确实走了一次）；
+    - 「平均耗时」只算真正调模型的行——缓存命中记 0ms，算进去会把平均拉低，
+      看起来像模型变快了，实际只是没调；
+    - 有成功就是绿；一次成功都没有且有失败是红；没有记录是灰。
+    """
+    rows = runlog.load(limit=runlog.MAX_LINES)
+    today = time.strftime("%Y-%m-%d")
+    today_rows = [
+        row
+        for row in rows
+        if isinstance(row, dict) and str(row.get("ts") or "").startswith(today)
+    ]
+
+    by_action: dict[str, dict] = {}
+    for row in today_rows:
+        action = str(row.get("action") or "")
+        if not action:
+            continue
+        bucket = by_action.setdefault(
+            action, {"calls": 0, "success": 0, "failed": 0, "durations": []}
+        )
+        bucket["calls"] += 1
+        if row.get("ok"):
+            bucket["success"] += 1
+        else:
+            bucket["failed"] += 1
+        if not row.get("cache_hit"):
+            try:
+                bucket["durations"].append(max(0, int(row.get("duration_ms") or 0)))
+            except (TypeError, ValueError):
+                bucket["durations"].append(0)
+
+    nodes = []
+    total_calls = 0
+    for spec in FLOW_NODES:
+        action = spec["action"]
+        if not action:
+            nodes.append(
+                {
+                    **spec,
+                    "action_label": "",
+                    "calls": 0,
+                    "avg_ms": None,
+                    "failed": 0,
+                    "level": "idle",
+                    "note": spec["note"],
+                }
+            )
+            continue
+
+        bucket = by_action.get(action) or {"calls": 0, "success": 0, "failed": 0, "durations": []}
+        calls = bucket["calls"]
+        failed = bucket["failed"]
+        durations = bucket["durations"]
+        avg_ms = round(sum(durations) / len(durations)) if durations else None
+        if calls == 0:
+            level, note = "idle", "今天还没用到"
+        elif bucket["success"]:
+            level, note = "ok", ""
+        else:
+            level, note = "bad", "今天有失败，还没有成功"
+        total_calls += calls
+        nodes.append(
+            {
+                **spec,
+                "action_label": runlog.action_label(action),
+                "calls": calls,
+                "avg_ms": avg_ms,
+                "failed": failed,
+                "level": level,
+                "note": note,
+            }
+        )
+    return {
+        "nodes": nodes,
+        "total_calls": total_calls,
+        "has_rows": bool(today_rows),
+        "today": today,
+    }
+
+
+# ---------- 任务看板（/__dev/tasks） ----------
+def _task_rows(limit: int = 20) -> list[dict]:
+    """读 thinking 的任务快照，补上给人看的动作名与状态文案。"""
+    rows = thinking.snapshot_tasks(limit=limit)
+    for row in rows:
+        row["label"] = runlog.action_label(row.get("action")) if row.get("action") else "未知任务"
+        message = str(row.get("message") or "")
+        status = row.get("status")
+        if status == "done":
+            row["status_label"], row["status_class"] = "成功", "green"
+        elif status == "error":
+            # 看门狗超时也记 error；用 message 区分「失败」和「超时」，
+            # 不新增状态值，避免破坏现有 /api/analyze 轮询契约。
+            if "超时" in message:
+                row["status_label"], row["status_class"] = "超时", "amber"
+            else:
+                row["status_label"], row["status_class"] = "失败", "red"
+        else:
+            row["status_label"], row["status_class"] = "进行中", "blue"
+        row["message"] = message
+        created = row.get("created_at") or 0
+        row["created_at_text"] = (
+            time.strftime("%H:%M:%S", time.localtime(created)) if created else "—"
+        )
+    return rows
+
+
+# ---------- 报告与工单（/__dev/reports） ----------
+REPORTS_DIR_ENV = "ZT_OPC_REPORTS_DIR"
+
+# 旧流水线留下的两种文件名都算历史产物：opc_report（日报）与 opc_workplan（旧工单）。
+# 只认这两个前缀，避免把 opc_reports/ 里以后可能出现的无关文件也列出来。
+_LEGACY_PREFIXES = ("opc_report_", "opc_workplan_")
+
+
+def _reports_dir() -> str:
+    """报告目录。环境变量覆盖只给测试/演示用，生产默认就是项目里的 opc_reports/。"""
+    return os.environ.get(REPORTS_DIR_ENV) or config.resource_path("opc_reports")
+
+
+def _report_kind(name: str) -> str:
+    """daily / legacy / 空串（不展示）。"""
+    if not isinstance(name, str) or not name.endswith(".md"):
+        return ""
+    if name.startswith("workplan_"):
+        return "daily"
+    if name.startswith(_LEGACY_PREFIXES):
+        return "legacy"
+    return ""
+
+
+def _report_date(name: str, mtime: float) -> str:
+    """优先用文件名里的 YYYYMMDD（可读、与文件名一致），没有就退回文件时间。"""
+    match = re.search(r"(\d{8})", name)
+    if match:
+        raw = match.group(1)
+        return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
+    return time.strftime("%Y-%m-%d", time.localtime(mtime))
+
+
+def _list_reports() -> dict:
+    """列出 opc_reports/ 下的工单与旧报告，组内按日期倒序。读不到目录按空处理。"""
+    directory = _reports_dir()
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        names = []
+
+    rows = []
+    for name in names:
+        kind = _report_kind(name)
+        if not kind:
+            continue
+        path = os.path.join(directory, name)
+        try:
+            if not os.path.isfile(path):
+                continue
+            stat = os.stat(path)
+        except OSError:
+            continue
+        rows.append(
+            {
+                "name": name,
+                "kind": kind,
+                "date": _report_date(name, stat.st_mtime),
+                "size": stat.st_size,
+                "mtime": time.strftime(
+                    "%Y-%m-%d %H:%M:%S", time.localtime(stat.st_mtime)
+                ),
+            }
+        )
+    rows.sort(key=lambda row: (row["date"], row["name"]), reverse=True)
+    return {
+        "daily": [row for row in rows if row["kind"] == "daily"],
+        "legacy": [row for row in rows if row["kind"] == "legacy"],
+        "dir": directory,
+    }
+
+
+def _safe_report_name(name) -> bool:
+    """只接受 opc_reports/ 内的纯文件名，挡住 ../config.json、..\\config.json 等穿越。
+
+    这是第一道闸；路由层还会再用 abspath + dirname 做一次边界检查，
+    以后有人放宽字符规则也不至于直接读到目录外。
+    """
+    if not isinstance(name, str):
+        return False
+    if not name or name != name.strip():
+        return False
+    if name in (".", "..") or ".." in name:
+        return False
+    if "/" in name or "\\" in name:
+        return False
+    if os.path.isabs(name) or ":" in name:
+        return False
+    return bool(_report_kind(name))
+
+
+def _report_path(name: str) -> str | None:
+    directory = os.path.abspath(_reports_dir())
+    path = os.path.abspath(os.path.join(directory, name))
+    if os.path.dirname(path) != directory:
+        return None
+    return path
+
+
+def _save_daily_report(run: dict) -> str:
+    """把当前工单写进 opc_reports/workplan_YYYYMMDD.md，返回文件名。
+
+    先写临时文件再 replace：报告浏览页随时可能读这个文件，
+    半截 Markdown 比「今天还没有」更难排查。
+    """
+    directory = _reports_dir()
+    os.makedirs(directory, exist_ok=True)
+    name = f"workplan_{time.strftime('%Y%m%d')}.md"
+    path = os.path.join(directory, name)
+    temp = path + ".tmp"
+    try:
+        with open(temp, "w", encoding="utf-8") as f:
+            f.write(workplan_service.render_markdown(run))
+        os.replace(temp, path)
+    except Exception:
+        try:
+            os.remove(temp)
+        except OSError:
+            pass
+        raise
+    return name
+
+
+# ---------- 知识库预演（/__dev/kb/dryrun） ----------
+# 页面上的 tab 名与 kb_admin 内部 key 不一样：UI 说“JD 关键词”，模块里叫 jd。
+# 对外 URL 用 pitfalls / keywords / questions，三个都接受内部名，方便手敲。
+DRYRUN_TABS = (
+    {"value": "pitfalls", "kb": "pitfalls", "name": "简历硬伤"},
+    {"value": "keywords", "kb": "jd", "name": "JD 关键词"},
+    {"value": "questions", "kb": "questions", "name": "高频面试题"},
+)
+
+
+def _resolve_dryrun_lib(value) -> dict | None:
+    text = str(value or "").strip()
+    for tab in DRYRUN_TABS:
+        if text in (tab["value"], tab["kb"]):
+            return tab
+    return None
+
+
+def _kb_diff(kb_key: str, old: dict, new: dict) -> dict:
+    """按 id 比对新旧两份库内容，返回新增/修改/删除的 id 与条数。
+
+    为什么按 id 而不是按位置：知识库条目会上下移动，按位置会把「移动」
+    误报成「修改了一整段」；id 是条目身份，移动不算改动。
+    """
+    spec = kb_admin.LIBS[kb_key]
+    data_key = spec["data_key"]
+
+    def index(data):
+        items = data.get(data_key) if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            return {}
+        return {
+            str(item.get("id")): item
+            for item in items
+            if isinstance(item, dict) and item.get("id") is not None
+        }
+
+    old_by_id = index(old)
+    new_by_id = index(new)
+    added = [key for key in new_by_id if key not in old_by_id]
+    deleted = [key for key in old_by_id if key not in new_by_id]
+    modified = [
+        key
+        for key in new_by_id
+        if key in old_by_id and new_by_id[key] != old_by_id[key]
+    ]
+    return {
+        "added": added,
+        "modified": modified,
+        "deleted": deleted,
+        "added_count": len(added),
+        "modified_count": len(modified),
+        "deleted_count": len(deleted),
+    }
+
+
+def _dryrun_check(kb_key: str, text: str, current: dict) -> dict:
+    """校验表单里的整份 JSON；返回 {valid, errors, diff}。绝不写盘。"""
+    try:
+        data = json.loads(text or "")
+    except json.JSONDecodeError as exc:
+        return {
+            "valid": False,
+            "errors": [
+                f"JSON 解析失败：第 {exc.lineno} 行第 {exc.colno} 列：{exc.msg}"
+            ],
+            "diff": None,
+        }
+    except Exception as exc:  # noqa: BLE001 —— 表单输入千奇百怪，不能把页面打成 500
+        return {
+            "valid": False,
+            "errors": [f"JSON 解析失败：{type(exc).__name__}: {exc}"],
+            "diff": None,
+        }
+
+    ok, errors = kb_admin.validate_content(kb_key, data)
+    if not ok:
+        return {"valid": False, "errors": errors, "diff": None}
+    return {"valid": True, "errors": [], "diff": _kb_diff(kb_key, current, data)}
+
+
+def _current_kb_items(kb_key: str, current: dict) -> list[dict]:
+    """把当前库的条目整理成「id + 标题」，供页面做条目一览。
+
+    原来这里返回的是每条 JSON 的原文，页面上会和上面的 <pre> 完全重复一遍，
+    长条目还会把整页撑高；只看 id 和标题就够判断"要改的是哪一条"。
+    """
+    spec = kb_admin.LIBS[kb_key]
+    items = current.get(spec["data_key"]) if isinstance(current, dict) else None
+    if not isinstance(items, list):
+        return []
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        rows.append({
+            "id": str(item.get("id") or "—"),
+            "title": str(item.get("title") or item.get("q") or item.get("keyword") or "—")[:80],
+        })
+    return rows
 
 
 def register(app, deps=None):
@@ -262,8 +616,19 @@ def register(app, deps=None):
 
     @app.route("/__dev/daily/run", methods=["POST"])
     def dev_daily_run():
-        _current_daily(force=True)
-        flash("已重新跑完四个检查器，工单已更新。", "ok")
+        run = _current_daily(force=True)
+        # 顺手落一份 Markdown 到 opc_reports/：报告浏览页读的就是这个目录。
+        # 以前「立即重跑」只更新内存，空状态却让人来这里点一下——点了也不会
+        # 多出文件，属于「看起来有用、实际没用」。写失败不影响页面上的工单。
+        try:
+            name = _save_daily_report(run)
+            flash(f"已重新跑完四个检查器，工单已更新并保存为 {name}。", "ok")
+        except Exception as exc:  # noqa: BLE001 —— 保存是附加动作，不能把工单页打挂
+            flash(
+                "已重新跑完四个检查器，工单已更新；但保存 Markdown 失败："
+                f"{type(exc).__name__}: {exc}",
+                "error",
+            )
         return redirect(url_for("dev_daily_home"))
 
     @app.route("/__dev/daily.md")
@@ -274,3 +639,116 @@ def register(app, deps=None):
             f"attachment; filename=workplan_{time.strftime('%Y%m%d')}.md"
         )
         return response
+
+    # ---------- 流水线拓扑（/__dev/flow） ----------
+    @app.route("/__dev/flow")
+    def dev_flow_home():
+        return render_template(
+            "opc_flow.html",
+            title="流水线拓扑",
+            overview=_flow_overview(),
+            dev_mode=config.DEV_MODE,
+        )
+
+    # ---------- 任务看板（/__dev/tasks） ----------
+    @app.route("/__dev/tasks")
+    def dev_tasks_home():
+        return render_template(
+            "opc_tasks.html",
+            title="任务看板",
+            tasks=_task_rows(limit=20),
+            dev_mode=config.DEV_MODE,
+        )
+
+    # ---------- 报告与工单（/__dev/reports） ----------
+    @app.route("/__dev/reports")
+    def dev_reports_home():
+        return render_template(
+            "opc_reports.html",
+            title="报告与工单",
+            listing=_list_reports(),
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/reports/<filename>")
+    def dev_report_view(filename):
+        # 双重校验：纯文件名白名单 + 解析后的目录边界。宁可 404，也不读目录外的文件。
+        if not _safe_report_name(filename):
+            abort(404)
+        path = _report_path(filename)
+        if not path or not os.path.isfile(path):
+            abort(404)
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+        except OSError:
+            abort(404)
+        return render_template(
+            "opc_report_view.html",
+            title=filename,
+            filename=filename,
+            content=content,
+            legacy=_report_kind(filename) == "legacy",
+            dev_mode=config.DEV_MODE,
+        )
+
+    # ---------- 知识库预演（/__dev/kb/dryrun） ----------
+    @app.route("/__dev/kb/dryrun", methods=["GET", "POST"])
+    def dev_kb_dryrun():
+        requested = request.form.get("lib") if request.method == "POST" else request.args.get("lib")
+        tab = _resolve_dryrun_lib(requested) or DRYRUN_TABS[0]
+        kb_key = tab["kb"]
+        filename = kb_admin.LIBS[kb_key]["filename"]
+
+        current: dict = {}
+        current_error = ""
+        try:
+            current = kb_admin.read_library(kb_key)
+        except Exception as exc:  # noqa: BLE001 —— 文件坏了也要能打开页面粘一份新的
+            current_error = f"{type(exc).__name__}: {exc}"
+
+        current_json = json.dumps(current, ensure_ascii=False, indent=2)
+        if request.method == "POST":
+            draft_json = request.form.get("json", "")
+            result = _dryrun_check(kb_key, draft_json, current)
+        else:
+            draft_json = current_json
+            result = None
+
+        return render_template(
+            "opc_kb_dryrun.html",
+            title="知识库预演",
+            tabs=DRYRUN_TABS,
+            tab=tab,
+            filename=filename,
+            current_json=current_json,
+            current_items=_current_kb_items(kb_key, current),
+            current_error=current_error,
+            draft_json=draft_json,
+            result=result,
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/kb/dryrun/commit", methods=["POST"])
+    def dev_kb_dryrun_commit():
+        tab = _resolve_dryrun_lib(request.form.get("lib"))
+        if tab is None:
+            flash("未知的知识库，未写入任何文件。", "error")
+            return redirect(url_for("dev_kb_dryrun"))
+
+        text = request.form.get("json", "")
+        try:
+            data = json.loads(text or "")
+        except json.JSONDecodeError as exc:
+            flash(
+                f"JSON 解析失败（第 {exc.lineno} 行第 {exc.colno} 列：{exc.msg}），未写入。",
+                "error",
+            )
+            return redirect(url_for("dev_kb_dryrun", lib=tab["value"]))
+
+        ok, errors = kb_admin.save_library(tab["kb"], data)
+        if ok:
+            flash(f"已写入 {tab['name']}（{kb_admin.LIBS[tab['kb']]['filename']}），保存前已自动备份。", "ok")
+        else:
+            flash("未写入：" + "；".join(errors), "error")
+        return redirect(url_for("dev_kb_dryrun", lib=tab["value"]))

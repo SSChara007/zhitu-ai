@@ -245,6 +245,30 @@ def validate_library(lib: str) -> tuple[bool, list[str]]:
     return _validate_content(spec, data)
 
 
+def read_library(lib: str) -> dict:
+    """读取整份库文件（原样，不补默认键）。
+
+    为什么不复用 _load_full：dry-run 的输入框要给出「磁盘上真正的内容」。
+    如果这里补了 version/description 默认值，用户什么都没改就提交，diff 会
+    显示 0 条但写回却多出字段——看起来没变，实际变了。
+    """
+    spec = _lib_spec(lib)
+    with open(_path(spec), "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("顶层必须是 JSON 对象")
+    return data
+
+
+def validate_content(lib: str, data) -> tuple[bool, list[str]]:
+    """校验一份「来自表单、还没落盘」的库内容。
+
+    与 validate_library 共用同一套规则；dry-run 必须校验待写入的这份，
+    而不是磁盘上的旧文件——否则用户看到「通过」但真正写进去的是另一份东西。
+    """
+    return _validate_content(_lib_spec(lib), data)
+
+
 # ---------- 自动备份 / 回滚 ----------
 
 
@@ -448,6 +472,23 @@ def _commit(lib: str, spec: dict, data: dict, dry: bool) -> str:
         return f"写盘失败：{type(exc).__name__}: {exc}"
     _prune_backups(lib)
     return ""
+
+
+def save_library(lib: str, data: dict) -> tuple[bool, list[str]]:
+    """dry-run 的「确认写入」：再校验一次，然后走原有的 backup + _write_all。
+
+    写之前必须重新校验，不能相信页面上那个「已通过」标记：表单里的 JSON 是
+    用户可以改的，隐藏字段也可能被绕过。校验不过返回错误列表，一个字节都不写。
+    成功返回 (True, [])；写盘失败返回 (False, [原因])。
+    """
+    spec = _lib_spec(lib)
+    ok, errors = _validate_content(spec, data)
+    if not ok:
+        return False, errors
+    error = _commit(lib, spec, data, dry=False)
+    if error:
+        return False, [error]
+    return True, []
 
 
 def _save_and_report(lib: str, spec: dict, data: dict, dry: bool, message: str) -> tuple:

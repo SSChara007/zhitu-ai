@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}流水线拓扑{% endblock %}
+{% block content %}
+<style>
+  /* 流水线拓扑：纯 HTML+CSS，不引图表库。颜色复用全局 token：
+     绿=今天有过成功，红=只有失败，灰=今天没调用。 */
+  .flow-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .flow-head h2 { margin: 0; }
+  .flow-reader {
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm); font-weight: 600; line-height: 1.7;
+  }
+  .flow-empty {
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    line-height: 1.8;
+  }
+  /* 固定七列：产品链有且只有七个环节，用网格让它们永远排成一行。
+     之前用 flex + 独立箭头元素，第 7 个节点换行时箭头会指向空白。 */
+  .flow-chain {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: var(--space-3); margin: var(--space-4) 0 var(--space-3);
+    align-items: stretch;
+  }
+  .flow-node {
+    position: relative;
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--text-muted);
+    border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03);
+  }
+  /* 状态色只改顶部粗边与圆点，不整块涂色：七块并排时满屏红绿会看不清文字。 */
+  .flow-node.ok { border-top-color: #34d399; }
+  .flow-node.bad { border-top-color: #ef4444; }
+  .flow-node.idle { border-top-color: var(--text-muted); opacity: .82; }
+  .flow-node-label {
+    font-size: var(--fs-md); font-weight: 700; color: var(--text);
+    display: flex; align-items: center; gap: var(--space-2);
+  }
+  .flow-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex: 0 0 auto; }
+  .flow-node.ok .flow-dot { background: #34d399; box-shadow: 0 0 8px rgba(52,211,153,.6); }
+  .flow-node.bad .flow-dot { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,.6); }
+  .flow-node-alias { margin-top: 2px; font-size: var(--fs-xs); color: var(--text-muted); }
+  .flow-node-stat { margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--text); font-weight: 600; }
+  .flow-node-sub { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.7; }
+  .flow-node-note { margin-top: var(--space-1); font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.6; }
+  /* 连线画在节点自己身上（左侧），节点永远带着自己的箭头，不会脱离链路。 */
+  .flow-node + .flow-node::before {
+    content: "→";
+    position: absolute; left: calc(-1 * var(--space-3) - 2px); top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted); font-size: 16px; line-height: 1;
+  }
+  .flow-foot {
+    margin-top: var(--space-3);
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+  }
+  @media (max-width: 980px) {
+    .flow-chain { grid-template-columns: 1fr; }
+    .flow-node + .flow-node::before { content: "↓"; left: 50%; top: calc(-1 * var(--space-3) - 2px); transform: translateX(-50%); }
+  }
+</style>
+
+<div class="card">
+  <div class="flow-head">
+    <div>
+      <h2>🧭 流水线拓扑</h2>
+      <div class="hint" style="margin-top:var(--space-1)">今天的账本：{{ overview.today }}</div>
+    </div>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+  </div>
+
+  <div class="flow-reader">这条链就是产品的全部处理环节；哪一步慢、哪一步出过错，一眼能看到。</div>
+
+  {% if not overview.has_rows %}
+  <div class="flow-empty">今天还没有调用记录。用一次诊断或面试，这里就会亮起来。</div>
+  {% endif %}
+
+  {# 无论有没有数据都画完整 7 个节点：空账本时至少能看清产品链长什么样。 #}
+  <div class="flow-chain">
+    {% for node in overview.nodes %}
+
+      <div class="flow-node {{ node.level }}">
+        <div class="flow-node-label"><span class="flow-dot"></span>{{ node.label }}</div>
+        {% if node.action_label %}
+        {# 「账本动作：简历诊断」这类说明占一整行，七列并排时放不下；挪到悬停提示里。 #}
+        <div class="flow-node-alias" title="账本动作：{{ node.action_label }}">{{ node.action_label }}</div>
+        {% endif %}
+        <div class="flow-node-stat">今日 {{ node.calls }} 次</div>
+        <div class="flow-node-sub">
+          平均 {% if node.avg_ms is none %}—{% else %}{{ (node.avg_ms / 1000)|round(1) }} s{% endif %}
+          {% if node.failed %} · <span style="color:#fca5a5">失败 {{ node.failed }}</span>{% endif %}
+        </div>
+        {% if node.note %}<div class="flow-node-note">{{ node.note }}</div>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="flow-foot">数据来自今日运行账本，{{ overview.total_calls }} 次调用</div>
+</div>
+{% endblock %}

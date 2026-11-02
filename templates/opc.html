@@ -67,9 +67,13 @@
   .opc-ts { white-space: nowrap; color: var(--text-muted); font-size: var(--fs-sm); }
   .opc-note { color: var(--color-hint); font-size: var(--fs-sm); }
 
+  /* 入口固定 4 列 × 2 行；窄屏退成 2 列，避免卡片挤成一条条看不清用途。 */
   .opc-entries {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-3); margin-top: var(--space-4);
+  }
+  @media (max-width: 980px) {
+    .opc-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .opc-entry {
     display: block; padding: var(--space-4);
@@ -183,6 +187,26 @@
     <a class="opc-entry" href="/__dev/daily">
       <div class="opc-entry-title">每日工单</div>
       <div class="opc-entry-desc">今天最该动手改哪几件事；每条都写清改哪个文件、怎么确认改好了。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/flow">
+      <div class="opc-entry-title">流水线拓扑</div>
+      <div class="opc-entry-desc">从上传到优化，每一步今天用了几次、快不快、有没有出错，一眼看完。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/tasks">
+      <div class="opc-entry-title">任务看板</div>
+      <div class="opc-entry-desc">正在跑的任务走到哪一步了；刚跑完或失败的也会留一会儿。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/reports">
+      <div class="opc-entry-title">报告与工单</div>
+      <div class="opc-entry-desc">翻看每天生成的工单，以及旧流水线留下的历史报告原文。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/kb/dryrun">
+      <div class="opc-entry-title">知识库预演</div>
+      <div class="opc-entry-desc">改知识库之前先试一遍：会多几条、少几条，确认没问题再保存。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
   </div>

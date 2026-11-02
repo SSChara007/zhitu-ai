@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ filename }}{% endblock %}
+{% block content %}
+<style>
+  /* 原文视图：<pre> 保留空行/缩进，方便整段复制；不做 Markdown 解析。 */
+  .report-view-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .report-view-head h2 { margin: 0; word-break: break-all; }
+  .report-pre {
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: rgba(11,16,38,.5);
+    color: var(--text);
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    font-size: var(--fs-sm);
+    line-height: 1.75;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: auto;
+  }
+</style>
+
+<div class="card">
+  <div class="report-view-head">
+    <div>
+      <h2>{{ filename }}</h2>
+      {% if legacy %}
+      <span class="badge amber" style="margin-top:var(--space-2);display:inline-block">旧版流水线产物</span>
+      {% endif %}
+    </div>
+    <a class="btn secondary" href="{{ url_for('dev_reports_home') }}">← 返回列表</a>
+  </div>
+  {# 不解析 Markdown：原文最能保证复制出去的命令/路径一字不差。 #}
+  <pre class="report-pre">{{ content }}</pre>
+</div>
+{% endblock %}
