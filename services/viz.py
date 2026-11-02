@@ -349,7 +349,240 @@ def health_card(diagnosis: dict, match: dict) -> str:
     return "".join(parts)
 
 
-# ---------- 3) 面试追问记录时间线 ----------
+# ---------- 3) 迭代流水线拓扑 ----------
+
+# 四个节点不是一条链：② 筛选与 ③ 自查并行，同时汇入 ④ 工单。
+# 坐标刻意让 ②/③ 纵向对齐（同一列 = 同一条分支的两个端点），
+# 再从右侧收拢到同一个汇合点——如果按 ①→②→③→④ 排成一行，语义就错了。
+PIPE_NODE_W = 250
+PIPE_NODE_H = 176
+PIPE_POS = {
+    "collect": (40, 290),
+    "filter": (400, 120),
+    "selfcheck": (400, 470),
+    "ticket": (830, 290),
+}
+PIPE_MERGE_X = 792
+PIPE_MERGE_Y = 378
+PIPE_LEVEL_COLOR = {
+    "ok": GREEN,
+    "warn": AMBER,
+    "bad": RED,
+    "idle": MUTED,
+}
+PIPE_EMPTY_NODES = {
+    "collect": {
+        "number": "①", "label": "采集", "level": "idle",
+        "headline": "今天还没抓取过", "lines": [], "note": "点『重新抓取』",
+    },
+    "filter": {
+        "number": "②", "label": "筛选", "level": "idle",
+        "headline": "还没有候选条目", "lines": [], "note": "未抓到",
+    },
+    "selfcheck": {
+        "number": "③", "label": "自查", "level": "idle",
+        "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
+    },
+    "ticket": {
+        "number": "④", "label": "工单", "level": "idle",
+        "headline": "还没生成", "lines": [], "note": "",
+    },
+}
+
+
+def _text_width(value, size: float) -> float:
+    """粗估一行文字的像素宽：中文按字号，西文/数字按 0.6 字号。
+
+    SVG 没有自动折行；按字符数硬切会把「共 10 条」这种混排切成两行，
+    看起来像数据断了。按宽度估算能让中英混排都留在同一行。
+    """
+    total = 0.0
+    for char in str(value):
+        total += size if ord(char) > 0x2E7F else size * 0.6
+    return total
+
+
+def _wrap_lines(value, max_width: float, size: float, max_lines: int = 1) -> list[str]:
+    """按像素宽度折行，放不下时最后一行用省略号收尾。"""
+    text = _text(value)
+    if not text:
+        return []
+    lines = []
+    while text and len(lines) < max_lines:
+        cut = 0
+        width = 0.0
+        for index, char in enumerate(text):
+            char_width = size if ord(char) > 0x2E7F else size * 0.6
+            if width + char_width > max_width:
+                break
+            width += char_width
+            cut = index + 1
+        if cut == 0:
+            cut = 1
+        lines.append(text[:cut])
+        text = text[cut:]
+    if text and lines:
+        last = lines[-1]
+        while last and _text_width(last + "…", size) > max_width:
+            last = last[:-1]
+        lines[-1] = last + "…"
+    return lines
+
+
+def _pipe_rows(node: dict) -> list[tuple[str, float, str, bool]]:
+    """节点正文最多 5 行：标题 1-2 行、明细各 1 行、备注最多 2 行。
+
+    超出就截断而不是把字号越缩越小——拓扑图首先要能扫一眼看懂。
+    """
+    level = str(node.get("level") or "idle")
+    color = PIPE_LEVEL_COLOR.get(level, MUTED)
+    body_width = PIPE_NODE_W - 36
+    rows: list[tuple[str, float, str, bool]] = []
+    for line in _wrap_lines(node.get("headline"), body_width, 13.5, 2):
+        rows.append((line, 13.5, TEXT, True))
+    for line in node.get("lines") or []:
+        content = (_wrap_lines(line, body_width, 12, 1) or [""])[0]
+        rows.append((content, 12, MUTED, False))
+    # 备注只在黄/红时用状态色；绿色节点写「未含单元测试」不该看起来像警告。
+    note_color = color if level in ("warn", "bad") else MUTED
+    for line in _wrap_lines(node.get("note"), body_width, 12, 2):
+        rows.append((line, 12, note_color, False))
+    return rows[:5]
+
+
+def _pipe_node(key: str, node: dict) -> str:
+    x, y = PIPE_POS[key]
+    level = str(node.get("level") or "idle")
+    color = PIPE_LEVEL_COLOR.get(level, MUTED)
+    number = _text(node.get("number") or "")
+    label = _text(node.get("label") or key)
+    parts = [
+        f'<g class="pipe-node pipe-{level}" data-node="{escape(key)}" '
+        f'data-level="{escape(level)}">',
+        f'<rect x="{x}" y="{y}" width="{PIPE_NODE_W}" height="{PIPE_NODE_H}" '
+        f'rx="14" fill="#111a2e" stroke="{color}" stroke-opacity=".55" stroke-width="1.5"/>',
+        # 顶部 4px 色条：与开发者端其它卡片同一套「颜色只占一条边」的语言。
+        f'<rect x="{x + 1}" y="{y + 1}" width="{PIPE_NODE_W - 2}" height="4" '
+        f'rx="2" fill="{color}"/>',
+        f'<circle cx="{x + 30}" cy="{y + 35}" r="15" fill="{color}" fill-opacity=".14" '
+        f'stroke="{color}" stroke-opacity=".5"/>',
+        _txt(x + 30, y + 41, number, 15, color, "bold", "middle"),
+        _txt(x + 54, y + 42, label, 19, TEXT, "bold"),
+        f'<line x1="{x + 18}" y1="{y + 54}" x2="{x + PIPE_NODE_W - 18}" '
+        f'y2="{y + 54}" stroke="#243049" stroke-width="1"/>',
+    ]
+    for index, (content, size, fill, bold) in enumerate(_pipe_rows(node)):
+        parts.append(
+            _txt(x + 18, y + 78 + index * 22, content, size, fill, "bold" if bold else None)
+        )
+    parts.append("</g>")
+    return "".join(parts)
+
+
+def pipeline_graph(overview: dict) -> str:
+    """迭代流水线拓扑：采集 → 筛选 ┐
+                                      ├→ 工单
+                         自查 ────────┘
+
+    纯 SVG、无第三方库；入参只含已汇总好的节点文案与状态。
+    连线元素带 data-from / data-to，测试用它守住「②③ 两条独立路径汇入 ④」，
+    防止以后被改回一条直线。
+    """
+    overview = overview if isinstance(overview, dict) else {}
+    given = overview.get("nodes") if isinstance(overview.get("nodes"), dict) else {}
+    nodes = {}
+    for key, fallback in PIPE_EMPTY_NODES.items():
+        value = given.get(key)
+        nodes[key] = value if isinstance(value, dict) else dict(fallback)
+        nodes[key].setdefault("number", fallback["number"])
+        nodes[key].setdefault("label", fallback["label"])
+
+    # 690 而不是 660：底部还有一行脚注（y=666），砍到 660 会把它切掉一半。
+    height = 690
+    parts = [_svg_open(height, "迭代流水线拓扑")]
+    # 页面本身已经有「迭代流水线」大标题，图里再写一遍就是重复；
+    # 这里只留一句读法说明，把垂直空间省给四个节点。
+    parts.append(
+        _txt(
+            24,
+            40,
+            "② 筛选与 ③ 自查互不依赖，两条线在 ④ 左侧汇合。",
+            13,
+            MUTED,
+        )
+    )
+
+    # 图例：颜色含义直接写在图上，不要求读者去翻其它页面。
+    legend = (
+        ("ok", "今天正常"),
+        ("warn", "有降级 / 部分失败"),
+        ("bad", "该环节失败"),
+        ("idle", "今天还没跑"),
+    )
+    legend_x = 24
+    for level, label in legend:
+        color = PIPE_LEVEL_COLOR[level]
+        parts.append(
+            f'<circle cx="{legend_x + 5}" cy="96" r="5" fill="{color}"/>'
+        )
+        parts.append(_txt(legend_x + 16, 100, label, 12, MUTED))
+        legend_x += 24 + len(label) * 12.5 + 20
+
+    # 连线先画，节点盖在上面，箭头不会压住卡片正文。
+    parts.append(
+        f'<defs><marker id="pipe-arrow" viewBox="0 0 10 10" refX="9" refY="5" '
+        f'markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+        f'<path d="M 0 0 L 10 5 L 0 10 z" fill="{MUTED}"/></marker></defs>'
+    )
+    parts.append(
+        f'<path class="pipe-edge" data-from="collect" data-to="filter" '
+        f'd="M 290 378 C 345 378, 345 208, 400 208" fill="none" '
+        f'stroke="{MUTED}" stroke-width="1.8" stroke-opacity=".8" '
+        f'marker-end="url(#pipe-arrow)"/>'
+    )
+    # 两条线各自从 ②/③ 出发，在 (792, 378) 汇合后一起进入 ④。
+    # 两条 path 都保留到 ④ 左边缘：数据上仍是两条独立连线，
+    # 视觉上最后 38px 完全重合，读起来就是「并成一条」。
+    parts.append(
+        f'<path class="pipe-edge" data-from="filter" data-to="ticket" '
+        f'd="M 650 208 C 735 208, 735 378, {PIPE_MERGE_X} 378 L 830 378" '
+        f'fill="none" stroke="{MUTED}" stroke-width="1.8" stroke-opacity=".8" '
+        f'marker-end="url(#pipe-arrow)"/>'
+    )
+    parts.append(
+        f'<path class="pipe-edge" data-from="selfcheck" data-to="ticket" '
+        f'd="M 650 558 C 735 558, 735 378, {PIPE_MERGE_X} 378 L 830 378" '
+        f'fill="none" stroke="{MUTED}" stroke-width="1.8" stroke-opacity=".8" '
+        f'marker-end="url(#pipe-arrow)"/>'
+    )
+    # 汇合点画一个青点 + 「汇合」二字：只有两条线确实走到这里才画，
+    # 这是拓扑与「一条链」最直观的区别。
+    parts.append(
+        f'<circle class="pipe-merge" cx="{PIPE_MERGE_X}" cy="{PIPE_MERGE_Y}" r="7" '
+        f'fill="{BG}" stroke="{CYAN}" stroke-width="2"/>'
+    )
+    parts.append(
+        f'<circle cx="{PIPE_MERGE_X}" cy="{PIPE_MERGE_Y}" r="2.5" fill="{CYAN}"/>'
+    )
+    parts.append(_txt(PIPE_MERGE_X, 364, "汇合", 11, CYAN, "bold", "middle"))
+
+    for key in ("collect", "filter", "selfcheck", "ticket"):
+        parts.append(_pipe_node(key, nodes[key]))
+
+    parts.append(
+        _txt(
+            24,
+            666,
+            "灰 = 今天还没跑过；节点里的数字都取自今天的真实运行数据。",
+            12,
+            MUTED,
+        )
+    )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ---------- 4) 面试追问记录时间线 ----------
 
 TL_TOP = 108
 TL_ROW_H = 86

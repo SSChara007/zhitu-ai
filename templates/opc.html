@@ -67,7 +67,7 @@
   .opc-ts { white-space: nowrap; color: var(--text-muted); font-size: var(--fs-sm); }
   .opc-note { color: var(--color-hint); font-size: var(--fs-sm); }
 
-  /* 入口固定 4 列 × 2 行；窄屏退成 2 列，避免卡片挤成一条条看不清用途。 */
+  /* 入口固定 4 列；9 张卡自然排成三行，窄屏退成 2 列，避免挤成看不清用途。 */
   .opc-entries {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-3); margin-top: var(--space-4);
@@ -190,8 +190,13 @@
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
     <a class="opc-entry" href="/__dev/flow">
-      <div class="opc-entry-title">流水线拓扑</div>
-      <div class="opc-entry-desc">从上传到优化，每一步今天用了几次、快不快、有没有出错，一眼看完。</div>
+      <div class="opc-entry-title">产品链路</div>
+      <div class="opc-entry-desc">用户从上传到优化走的七步：每一步今天用了几次、快不快、有没有出错。</div>
+      <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
+    </a>
+    <a class="opc-entry" href="/__dev/pipeline">
+      <div class="opc-entry-title">迭代流水线</div>
+      <div class="opc-entry-desc">开发者每天的一圈：采集 → 筛选/自查并行 → 工单。它和「产品链路」不是同一条。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
     <a class="opc-entry" href="/__dev/tasks">

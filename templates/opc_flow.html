@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}流水线拓扑{% endblock %}
+{% block title %}产品链路{% endblock %}
 {% block content %}
 <style>
   /* 流水线拓扑：纯 HTML+CSS，不引图表库。颜色复用全局 token：
@@ -78,8 +78,8 @@
 <div class="card">
   <div class="flow-head">
     <div>
-      <h2>🧭 流水线拓扑</h2>
-      <div class="hint" style="margin-top:var(--space-1)">今天的账本：{{ overview.today }}</div>
+      <h2>🧭 产品链路</h2>
+      <div class="hint" style="margin-top:var(--space-1)">用户走的七步 · 今天的账本：{{ overview.today }}</div>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>

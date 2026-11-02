@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}迭代流水线{% endblock %}
+{% block content %}
+<style>
+  /* 迭代流水线页：SVG 由 services/viz.py 生成，这里只负责外框与底部入口。
+     颜色含义（绿/黄/红/灰）已经画在图例里，不在模板里重复一套。 */
+  .pipe-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .pipe-head h2 { margin: 0; }
+  .pipe-head .btn { margin: 0; }
+  .pipe-head-links { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .pipe-reader {
+    margin: var(--space-3) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm); font-weight: 600; line-height: 1.7;
+  }
+  /* 限宽：SVG 按宽度等比缩放，铺满 1160 时四个节点会被推到首屏以下。 */
+  .pipe-graph { margin: var(--space-2) auto var(--space-3); max-width: 980px; }
+  .pipe-graph svg { display: block; }
+  .pipe-links {
+    display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center;
+    padding-top: var(--space-3); border-top: 1px solid var(--border);
+    font-size: var(--fs-sm); color: var(--text-muted);
+  }
+  .pipe-links a { color: var(--primary-dark, #67e8f9); text-decoration: none; font-weight: 600; }
+  .pipe-links a:hover { text-decoration: underline; }
+</style>
+
+<div class="card">
+  <div class="pipe-head">
+    <div>
+      <h2>🔀 迭代流水线</h2>
+      <p class="hint" style="margin:6px 0 0">
+        开发者每天走的一圈：先采集，再筛选和自查并行，最后一起汇成工单。
+        它不是用户产品链路，那条七步链在「产品链路」页。
+      </p>
+    </div>
+    <div class="pipe-head-links">
+      <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">看产品链路 →</a>
+      <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+    </div>
+  </div>
+
+  {# 这句话是页面的读法说明：不先说并行，SVG 很容易被看成一条直线。 #}
+  <div class="pipe-reader">这条流水线是并行的：筛选和自查同时跑，结果一起交给工单。</div>
+
+  <div class="pipe-graph">{{ graph|safe }}</div>
+
+  <div class="pipe-links">
+    <span>查看每个环节的明细：</span>
+    <a href="{{ url_for('dev_intel_home') }}">采集 / 筛选 → 行业动态</a>
+    <a href="{{ url_for('dev_daily_home') }}">自查 / 工单 → 每日工单</a>
+  </div>
+</div>
+{% endblock %}

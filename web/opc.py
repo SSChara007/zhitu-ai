@@ -26,6 +26,7 @@ import config
 import thinking
 from services import intel as intel_service
 from services import kb_admin, pilot, preflight, qaudit, runlog
+from services import viz as viz_service
 from services import workplan as workplan_service
 from web.common import download_bytes, unpack_deps
 
@@ -101,6 +102,37 @@ def _intel_payload() -> tuple[dict | None, bool]:
         return old, old is not None
     except Exception:  # noqa: BLE001 —— 缓存文件坏了按「还没有数据」处理
         return None, False
+
+
+def _source_rows(intel_data: dict | None) -> list[dict]:
+    """把「当前配置的源」和「上次抓取的状态」拼成表格行。
+
+    缓存里的 source_stats 可能来自旧版本（没有 url），所以先按 url 对、
+    再退回按名称对；两边都对不上时显示「还没抓取过」，不假装成功。
+    """
+    stats = (intel_data or {}).get("source_stats") or []
+    by_url = {
+        str(stat.get("url") or ""): stat
+        for stat in stats
+        if isinstance(stat, dict) and stat.get("url")
+    }
+    by_name = {
+        str(stat.get("name") or ""): stat
+        for stat in stats
+        if isinstance(stat, dict) and stat.get("name")
+    }
+    rows = []
+    for source in intel_service.load_sources():
+        url = str(source.get("url") or "")
+        name = str(source.get("name") or "")
+        rows.append(
+            {
+                "name": name,
+                "url": url,
+                "stat": by_url.get(url) or by_name.get(name),
+            }
+        )
+    return rows
 
 
 def _intel_flash(result: dict) -> str:
@@ -287,6 +319,232 @@ def _flow_overview() -> dict:
         "total_calls": total_calls,
         "has_rows": bool(today_rows),
         "today": today,
+    }
+
+
+# ---------- 迭代流水线（/__dev/pipeline） ----------
+def _time_part(value) -> str:
+    """`2026-11-02 10:12:34` → `10:12:34`；拓扑节点一行放不下完整日期。"""
+    text = str(value or "")
+    return text[11:19] if len(text) >= 19 else (text or "—")
+
+
+def _pipeline_daily() -> dict | None:
+    """只读已 warm 的工单，不在这里现跑检查器。
+
+    和 /__dev/daily 的区别：工单页点开时必须立刻有结果，所以没有就现跑；
+    拓扑图要如实显示「今天还没跑过」，现跑会把灰节点变成假绿。
+    """
+    with _DAILY_LOCK:
+        run = _DAILY_RUN
+    if not isinstance(run, dict):
+        return None
+    run = dict(run)
+    # 情报是启动后由后台线程抓的，挂上最新一份，避免显示启动那一刻的旧值。
+    run["intel"] = _current_intel()
+    return run
+
+
+def _pipeline_collect(intel_data: dict | None) -> dict:
+    """① 采集：今天的源数量、总条数、抓取时间，以及失败源个数。"""
+    if not intel_data:
+        return {
+            "number": "①", "label": "采集", "level": "idle",
+            "headline": "今天还没抓取过", "lines": [], "note": "点『重新抓取』",
+        }
+    if str(intel_data.get("mode") or "") == "off":
+        return {
+            "number": "①", "label": "采集", "level": "idle",
+            "headline": "今天还没抓取过", "lines": [], "note": "这次没有联网",
+        }
+
+    stats = [
+        stat for stat in (intel_data.get("source_stats") or [])
+        if isinstance(stat, dict)
+    ]
+    raw_count = intel_data.get("raw_count")
+    if raw_count is None:
+        # 老缓存没存 raw_count：用各源已记录的条数兜底，至少不凭空编一个数。
+        raw_count = sum(int(stat.get("count") or 0) for stat in stats)
+    lines = []
+    if intel_data.get("fetched_at"):
+        lines.append(f"抓取于 {_time_part(intel_data.get('fetched_at'))}")
+
+    if not stats:
+        if intel_data.get("items"):
+            return {
+                "number": "①", "label": "采集", "level": "ok",
+                "headline": f"共 {raw_count} 条", "lines": lines, "note": "",
+            }
+        return {
+            "number": "①", "label": "采集", "level": "idle",
+            "headline": "今天还没抓取过", "lines": [], "note": "点『重新抓取』",
+        }
+
+    failed = [stat for stat in stats if not stat.get("ok")]
+    ok_count = len(stats) - len(failed)
+    if len(failed) == len(stats):
+        return {
+            "number": "①", "label": "采集", "level": "bad",
+            "headline": f"0 / {len(stats)} 个源成功",
+            "lines": lines,
+            "note": "所有信息源都没抓到（见行业动态页的具体错误）",
+        }
+    if failed:
+        return {
+            "number": "①", "label": "采集", "level": "warn",
+            "headline": f"{ok_count} / {len(stats)} 个源成功 · 共 {raw_count} 条",
+            "lines": lines,
+            "note": f"{len(failed)} 个源失败",
+        }
+    return {
+        "number": "①", "label": "采集", "level": "ok",
+        "headline": f"{len(stats)} 个源 · 共 {raw_count} 条",
+        "lines": lines, "note": "",
+    }
+
+
+def _pipeline_filter(intel_data: dict | None) -> dict:
+    """② 筛选：候选 → 送模型 → 最终，并明确这次用的是模型还是规则。"""
+    if not intel_data:
+        return {
+            "number": "②", "label": "筛选", "level": "idle",
+            "headline": "还没有候选条目", "lines": [], "note": "未抓到",
+        }
+    if str(intel_data.get("mode") or "") == "off":
+        return {
+            "number": "②", "label": "筛选", "level": "idle",
+            "headline": "还没有候选条目", "lines": [], "note": "这次没有联网",
+        }
+
+    items = intel_data.get("items") or []
+    candidates = intel_data.get("candidate_count")
+    sent = intel_data.get("sent_to_model")
+    final = len(items)
+    if not candidates and not items:
+        return {
+            "number": "②", "label": "筛选", "level": "idle",
+            "headline": "候选 0 条", "lines": [], "note": "没有候选条目，筛选没有跑",
+        }
+    if candidates is None:
+        # 老缓存没有候选计数；不拿最终条数冒充，显示 — 让用户知道要重抓一次。
+        headline = f"候选 — → 送模型 — → 最终 {final}"
+    else:
+        if sent is None:
+            sent = min(int(candidates), intel_service.TOP_BEFORE_LLM)
+        headline = f"候选 {candidates} → 送模型 {sent} → 最终 {final}"
+
+    if str(intel_data.get("mode") or "") == "fallback":
+        return {
+            "number": "②", "label": "筛选", "level": "warn",
+            "headline": headline, "lines": ["模式：规则降级"],
+            # 条数直接取常量，避免以后调整 SUMMARY_COUNT 后图上的说明说谎。
+            "note": f"模型这次没成功，用的是规则挑的前 {intel_service.SUMMARY_COUNT} 条",
+        }
+    return {
+        "number": "②", "label": "筛选", "level": "ok",
+        "headline": headline, "lines": ["模式：模型摘要"], "note": "",
+    }
+
+
+def _pipeline_selfcheck(run: dict | None, deep: dict | None) -> dict:
+    """③ 自查：四个检查器的问题总数；跑过完整自检时补上单元测试结果。"""
+    today = time.strftime("%Y-%m-%d")
+    if not run or not str(run.get("generated_at") or "").startswith(today):
+        return {
+            "number": "③", "label": "自查", "level": "idle",
+            "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
+        }
+    results = {
+        name: result
+        for name, result in (run.get("results") or {}).items()
+        if isinstance(result, dict)
+    }
+    if not results:
+        return {
+            "number": "③", "label": "自查", "level": "idle",
+            "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
+        }
+
+    total = sum(len(result.get("items") or []) for result in results.values())
+    failed = [name for name, result in results.items() if not result.get("ok")]
+    level = "bad" if failed else "ok"
+    note = "未含单元测试"
+    if failed:
+        note = f"{len(failed)} 个检查器失败"
+
+    # 完整自检是按钮触发的内存结果，重启就没了；没跑过时不能把四个绿勾
+    # 说成「测试也过了」。
+    if isinstance(deep, dict):
+        health = (
+            ((deep.get("run") or {}).get("results") or {}).get("repo_health")
+            if isinstance(deep.get("run"), dict)
+            else None
+        )
+        if not isinstance(health, dict):
+            note = "完整自检没有返回结果"
+            level = "bad"
+        elif health.get("error"):
+            note = "含单元测试 · 出错"
+            level = "bad"
+        else:
+            test_items = [
+                item for item in (health.get("items") or [])
+                if isinstance(item, dict) and "单元测试" in str(item.get("title") or "")
+            ]
+            note = "含单元测试 · 没通过" if test_items else "含单元测试 · 通过"
+            if test_items:
+                level = "bad"
+
+    return {
+        "number": "③", "label": "自查", "level": level,
+        "headline": f"四个检查器 · 问题 {total} 条",
+        "lines": [], "note": note,
+    }
+
+
+def _pipeline_ticket(run: dict | None) -> dict:
+    """④ 工单：行动条数 + 情报条数 + 最后生成时间。"""
+    today = time.strftime("%Y-%m-%d")
+    if not run or not run.get("generated_at"):
+        return {
+            "number": "④", "label": "工单", "level": "idle",
+            "headline": "还没生成", "lines": [], "note": "",
+        }
+    if not str(run.get("generated_at") or "").startswith(today):
+        return {
+            "number": "④", "label": "工单", "level": "idle",
+            "headline": "今天还没生成", "lines": [], "note": "",
+        }
+    if run.get("error"):
+        return {
+            "number": "④", "label": "工单", "level": "bad",
+            "headline": "工单生成失败", "lines": [], "note": str(run.get("error"))[:80],
+        }
+
+    intel_data = run.get("intel") if isinstance(run.get("intel"), dict) else {}
+    intel_count = len(intel_data.get("items") or [])
+    actions = len(run.get("merged") or [])
+    return {
+        "number": "④", "label": "工单", "level": "ok",
+        "headline": f"行动 {actions} 条 + 情报 {intel_count} 条",
+        "lines": [f"最后生成 {_time_part(run.get('generated_at'))}"],
+        "note": "",
+    }
+
+
+def _pipeline_overview() -> dict:
+    """把四段真实数据汇总成拓扑图节点；单个数据源坏掉只让该节点变灰/红。"""
+    intel_data = _current_intel()
+    run = _pipeline_daily()
+    return {
+        "today": time.strftime("%Y-%m-%d"),
+        "nodes": {
+            "collect": _pipeline_collect(intel_data),
+            "filter": _pipeline_filter(intel_data),
+            "selfcheck": _pipeline_selfcheck(run, _current_deep()),
+            "ticket": _pipeline_ticket(run),
+        },
     }
 
 
@@ -750,6 +1008,8 @@ def register(app, deps=None):
             title="行业动态",
             intel=intel_data,
             stale=stale,
+            sources=_source_rows(intel_data),
+            max_sources=intel_service.MAX_SOURCES,
             dev_mode=config.DEV_MODE,
         )
 
@@ -763,13 +1023,88 @@ def register(app, deps=None):
         flash(_intel_flash(result), "ok" if result.get("ok") else "error")
         return redirect(url_for("dev_intel_home"))
 
-    # ---------- 流水线拓扑（/__dev/flow） ----------
+    # ---------- 自定义信息源 ----------
+    # 四个动作都走「读当前配置 → 改内存 → 整份校验后写盘」：
+    # save_sources 只要有一条不合格就一个字都不写，页面不会出现半套配置。
+    @app.route("/__dev/intel/source/add", methods=["POST"])
+    def dev_intel_source_add():
+        items = intel_service.load_sources()
+        items.append(
+            {
+                "name": request.form.get("name", ""),
+                "url": request.form.get("url", ""),
+            }
+        )
+        ok, message = intel_service.save_sources(items)
+        flash(
+            "已添加信息源；下次抓取会带上它。"
+            if ok
+            else f"没有保存：{message}",
+            "ok" if ok else "error",
+        )
+        return redirect(url_for("dev_intel_home"))
+
+    @app.route("/__dev/intel/source/delete", methods=["POST"])
+    def dev_intel_source_delete():
+        url = (request.form.get("url") or "").strip()
+        items = intel_service.load_sources()
+        kept = [item for item in items if str(item.get("url") or "") != url]
+        if len(kept) == len(items):
+            flash("没有找到这个信息源，配置未改动。", "error")
+            return redirect(url_for("dev_intel_home"))
+        ok, message = intel_service.save_sources(kept)
+        flash(
+            "已删除信息源。"
+            if ok
+            else f"没有删除：{message}",
+            "ok" if ok else "error",
+        )
+        return redirect(url_for("dev_intel_home"))
+
+    @app.route("/__dev/intel/source/test", methods=["POST"])
+    def dev_intel_source_test():
+        url = (request.form.get("url") or "").strip()
+        result = intel_service.test_source(url)
+        if result.get("ok"):
+            flash(f"试抓成功：解析出 {result.get('count', 0)} 条（未保存）。", "ok")
+        else:
+            flash(f"试抓失败：{result.get('error') or '未知原因'}", "error")
+        return redirect(url_for("dev_intel_home"))
+
+    @app.route("/__dev/intel/source/reset", methods=["POST"])
+    def dev_intel_source_reset():
+        ok, message = intel_service.save_sources(
+            [dict(item) for item in intel_service.DEFAULT_SOURCES]
+        )
+        flash(
+            f"已恢复默认信息源（{len(intel_service.DEFAULT_SOURCES)} 个）。"
+            if ok
+            else f"没有恢复：{message}",
+            "ok" if ok else "error",
+        )
+        return redirect(url_for("dev_intel_home"))
+
+    # ---------- 产品链路（/__dev/flow） ----------
+    # 改名是为了和「迭代流水线」区分：这里画的是用户走的七步，
+    # /__dev/pipeline 画的是开发者每天采集→筛选/自查→工单的迭代流程。
     @app.route("/__dev/flow")
     def dev_flow_home():
         return render_template(
             "opc_flow.html",
-            title="流水线拓扑",
+            title="产品链路",
             overview=_flow_overview(),
+            dev_mode=config.DEV_MODE,
+        )
+
+    # ---------- 迭代流水线（/__dev/pipeline） ----------
+    @app.route("/__dev/pipeline")
+    def dev_pipeline_home():
+        overview = _pipeline_overview()
+        return render_template(
+            "opc_pipeline.html",
+            title="迭代流水线",
+            overview=overview,
+            graph=viz_service.pipeline_graph(overview),
             dev_mode=config.DEV_MODE,
         )
 

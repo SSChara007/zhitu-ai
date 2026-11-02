@@ -36,11 +36,14 @@ from store import jsonfile, paths as store_paths
 #   - 新加的三个都验证过能解析出条目；查不到条目的源留在配置里只会天天报错
 # 用户可以用 %USERPROFILE%\.zhitu_ai\intel_sources.json 覆盖这份清单。
 DEFAULT_SOURCES = [
-    ("Glassdoor Blog", "https://www.glassdoor.com/blog/feed/"),
-    ("Glassdoor UK", "https://www.glassdoor.co.uk/blog/feed/"),
-    ("CareerSidekick", "https://careersidekick.com/feed/"),
-    ("Coursera Blog", "https://blog.coursera.org/feed/"),
+    {"name": "Glassdoor Blog", "url": "https://www.glassdoor.com/blog/feed/"},
+    {"name": "Glassdoor UK", "url": "https://www.glassdoor.co.uk/blog/feed/"},
+    {"name": "CareerSidekick", "url": "https://careersidekick.com/feed/"},
+    {"name": "Coursera Blog", "url": "https://blog.coursera.org/feed/"},
 ]
+
+# 上限不是技术限制，而是产品约束：源越多，单次联网最坏越久，摘要也越难聚焦。
+MAX_SOURCES = 20
 
 FETCH_TIMEOUT = 8
 PER_SOURCE_LIMIT = 20
@@ -77,25 +80,110 @@ def _sources_path() -> str:
     return os.path.join(store_paths.data_dir(), "intel_sources.json")
 
 
-def load_sources() -> list[tuple[str, str]]:
-    """读本机覆盖源；文件不存在/损坏/全不合法时退回默认，绝不因此不抓。
+def load_sources() -> list[dict]:
+    """读本机覆盖源；文件不存在/损坏时退回默认，绝不因此不抓。
 
-    格式：`[{"name": "...", "url": "..."}]`。允许 file:// 是为了单测完全不联网。
+    格式：`[{"name": "...", "url": "..."}]`。这里仍允许手工写入 file://
+    （老的离线单测就靠它完全不联网）；UI 的保存与试抓会严格拒绝非 http(s)。
+
+    返回值始终是新列表、新 dict：调用方可以随意修改，不会污染 DEFAULT_SOURCES。
     """
     try:
         with open(_sources_path(), "r", encoding="utf-8") as f:
             raw = json.load(f)
+        if not isinstance(raw, list):
+            return [dict(item) for item in DEFAULT_SOURCES]
         rows = []
-        for entry in raw if isinstance(raw, list) else []:
+        for entry in raw:
             if not isinstance(entry, dict):
                 continue
             name = str(entry.get("name") or "").strip()
             url = str(entry.get("url") or "").strip()
             if name and url:
-                rows.append((name, url))
-        return rows or list(DEFAULT_SOURCES)
+                rows.append({"name": name, "url": url})
+        # 空列表是用户的明确选择（把源删光了），不要悄悄塞回默认；
+        # 只有「一条都解析不出来但文件里确实写了东西」才当作配置坏了。
+        if rows or raw == []:
+            return rows
+        return [dict(item) for item in DEFAULT_SOURCES]
     except Exception:  # noqa: BLE001 —— 配置文件坏掉是常态，不能让采集整段失效
-        return list(DEFAULT_SOURCES)
+        return [dict(item) for item in DEFAULT_SOURCES]
+
+
+def _url_error(url: str) -> str:
+    """只允许 http(s)。返回错误文案，空串表示可用。
+
+    为什么白名单而不是黑名单：`file://` 能读本机文件，`javascript:`/`data:`
+    可能被以后的前端误当成可点击链接；只放行两种真正用于订阅的协议最省心。
+    """
+    text = str(url or "").strip()
+    if not text:
+        return "地址不能为空"
+    try:
+        parsed = urlsplit(text)
+    except Exception:
+        return "地址格式不正确"
+    if parsed.scheme.lower() not in ("http", "https"):
+        return "地址必须以 http:// 或 https:// 开头"
+    if not parsed.netloc:
+        return "地址缺少域名"
+    return ""
+
+
+def save_sources(items: list[dict]) -> tuple[bool, str]:
+    """校验并写盘；任何一条不合格就整份不写，返回具体哪一条错。
+
+    先校验再写是刻意的：页面上的「删除」「添加」是两次独立的用户动作，
+    如果写了一半（例如第 2 条名字为空）却留下前几条，用户看到的状态就不可信。
+    """
+    if not isinstance(items, list):
+        return False, "配置格式不正确（应为信息源列表）。"
+    rows = list(items)
+    if len(rows) > MAX_SOURCES:
+        return False, f"最多只能保存 {MAX_SOURCES} 个信息源（当前 {len(rows)} 个）。"
+
+    cleaned: list[dict] = []
+    seen: dict[str, int] = {}
+    for index, entry in enumerate(rows, 1):
+        if not isinstance(entry, dict):
+            return False, f"第 {index} 条：格式不正确（应为 name + url）。"
+        name = str(entry.get("name") or "").strip()
+        url = str(entry.get("url") or "").strip()
+        if not name:
+            return False, f"第 {index} 条：名称不能为空。"
+        if len(name) > 30:
+            return False, f"第 {index} 条：名称不能超过 30 个字（当前 {len(name)} 个）。"
+        error = _url_error(url)
+        if error:
+            return False, f"第 {index} 条：{error}。"
+        if url in seen:
+            return False, f"第 {index} 条：地址与第 {seen[url]} 条重复。"
+        seen[url] = index
+        cleaned.append({"name": name, "url": url})
+
+    try:
+        jsonfile.write_json_atomic(_sources_path(), cleaned)
+    except Exception as exc:  # noqa: BLE001 —— 权限/磁盘问题要如实告诉用户
+        return False, f"写入失败：{type(exc).__name__}: {exc}"
+    return True, f"已保存 {len(cleaned)} 个信息源。"
+
+
+def test_source(url: str) -> dict:
+    """只抓这一个地址并解析，不保存。
+
+    和正式抓取共用 8 秒超时与 2 MB 上限：试抓不能成为「拿超大文件打满内存」
+    的后门。非 http(s) 在发请求之前就拒绝，`file://` 连本机文件都不会打开。
+    """
+    text = str(url or "").strip()
+    error = _url_error(text)
+    if error:
+        return {"ok": False, "count": 0, "error": error}
+    try:
+        raw = _read_url(text)
+        rows = parse_feed(raw, base_url=text)
+        return {"ok": True, "count": len(rows), "error": ""}
+    except Exception as exc:  # noqa: BLE001 —— 404/超时/不是 RSS 都收敛成一句原因
+        return {"ok": False, "count": 0, "error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
 # ---------- 抓取与解析 ----------
@@ -228,33 +316,59 @@ def _off_payload(error: str) -> dict:
         "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "mode": "off",
         "sources": [
-            {"name": name, "ok": False, "count": 0, "error": error}
-            for name, _url in load_sources()
+            {
+                "name": source.get("name", ""),
+                "url": source.get("url", ""),
+                "ok": False,
+                "count": 0,
+                "error": error,
+            }
+            for source in load_sources()
         ],
         "items": [],
+        "raw_count": 0,
+        "candidate_count": 0,
+        "sent_to_model": 0,
     }
+
+
+def _read_url(url: str) -> bytes:
+    """发一次 GET，最多读 2 MB。抓取与试抓共用，保证超时/上限不会两套口径。"""
+    request = urllib.request.Request(
+        url,
+        headers={
+            # 默认 python-urllib UA 会被不少站点直接 403；如实标明是谁在抓。
+            "User-Agent": USER_AGENT,
+            "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
+        return response.read(MAX_BYTES)
 
 
 def _fetch_one(name: str, url: str) -> tuple[dict, list[dict]]:
     """抓一个源。所有异常都变成该源的 error，绝不影响其他源。"""
     try:
-        request = urllib.request.Request(
-            url,
-            headers={
-                # 默认 python-urllib UA 会被不少站点直接 403；如实标明是谁在抓。
-                "User-Agent": USER_AGENT,
-                "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
-            raw = response.read(MAX_BYTES)
+        raw = _read_url(url)
         rows = parse_feed(raw, base_url=url)[:PER_SOURCE_LIMIT]
         for row in rows:
             row["source"] = name
-        return {"name": name, "ok": True, "count": len(rows), "error": ""}, rows
+        return {
+            "name": name,
+            "url": url,
+            "ok": True,
+            "count": len(rows),
+            "error": "",
+        }, rows
     except Exception as exc:  # noqa: BLE001 —— 单源失败只记录，不让其他源跟着失败
         message = f"{type(exc).__name__}: {exc}"
-        return {"name": name, "ok": False, "count": 0, "error": message[:300]}, []
+        return {
+            "name": name,
+            "url": url,
+            "ok": False,
+            "count": 0,
+            "error": message[:300],
+        }, []
 
 
 def fetch_all(with_network: bool = True) -> dict:
@@ -272,7 +386,10 @@ def fetch_all(with_network: bool = True) -> dict:
     # 三个源串行最坏要 24 秒；并行后启动线程最多等一个超时。
     workers = max(1, min(len(sources), 6))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(_fetch_one, name, url) for name, url in sources]
+        futures = [
+            pool.submit(_fetch_one, source["name"], source["url"])
+            for source in sources
+        ]
         for future in futures:
             stat, rows = future.result()
             stats.append(stat)
@@ -490,6 +607,10 @@ def cached() -> dict | None:
     data.setdefault("items", [])
     data.setdefault("mode", "")
     data.setdefault("error", "")
+    # 老缓存没有这三个计数；用 None 表示「当时没记」，页面显示 — 而不是 0。
+    data.setdefault("raw_count", None)
+    data.setdefault("candidate_count", None)
+    data.setdefault("sent_to_model", None)
     return data
 
 
@@ -502,6 +623,9 @@ def stale_cache() -> dict | None:
     data.setdefault("items", [])
     data.setdefault("mode", "")
     data.setdefault("error", "")
+    data.setdefault("raw_count", None)
+    data.setdefault("candidate_count", None)
+    data.setdefault("sent_to_model", None)
     return data
 
 
@@ -547,7 +671,12 @@ def refresh(force: bool = False) -> dict:
                 return current
 
         fetched = fetch_all()
+        # 候选数是「去重 + 规则排序后」的条数，和源站返回的原始条数不是一回事。
+        # 流水线拓扑要把 采集 → 筛选 的口径分开显示，所以两个数都存下来。
+        raw_count = len(fetched.get("items") or [])
         candidates = score(fetched.get("items") or [])
+        candidate_count = len(candidates)
+        sent_to_model = min(candidate_count, TOP_BEFORE_LLM)
 
         summaries: list[dict] = []
         model_error = ""
@@ -578,6 +707,9 @@ def refresh(force: bool = False) -> dict:
             "items": summaries,
             "error": error,
             "mode": mode,
+            "raw_count": raw_count,
+            "candidate_count": candidate_count,
+            "sent_to_model": sent_to_model,
         }
         try:
             jsonfile.write_json_atomic(_cache_path(), payload)

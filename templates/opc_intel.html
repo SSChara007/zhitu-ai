@@ -41,6 +41,20 @@
   .intel-meta { margin-top: var(--space-1); color: var(--color-hint); font-size: var(--fs-xs); line-height: 1.7; }
   .intel-empty { color: var(--color-hint); padding: var(--space-4) 0; line-height: 1.8; }
   .intel-empty strong { color: var(--text); }
+
+  /* 信息源管理：表格 + 一行表单；窄屏时表单自动换行，不强迫横向滚动。 */
+  .intel-source-table td, .intel-source-table th { padding: var(--space-2) var(--space-3); vertical-align: top; }
+  .intel-source-url { word-break: break-all; color: var(--text-muted); font-size: var(--fs-xs); }
+  .intel-source-error { color: #fca5a5; font-size: var(--fs-xs); line-height: 1.6; }
+  .intel-source-form {
+    display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: flex-end;
+    margin-top: var(--space-3);
+  }
+  .intel-source-form label { margin: 0 0 4px; font-size: var(--fs-xs); color: var(--text-muted); }
+  .intel-source-field { flex: 1 1 220px; min-width: 180px; }
+  .intel-source-field input { margin: 0; }
+  .intel-source-form .btn { margin: 0; }
+  .intel-source-reset { margin-top: var(--space-2); }
 </style>
 
 <div class="card">
@@ -147,5 +161,66 @@
     如果刚启动，等几秒刷新即可。
   </p>
   {% endif %}
+
+  {# ---------- 信息源管理 ---------- #}
+  <h3 style="margin-top:var(--space-5)">信息源</h3>
+  <p class="hint" style="margin:0 0 var(--space-2)">
+    只加求职/职场类站点；地址必须是 RSS 或 Atom 订阅链接。最多 {{ max_sources }} 个。
+  </p>
+
+  {% if sources %}
+  <table class="opc-table intel-source-table" style="width:100%">
+    <thead>
+      <tr><th>名称</th><th>地址</th><th>状态</th><th>操作</th></tr>
+    </thead>
+    <tbody>
+      {% for source in sources %}
+      <tr>
+        <td>{{ source.name }}</td>
+        <td class="intel-source-url">{{ source.url }}</td>
+        <td>
+          {% if source.stat %}
+            {% if source.stat.ok %}
+            <span class="badge green">成功 · {{ source.stat.count }} 条</span>
+            {% else %}
+            <span class="badge red">失败</span>
+            <div class="intel-source-error">{{ source.stat.error or '未知原因' }}</div>
+            {% endif %}
+          {% else %}
+          <span class="badge">还没抓取过</span>
+          {% endif %}
+        </td>
+        <td>
+          <form method="post" action="{{ url_for('dev_intel_source_delete') }}">
+            <input type="hidden" name="url" value="{{ source.url }}">
+            <button type="submit" class="btn secondary" style="margin:0">删除</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="intel-empty">当前没有任何信息源；可以添加一个，或恢复默认源。</p>
+  {% endif %}
+
+  <form class="intel-source-form" method="post" action="{{ url_for('dev_intel_source_add') }}">
+    <div class="intel-source-field">
+      <label for="source-name">名称（≤30 字）</label>
+      <input id="source-name" type="text" name="name" maxlength="30" placeholder="例如：Glassdoor Blog">
+    </div>
+    <div class="intel-source-field">
+      <label for="source-url">RSS / Atom 地址</label>
+      <input id="source-url" type="text" name="url" placeholder="https://example.com/feed/">
+    </div>
+    <button type="submit" class="btn">添加</button>
+    {# formaction：用同一份输入换一个提交目标，试抓不会写盘。 #}
+    <button type="submit" class="btn secondary"
+            formaction="{{ url_for('dev_intel_source_test') }}">先测一下</button>
+  </form>
+
+  <form class="intel-source-reset" method="post" action="{{ url_for('dev_intel_source_reset') }}">
+    <button type="submit" class="btn secondary">恢复默认源</button>
+  </form>
 </div>
 {% endblock %}
