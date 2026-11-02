@@ -101,6 +101,7 @@
       抓取时间：{{ intel.fetched_at or '—' }}
       · 模式：
       {% if intel.mode == 'live' %}联网抓取 + 模型摘要
+      {% elif intel.mode == 'demo' %}快照数据（演示模式，未联网、未调用模型）
       {% elif intel.mode == 'fallback' %}规则降级（模型未成功，保留规则结果）
       {% elif intel.mode == 'off' %}未联网
       {% else %}{{ intel.mode or '未知' }}{% endif %}

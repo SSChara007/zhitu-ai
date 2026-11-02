@@ -199,7 +199,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 43 files / 497 tests.**
+**Current baseline: 47 files / 571 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -304,7 +304,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 43 test files / 497 tests (no live model, no live network)
+tests/unit/           # 47 test files / 571 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/

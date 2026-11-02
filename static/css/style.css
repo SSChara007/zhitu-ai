@@ -1507,3 +1507,22 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .report-action-head { display: flex; align-items: center; }
 .report-action-head h4 { flex: 1; min-width: 0; }
 .report-action-arrow { flex-shrink: 0; margin-left: 8px; color: var(--text-muted); font-size: 14px; }
+
+/* ===== 演示模式横幅（仅 /__dev/*，由 base.html 条件渲染）=====
+   sticky 而不是 fixed：页面滚动时始终可见，但不会覆盖顶栏/正文的第一行；
+   颜色用深琥珀色，和「隐私合规」灰条、正常青色状态明显区分。 */
+.demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  padding: 9px 16px;
+  background: linear-gradient(90deg, #92400e, #b45309 45%, #d97706);
+  border-bottom: 1px solid rgba(255, 255, 255, .28);
+  box-shadow: 0 6px 20px -12px rgba(0, 0, 0, .9);
+  color: #fff7ed;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  line-height: 1.6;
+  text-align: center;
+}

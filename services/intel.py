@@ -30,6 +30,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import config
 import llm
+from services import demo as demo_service
 from store import jsonfile, paths as store_paths
 
 # 只取求职/职场类：面试技巧、简历、招聘趋势、求职市场。刻意不接技术社区/竞品博客，
@@ -119,6 +120,10 @@ def load_sources() -> list[dict]:
 
     返回值始终是新列表、新 dict：调用方可以随意修改，不会污染 DEFAULT_SOURCES。
     """
+    # 演示模式的源清单必须和快照一起走：读本机自定义源会让「4 个源」的
+    # 采集节点和页面上列出的源对不上，也会让演示依赖现场机器的配置。
+    if getattr(config, "DEMO_MODE", False):
+        return demo_service.snapshot_sources()
     try:
         with open(_sources_path(), "r", encoding="utf-8") as f:
             raw = json.load(f)
@@ -268,6 +273,13 @@ def test_source(url: str) -> dict:
     和正式抓取共用 8 秒超时与 2 MB 上限：试抓不能成为「拿超大文件打满内存」
     的后门。非 http(s) 在发请求之前就拒绝，`file://` 连本机文件都不会打开。
     """
+    # 演示模式的承诺是「全程不联网」；试抓按钮也不能成为唯一的出站口。
+    if getattr(config, "DEMO_MODE", False):
+        return {
+            "ok": False,
+            "count": 0,
+            "error": "演示模式不发起网络请求；这里只展示快照里的源状态。",
+        }
     text = str(url or "").strip()
     error = _url_error(text)
     if error:
@@ -534,6 +546,12 @@ def fetch_all(with_network: bool = True, timeout: float | None = None) -> dict:
     线程 + 队列，到点就返回，没回来的源标「超时」，阶段照常进入筛选。
     守护线程可以继续在后台结束，但它只做读取，不写任何状态。
     """
+    # 演示模式：不进入网络层，读快照并模拟 1.2 秒采集耗时。
+    # 放在 with_network 判断之前：即使调用方显式要求联网，演示实例也不出站。
+    if getattr(config, "DEMO_MODE", False):
+        demo_service.pause(demo_service.DEMO_COLLECT_SECONDS)
+        return demo_service.fetched_payload()
+
     if not with_network:
         return _off_payload("这次没有联网")
 
@@ -743,6 +761,12 @@ def summarize(candidates: list[dict]) -> tuple[list[dict], str]:
     返回 (summaries, error)。模型失败/无 Key/JSON 不合法一律返回空列表 + 原因，
     不抛异常——情报是参考项，不能因为它把启动线程或页面带崩。
     """
+    # 演示模式：摘要直接取快照里的 6 条，模拟 2.2 秒筛选耗时。
+    # 刻意在做「有没有候选」判断之前返回：演示不需要真的把候选送进模型。
+    if getattr(config, "DEMO_MODE", False):
+        demo_service.pause(demo_service.DEMO_FILTER_SECONDS)
+        return demo_service.summaries(), ""
+
     pool = [
         item
         for item in (candidates or [])[:TOP_BEFORE_LLM]
@@ -813,7 +837,13 @@ def _is_today(data: dict) -> bool:
 
 
 def cached() -> dict | None:
-    """读今天的缓存；没有或不是今天返回 None。"""
+    """读今天的缓存；没有或不是今天返回 None。
+
+    演示模式不看日期、也不读真实缓存：快照的 fetched_at 是固定历史时间，
+    用「今天」判断会让演示在第二天变成空页面。
+    """
+    if getattr(config, "DEMO_MODE", False):
+        return demo_service.cache_payload()
     data = _read_cache()
     if data is None or not _is_today(data):
         return None
@@ -829,7 +859,12 @@ def cached() -> dict | None:
 
 
 def stale_cache() -> dict | None:
-    """读非今天的旧缓存；页面用它显示「这是旧数据，重抓」。"""
+    """读非今天的旧缓存；页面用它显示「这是旧数据，重抓」。
+
+    演示模式永远有「当前快照」，不存在旧数据提示。
+    """
+    if getattr(config, "DEMO_MODE", False):
+        return None
     data = _read_cache()
     if data is None or _is_today(data):
         return None
@@ -868,6 +903,10 @@ def save_cache(payload: dict) -> None:
     写操作与 intel.refresh() 共用 _REFRESH_LOCK（RLock，refresh 持锁时再调用
     这里也不会死锁）：两个线程同时写同一天缓存时，后写的不能覆盖前写的判断。
     """
+    # 演示模式不写真实缓存：否则一场演示会把本机当天的真实情报覆盖成快照，
+    # 下次正常模式打开 /__dev/intel 会看到「快照数据」却以为是真实抓取。
+    if getattr(config, "DEMO_MODE", False):
+        return
     with _REFRESH_LOCK:
         try:
             jsonfile.write_json_atomic(_cache_path(), payload)
@@ -886,7 +925,9 @@ def refresh(force: bool = False) -> dict:
     DEV_MODE 为假时直接返回，不读缓存也不写缓存——普通用户不该因为开发者端
     功能多出一个文件，更不该有任何出站请求。
     """
-    if not getattr(config, "DEV_MODE", False):
+    # 演示模式在 config 里隐含开发者端；这里写成“或”是为了不依赖那个隐含关系，
+    # 单独打开 DEMO_MODE 时也能走到下面的快照分支（测试会这样单独打开）。
+    if not (getattr(config, "DEV_MODE", False) or getattr(config, "DEMO_MODE", False)):
         return {
             "ok": False,
             "fetched_at": "",
@@ -895,6 +936,15 @@ def refresh(force: bool = False) -> dict:
             "error": "开发者端未开启，不抓取行业信息。",
             "mode": "off",
         }
+
+    # 演示模式：走与正常模式相同的「采集 → 筛选」两段，但两段都只读快照。
+    # 这样 /__dev/intel 的「重新抓取」按钮也能演示，而且耗时固定为 3.4 秒；
+    # 不写缓存（save_cache 在上面的演示分支里是 no-op）。
+    if getattr(config, "DEMO_MODE", False):
+        with _REFRESH_LOCK:
+            fetch_all()  # 模拟 1.2 秒采集；返回值不用，计数取自快照
+            summaries, _model_error = summarize([])  # 模拟 2.2 秒筛选
+            return demo_service.cache_payload(summaries)
 
     with _REFRESH_LOCK:
         if not force:

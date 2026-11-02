@@ -27,6 +27,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import config
+from services import demo as demo_service
 from services import intel as intel_service
 from services import workplan as workplan_service
 
@@ -602,6 +603,32 @@ def _stage_collect(force: bool) -> dict:
     「打开页面拿结果」；流水线要分别展示两段的耗时与失败语义，所以拆开调用
     fetch_all，再由 filter 写回同一份缓存。force=False 时优先当天缓存。
     """
+    # 演示模式：采集只读快照，detail 必须直说「快照数据」，不能让人误以为
+    # 刚才真的访问了 4 个境外源。force 在这里不影响结果——快照没有「今天」。
+    if getattr(config, "DEMO_MODE", False):
+        fetched = intel_service.fetch_all()  # 内部暂停 1.2 秒，不联网
+        stats = [
+            stat for stat in (fetched.get("sources") or []) if isinstance(stat, dict)
+        ]
+        raw_count = int(fetched.get("raw_count") or 0)
+        if not raw_count:
+            raw_count = sum(int(stat.get("count") or 0) for stat in stats)
+        if not stats:
+            raise _StageFailure(
+                "快照数据不可用",
+                "演示快照里没有信息源状态，请检查 demo/snapshot/intel_cache.json",
+                headline="采集失败",
+            )
+        return {
+            "headline": f"{raw_count} 条",
+            "detail": f"快照数据（{len(stats)} 个源 · {raw_count} 条）",
+            "fetched": fetched,
+            "intel": None,
+            "cached": False,
+            "raw_count": raw_count,
+            "snapshot": True,
+        }
+
     if not force:
         cached = intel_service.cached()
         if cached is not None:
@@ -695,6 +722,35 @@ def _stage_filter(collected: dict | None) -> dict:
     """
     if not isinstance(collected, dict):
         raise _StageFailure("采集失败，筛选未执行", "上游采集没有产出", headline="未筛选")
+
+    # 演示模式：不跑规则打分、不调模型，直接取快照里的 6 条摘要。
+    # 暂停 2.2 秒只是让页面上的「正在打分与摘要」看起来真的在干活；
+    # mode=demo 让页面/工单能区分「快照」和「模型摘要」。
+    if getattr(config, "DEMO_MODE", False) or collected.get("snapshot"):
+        summaries, _model_error = intel_service.summarize([])  # 暂停 2.2 秒
+        payload = demo_service.cache_payload(summaries)
+        fetched = collected.get("fetched") or {}
+        if fetched.get("sources"):
+            payload["source_stats"] = list(fetched.get("sources") or [])
+        if collected.get("raw_count"):
+            payload["raw_count"] = int(collected.get("raw_count") or 0)
+        # 和真实筛选落同一份缓存位置；演示模式下 save_cache 是 no-op，
+        # 这里保留调用是为了让两条路径的形状/顺序保持一致。
+        intel_service.save_cache(payload)
+        candidates = payload.get("candidate_count")
+        return {
+            "headline": f"最终 {len(summaries)} 条",
+            "detail": (
+                f"快照数据 · 候选 {candidates} → 最终 {len(summaries)}"
+                if candidates is not None
+                else f"快照数据 · 最终 {len(summaries)} 条"
+            ),
+            "intel": payload,
+            "mode": "demo",
+            "fallback": False,
+            "error": "",
+        }
+
     if collected.get("cached"):
         return _cached_filter(collected.get("intel") or {})
 
@@ -797,6 +853,9 @@ def _stage_selfcheck() -> dict:
 def write_workplan(run: dict, run_id: str = "") -> str:
     """把工单写成 opc_reports/workplan_YYYYMMDD.md，返回文件名。
 
+    演示模式写成 demo_workplan_YYYYMMDD.md：自查与工单在演示里是真实运行的，
+    必须真的落盘，但文件名前缀要隔离，避免覆盖同一天的真实工单。
+
     先写临时文件再 replace：报告页随时可能读它，半截 Markdown 比「今天还没有」
     更难排查。临时文件名必须唯一（tempfile），固定 `path + ".tmp"` 会让并发
     的两次写互相截断。这里用和 web/opc.py 相同的环境变量口径，测试可以指到
@@ -804,7 +863,10 @@ def write_workplan(run: dict, run_id: str = "") -> str:
     """
     directory = os.environ.get(REPORTS_DIR_ENV) or config.resource_path("opc_reports")
     os.makedirs(directory, exist_ok=True)
-    name = f"workplan_{time.strftime('%Y%m%d')}.md"
+    # 演示工单加 demo_ 前缀：演示会真的写文件（这是「系统在做事」的证据），
+    # 但不能覆盖开发者同一天的真实工单 workplan_YYYYMMDD.md。
+    prefix = "demo_" if getattr(config, "DEMO_MODE", False) else ""
+    name = f"{prefix}workplan_{time.strftime('%Y%m%d')}.md"
     path = os.path.join(directory, name)
     payload = dict(run)
     run_id = run_id or str(payload.get("run_id") or "")

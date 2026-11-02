@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "fetched_at": "2026-11-02 18:06:29",
+  "source_stats": [
+    {
+      "name": "Glassdoor Blog",
+      "url": "https://www.glassdoor.com/blog/feed/",
+      "ok": true,
+      "count": 12,
+      "error": ""
+    },
+    {
+      "name": "Glassdoor UK",
+      "url": "https://www.glassdoor.co.uk/blog/feed/",
+      "ok": true,
+      "count": 2,
+      "error": ""
+    },
+    {
+      "name": "CareerSidekick",
+      "url": "https://careersidekick.com/feed/",
+      "ok": true,
+      "count": 10,
+      "error": ""
+    },
+    {
+      "name": "Coursera Blog",
+      "url": "https://blog.coursera.org/feed/",
+      "ok": true,
+      "count": 10,
+      "error": ""
+    }
+  ],
+  "items": [
+    {
+      "title": "50 common interview questions and answers",
+      "link": "https://www.glassdoor.com/blog/common-interview-questions/",
+      "source": "Glassdoor Blog",
+      "why": "汇总50道常见面试题及答法，可直接用于面试准备。"
+    },
+    {
+      "title": "Answers to “What Challenges Have You Overcome?” – VA Upload",
+      "link": "https://careersidekick.com/answers-to-what-challenges-have-you-overcome-va-upload/",
+      "source": "CareerSidekick",
+      "why": "教你在面试中回答“克服过什么挑战”，属高频问题。"
+    },
+    {
+      "title": "9 must-have words to use in a resume",
+      "link": "https://www.glassdoor.com/blog/words-to-include-in-resume/",
+      "source": "Glassdoor Blog",
+      "why": "列出简历必备关键词，帮你优化简历通过筛选。"
+    },
+    {
+      "title": "Navigating your job search with AI: 5 key insights",
+      "link": "https://www.glassdoor.com/blog/navigating-job-search-with-ai/",
+      "source": "Glassdoor Blog",
+      "why": "用AI辅助求职的5个要点，含求职信与内推技巧。"
+    },
+    {
+      "title": "How to keep track of job applications",
+      "link": "https://www.glassdoor.com/blog/how-to-keep-track-of-job-applications/",
+      "source": "Glassdoor Blog",
+      "why": "教你跟踪投递进度并跟进，避免错过面试机会。"
+    },
+    {
+      "title": "How to choose between two job offers: 6 tips",
+      "link": "https://www.glassdoor.com/blog/choosing-between-2-job-offers/",
+      "source": "Glassdoor Blog",
+      "why": "拿到多个offer时，教你从薪资、文化等维度取舍。"
+    }
+  ],
+  "error": "",
+  "mode": "live",
+  "raw_count": 34,
+  "candidate_count": 34,
+  "sent_to_model": 15
+}

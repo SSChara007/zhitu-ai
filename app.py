@@ -284,6 +284,11 @@ def inject_globals():
         # 自带的、路由注册到哪个实例就一致；_pick_port 在 __main__ 分支写入。
         "app_port": app.config.get("PORT", app_port),
         "app_version": config.APP_VERSION,  # 页脚版本号：唯一来源 config.APP_VERSION
+        # 演示模式横幅只出现在 /__dev/*：普通用户页面上写「快照数据」既不相关，
+        # 也会让人误以为整个产品都在用假数据。is_dev_page 由请求路径判定，
+        # 不要求每个开发者模板各自传一遍。
+        "demo_mode": bool(getattr(config, "DEMO_MODE", False)),
+        "is_dev_page": request.path.startswith("/__dev"),
         "daily_tip": _daily_tip(),  # E5-① 今日一格：每日自动轮换，自包含不读磁盘（exe 内无知识库目录）
         "daily_news": _daily_tips_rotated(),  # 头条轮播序列：今日条排首、其余循环（同上自包含）
     }
@@ -454,7 +459,8 @@ if config.DEV_MODE:
 
     # 第四段（采集）每天第一次启动时抓一次；refresh() 自带当天缓存判断，
     # 所以同一天重启也不会重复联网。放后台线程：最坏 8 秒超时，绝不能拖住启动。
-    if _intel_autofetch_enabled():
+    # 演示模式不预热：快照随用随读，没必要在启动时白等 3.4 秒模拟耗时。
+    if _intel_autofetch_enabled() and not config.DEMO_MODE:
         threading.Thread(
             target=_warm_intel,
             name="intel-refresh",
@@ -489,6 +495,12 @@ if __name__ == "__main__":
         print("=" * 64, flush=True)
         print(f"[DEV] 开发者端已开启：http://127.0.0.1:{port}/__dev", flush=True)
         print("      这是开发模式；不带 --dev 或 ZT_DEV=1 启动时该地址不存在。", flush=True)
+        if config.DEMO_MODE:
+            print(
+                "[DEMO] 演示模式：采集/筛选读快照，自查/工单真实运行；不联网。",
+                flush=True,
+            )
+            print(f"       演示脚本：http://127.0.0.1:{port}/__dev/demo", flush=True)
         print("=" * 64, flush=True)
 
     # 打包/常驻运行时自动打开浏览器（选中端口）；debug 模式不自动开（便于开发）

@@ -21,11 +21,17 @@ def _env_flag(name: str) -> bool:
     return (os.environ.get(name) or "").strip().lower() in ("1", "true", "yes")
 
 
-# 开发者端总开关：环境变量 ZT_DEV 或启动参数 --dev，二者任一为真即开启。
+# 演示模式：环境变量 ZT_DEMO 或启动参数 --demo。
+# 它隐含开发者端——演示要用控制台，不带 --dev 也应该能打开 /__dev；
+# 反过来说，--dev 不会自动变成演示模式（正常开发仍走真实抓取/模型）。
+DEMO_MODE = _env_flag("ZT_DEMO") or "--demo" in sys.argv[1:]
+
+# 开发者端总开关：环境变量 ZT_DEV 或启动参数 --dev，二者任一为真即开启；
+# --demo 也算（见上）。
 # 为什么放在 config 顶层只算一次：门控必须在 import app 之前就确定——app.py 的
 # `if config.DEV_MODE: import web.opc` 是「关闭时连模块都不加载」的前提，
 # 运行时再改环境变量不应该让一个已经启动的普通实例长出开发者路由。
-DEV_MODE = _env_flag("ZT_DEV") or "--dev" in sys.argv[1:]
+DEV_MODE = _env_flag("ZT_DEV") or "--dev" in sys.argv[1:] or DEMO_MODE
 
 
 def _config_file() -> str:

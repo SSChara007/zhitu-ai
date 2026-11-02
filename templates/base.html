@@ -4,10 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>{% block title %}职途 AI{% endblock %} · 职途 AI</title>
+  {# 演示标识只加在控制台页面：--demo 隐含 --dev，普通产品页不显示。 #}
+  <title>{% if demo_mode and is_dev_page %}[演示] {% endif %}{% block title %}职途 AI{% endblock %} · 职途 AI</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body data-scene="{% block scene_mode %}full{% endblock %}">
+  {# 演示横幅：固定在控制台所有页面顶部。文案把「哪些是快照、哪些是真跑」
+     一次说清，避免观众把真实自查/工单也当成提前准备好的录像。 #}
+  {% if demo_mode and is_dev_page %}
+  <div class="demo-banner" role="status">
+    演示模式：采集与筛选使用快照数据；自查与工单是真实运行
+  </div>
+  {% endif %}
   <!-- 深空科技感背景层：渐变底 + 发光网格 + 缓慢飘落星点（纯 CSS/内联，零外部依赖） -->
   <div class="zt-bg" aria-hidden="true"></div>
   <div class="zt-grid" aria-hidden="true"></div>

@@ -165,6 +165,11 @@ def _intel_flash(result: dict) -> str:
     """把 refresh 结果压成一句能分清「成功 / 降级 / 没网 / 全失败」的提示。"""
     items = result.get("items") or []
     mode = result.get("mode") or ""
+    if mode == "demo":
+        return (
+            f"演示模式：已读取快照，共 {len(items)} 条行业动态"
+            "（未联网、未调用模型）。"
+        )
     if mode == "off":
         return "这次没有联网：" + (result.get("error") or "没有向信息源发请求。")
     if items and mode == "fallback":
@@ -392,6 +397,17 @@ def _pipeline_collect(intel_data: dict | None) -> dict:
     if raw_count is None:
         # 老缓存没存 raw_count：用各源已记录的条数兜底，至少不凭空编一个数。
         raw_count = sum(int(stat.get("count") or 0) for stat in stats)
+
+    # 演示模式：静态首屏（没有运行状态时）也必须写「快照数据」。
+    # 这里 lines[0] 就是 SVG 节点正文的第一行（detail 位），不能写「抓取于」。
+    if str(intel_data.get("mode") or "") == "demo":
+        return {
+            "number": "①", "label": "采集", "level": "ok",
+            "headline": f"共 {raw_count} 条",
+            "lines": [f"快照数据（{len(stats)} 个源 · {raw_count} 条）"],
+            "note": "演示模式 · 未联网",
+        }
+
     lines = []
     if intel_data.get("fetched_at"):
         lines.append(f"抓取于 {_time_part(intel_data.get('fetched_at'))}")
@@ -460,6 +476,12 @@ def _pipeline_filter(intel_data: dict | None) -> dict:
             sent = min(int(candidates), intel_service.TOP_BEFORE_LLM)
         headline = f"候选 {candidates} → 送模型 {sent} → 最终 {final}"
 
+    if str(intel_data.get("mode") or "") == "demo":
+        return {
+            "number": "②", "label": "筛选", "level": "ok",
+            "headline": headline, "lines": ["模式：快照摘要"],
+            "note": "演示模式 · 未调用模型",
+        }
     if str(intel_data.get("mode") or "") == "fallback":
         return {
             "number": "②", "label": "筛选", "level": "warn",
@@ -674,7 +696,8 @@ def _report_kind(name: str) -> str:
     """daily / legacy / 空串（不展示）。"""
     if not isinstance(name, str) or not name.endswith(".md"):
         return ""
-    if name.startswith("workplan_"):
+    # demo_workplan_* 也是每日工单：演示模式真的写文件，只是用前缀和真实工单隔离。
+    if name.startswith("demo_workplan_") or name.startswith("workplan_"):
         return "daily"
     if name.startswith(_LEGACY_PREFIXES):
         return "legacy"
@@ -714,6 +737,9 @@ def _list_reports() -> dict:
             {
                 "name": name,
                 "kind": kind,
+                # 演示工单和真实工单会同时出现在列表里，模板用这个标记加「演示」徽标，
+                # 避免观众把 demo_ 文件当成正式产物。
+                "demo": name.startswith("demo_workplan_"),
                 "date": _report_date(name, stat.st_mtime),
                 "size": stat.st_size,
                 "mtime": time.strftime(
@@ -765,7 +791,9 @@ def _save_daily_report(run: dict) -> str:
     """
     directory = _reports_dir()
     os.makedirs(directory, exist_ok=True)
-    name = f"workplan_{time.strftime('%Y%m%d')}.md"
+    # 和流水线工单同一口径：演示模式加 demo_ 前缀，不覆盖真实工单。
+    prefix = "demo_" if getattr(config, "DEMO_MODE", False) else ""
+    name = f"{prefix}workplan_{time.strftime('%Y%m%d')}.md"
     path = os.path.join(directory, name)
     payload = dict(run)
     # 点击「立即重跑」也是一次独立的生成：没有流水线 run_id 时用时间戳
@@ -910,6 +938,21 @@ def register(app, deps=None):
             stats=stats,
             ledger=ledger,
             ledger_limit=50,
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/demo")
+    def dev_demo_script():
+        """演示脚本：四步时间线，内容写死在模板里。
+
+        只在 --demo 下存在。正常 --dev 实例里返回 404，避免把「照着念的台词」
+        混进日常开发控制台；/__dev 首页的入口卡也只在演示模式出现。
+        """
+        if not getattr(config, "DEMO_MODE", False):
+            abort(404)
+        return render_template(
+            "opc_demo.html",
+            title="演示脚本",
             dev_mode=config.DEV_MODE,
         )
 

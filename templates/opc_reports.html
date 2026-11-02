@@ -56,7 +56,10 @@
         {% for item in listing.daily %}
         <tr>
           <td class="num">{{ item.date }}</td>
-          <td><a href="{{ url_for('dev_report_view', filename=item.name) }}">{{ item.name }}</a></td>
+          <td>
+            <a href="{{ url_for('dev_report_view', filename=item.name) }}">{{ item.name }}</a>
+            {% if item.demo %}<span class="badge amber" style="margin-left:var(--space-2)">演示产物</span>{% endif %}
+          </td>
           <td class="num">{{ item.size }} B</td>
           <td class="num">{{ item.mtime }}</td>
         </tr>

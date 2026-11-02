@@ -1,0 +1,9 @@
+{"ts": "2026-11-02T09:12:04", "action": "diagnose", "duration_ms": 6120, "ok": true, "error_kind": "", "cache_hit": false, "note": "评分 82"}
+{"ts": "2026-11-02T09:18:31", "action": "match", "duration_ms": 5340, "ok": true, "error_kind": "", "cache_hit": false, "note": "匹配度 76"}
+{"ts": "2026-11-02T09:25:12", "action": "questions", "duration_ms": 7280, "ok": true, "error_kind": "", "cache_hit": false, "note": "生成 6 题"}
+{"ts": "2026-11-02T09:31:46", "action": "evaluate", "duration_ms": 0, "ok": true, "error_kind": "", "cache_hit": true, "note": "未改动，复用上次结果"}
+{"ts": "2026-11-02T09:40:03", "action": "evaluate", "duration_ms": 16500, "ok": false, "error_kind": "timeout", "cache_hit": false, "note": "模型超时，已自动重试"}
+{"ts": "2026-11-02T09:41:10", "action": "evaluate", "duration_ms": 14800, "ok": true, "error_kind": "", "cache_hit": false, "note": "重试成功"}
+{"ts": "2026-11-02T10:02:22", "action": "diagnose", "duration_ms": 5890, "ok": true, "error_kind": "", "cache_hit": false, "note": "评分 85"}
+{"ts": "2026-11-02T10:08:05", "action": "match", "duration_ms": 5120, "ok": true, "error_kind": "", "cache_hit": false, "note": "匹配度 81"}
+{"ts": "2026-11-02T10:15:40", "action": "questions", "duration_ms": 7020, "ok": true, "error_kind": "", "cache_hit": false, "note": "生成 6 题"}

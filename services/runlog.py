@@ -179,6 +179,13 @@ def load(limit: int = 200) -> list[dict]:
         limit = 200
     if limit <= 0:
         return []
+    # 演示模式读固定账本，不读本机真实记录：现场演示不能因为这台机器今天
+    # 恰好没有调用而出现一个空控制台。record() 仍走真实路径，演示里产生的
+    # 真实调用也不会混进演示画面。
+    if getattr(config, "DEMO_MODE", False):
+        from services import demo
+
+        return demo.load_runlog()[-limit:]
     path = _path()
     try:
         with open(path, "r", encoding="utf-8") as f:
