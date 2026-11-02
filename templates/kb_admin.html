@@ -4,7 +4,10 @@
 <div class="card" style="max-width:960px">
   <h2>📚 知识库管理 <span class="kb-sub">（求职知识库 · 就地写回 knowledge_base/*.json）</span></h2>
   <p class="hint">三库均在 <code>knowledge_base/</code> 下的 JSON 中维护；<code>kb.py</code> 每次读取磁盘，因此这里保存后立即生效，无需重启、无需改动检索代码。
-    <a href="{{ url_for('index') }}">← 返回首页</a></p>
+  </p>
+  <p style="margin:0 0 var(--space-3)">
+    <a class="btn secondary" href="{{ url_for('index') }}">← 返回首页</a>
+  </p>
 
   <div class="kb-tabs" id="kbTabs">
     {% for key in kb.order %}

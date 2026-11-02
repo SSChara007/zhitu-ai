@@ -143,12 +143,14 @@
 
   <div class="pipe-graph{% if status.run_id %} is-live{% endif %}">{{ graph|safe }}</div>
 
+  {# 这三个是"去下一页"，不是正文引用：给成按钮，和页面其它导航一致。
+     纯文字链接在深色底上几乎看不出可点，演示时观众也看不出该点哪。 #}
   <div class="pipe-links">
     <span>查看每个环节的明细：</span>
-    <a href="{{ url_for('dev_intel_home') }}">采集 / 筛选 → 行业动态</a>
-    <a href="{{ url_for('dev_daily_home') }}">自查 / 工单 → 每日工单</a>
+    <a class="btn secondary" href="{{ url_for('dev_intel_home') }}">采集 / 筛选 → 行业动态</a>
+    <a class="btn secondary" href="{{ url_for('dev_daily_home') }}">自查 / 工单 → 每日工单</a>
     {% if status.ticket.file %}
-    <a href="{{ url_for('dev_report_view', filename=status.ticket.file) }}">本次工单（{{ status.ticket.file }}）→</a>
+    <a class="btn" href="{{ url_for('dev_report_view', filename=status.ticket.file) }}">打开本次工单 →</a>
     {% endif %}
   </div>
 </div>

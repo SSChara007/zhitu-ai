@@ -95,7 +95,9 @@
 </div>
 
 {% if has_history %}
-<p class="hint" style="margin-top:14px">想看之前练过的题？<a href="{{ url_for('interview_history_page') }}">打开面试复盘 →</a></p>
+<p style="margin-top:14px">
+  <a class="btn secondary" href="{{ url_for('interview_history_page') }}">🗂 打开面试复盘 →</a>
+</p>
 {% endif %}
 
 <script>

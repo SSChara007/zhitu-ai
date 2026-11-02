@@ -46,9 +46,10 @@
   </div>
 
   {% if current_question %}
-    <p class="hint" style="margin-top:14px">
-      手头还有一题没练完：<a href="{{ url_for('train_question') }}">继续「{{ current_question.q|truncate(26, True, '…') }}」→</a>
-    </p>
+    <div class="hint" style="margin-top:14px;display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap">
+      <span>手头还有一题没练完</span>
+      <a class="btn" href="{{ url_for('train_question') }}">继续「{{ current_question.q|truncate(20, True, '…') }}」→</a>
+    </div>
   {% endif %}
 </div>
 

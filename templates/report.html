@@ -132,7 +132,10 @@
       </label>
       <button type="submit" class="btn secondary" data-loading="正在保存到本机…" style="margin:0">保存到本机</button>
     </form>
-    <p class="hint" style="margin:6px 0 0">只存题目、你的回答和评分，不存简历正文；可在 <a href="{{ url_for('interview_history_page') }}">「面试复盘」</a> 里随时删除。</p>
+    <p class="hint" style="margin:6px 0 0">只存题目、你的回答和评分，不存简历正文；随时可以在面试复盘里删除。</p>
+    <p style="margin:var(--space-2) 0 0">
+      <a class="btn secondary" href="{{ url_for('interview_history_page') }}">去面试复盘管理记录 →</a>
+    </p>
   </div>
 
   <div class="btn-group report-dash-btn">

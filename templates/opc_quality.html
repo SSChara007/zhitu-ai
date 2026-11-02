@@ -9,7 +9,6 @@
     gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4);
   }
   .quality-head h2 { margin: 0; }
-  .quality-back { font-size: var(--fs-sm); }
 
   .quality-flash {
     padding: var(--space-2) var(--space-3);
@@ -98,7 +97,7 @@
         这里只记「用了哪道题库题、为什么退回、几个分数」，不记题目原文、简历或回答。
       </p>
     </div>
-    <a class="quality-back" href="{{ url_for('dev_opc_home') }}">← 返回开发者端</a>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 返回开发者端</a>
   </div>
 
   {% with messages = get_flashed_messages(with_categories=True) %}

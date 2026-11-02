@@ -10,6 +10,8 @@ from pathlib import Path
 
 from .common import data_dir, verify_command
 
+import config
+
 NAME = "slow_calls"
 TITLE = "模型调用慢/失败率高"
 PRIORITY = "P1"
@@ -50,8 +52,20 @@ def _p90(values: list[int]) -> int:
 
 
 def run(root: Path) -> list[dict]:
-    path = data_dir() / "runlog.jsonl"
-    calls = _recent_calls(path)
+    # 走 services.runlog.load()：它在演示模式下会读快照，保证同一份数据每次结论一致。
+    # 直接读 data_dir()/runlog.jsonl 会绕过演示模式，导致"演示时告警时有时无"。
+    from services import runlog as runlog_service
+
+    if getattr(config, "DEMO_MODE", False):
+        raw = runlog_service.load(limit=RECENT_CALLS * 4)
+        calls = [
+            {"duration_ms": r.get("duration_ms"), "ok": r.get("ok"), "cache_hit": r.get("cache_hit")}
+            for r in raw
+            if not r.get("cache_hit")
+        ][-RECENT_CALLS:]
+    else:
+        path = data_dir() / "runlog.jsonl"
+        calls = _recent_calls(path)
     if len(calls) < MIN_SAMPLES:
         # 样本不足就不下结论：1 条 16 秒的冷启动不代表"模型变慢了"。
         # 但也不能返回空列表假装"检查过了没问题"——那会给出错误的安心感，

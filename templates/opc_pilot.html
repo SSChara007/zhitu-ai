@@ -105,7 +105,6 @@
     border-top: 1px solid var(--border);
   }
   .pilot-actions form { margin: 0; }
-  .pilot-back { font-size: var(--fs-sm); }
 </style>
 
 <div class="card">
@@ -117,7 +116,7 @@
         这里只看分数和次数，不含简历、回答或岗位原文。
       </p>
     </div>
-    <a class="pilot-back" href="{{ url_for('dev_opc_home') }}">← 返回开发者端</a>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 返回开发者端</a>
   </div>
 
   {# 1. 红线：这是整页唯一的隐私承诺，固定在最顶部，不随滚动位置变化。 #}

@@ -68,7 +68,8 @@
     </table>
     {% else %}
     <div class="reports-empty">
-      还没有工单。在 <a href="{{ url_for('dev_daily_home') }}">/__dev/daily</a> 点一次「立即重跑」就会生成一份。
+      还没有工单。去每日工单点一次「立即重跑」就会生成一份。
+    <a class="btn secondary" href="{{ url_for('dev_daily_home') }}" style="margin-left:var(--space-2)">去生成一份 →</a>
     </div>
     {% endif %}
   </section>
