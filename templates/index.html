@@ -21,13 +21,13 @@
   </div>
   {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
      老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
-  {% if can_start %}
   <div class="hero-cta">
-    <a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>
+    {# 没配 Key 时只藏「上传简历」——它必然失败；
+       「先练一道题」必须一直可用：训练场不需要简历和 JD 前置条件，
+       也不能因为没 Key 就把唯一能点的入口拿走。 #}
+    {% if can_start %}<a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>{% endif %}
     <a href="{{ url_for('train_home') }}" class="cta-ghost">先练一道题 →</a>
   </div>
-  {% endif %}
-  {# 没配 Key 时不显示这两个按钮：点了会跳到一个必然失败的页面。 #}
 </div>
 
 {# 没配 Key 时，输入框必须在首屏：没有它，下面所有按钮都点不动。 #}
