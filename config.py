@@ -77,6 +77,11 @@ def save_api_key(key: str, provider: str | None = None) -> None:
     except Exception:
         cfg = {}
     cfg["api_key"] = key
+    # 记录"这把 Key 是用户在界面上填的"：只有这种情况才压过环境变量，
+    # 否则配置里遗留的旧 Key 会盖掉机器上正确的环境变量（有测试锁着这条）。
+    cfg["api_key_source"] = "ui"
+    # 用户重新填了 Key：之前那次「重置」的意图作废，环境变量回落恢复。
+    cfg.pop("api_key_reset", None)
     provider = (provider or "").strip().lower()
     if provider:
         if provider in PROVIDER_DEFAULTS:
@@ -106,6 +111,10 @@ def clear_api_key() -> bool:
     if not cfg.get("api_key"):
         return False
     cfg.pop("api_key", None)
+    # 只删文件里的 Key 不够：机器上如果还留着 DEEPSEEK_API_KEY 环境变量，
+    # 下一次解析会立刻回落到它，首页继续显示「已配置」，用户看到的现象就是
+    # 「点了重置，什么都没发生，也没有输入框」。
+    cfg["api_key_reset"] = True
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
@@ -163,23 +172,33 @@ def resolve_provider(env: dict, cfg: dict) -> dict:
     def pick(name: str) -> str:
         return (env.get(name) or "").strip()
 
-    sf_env = pick("SILICONFLOW_API_KEY")
-    ds_key = pick("DEEPSEEK_API_KEY")
+    # 用户点过「重置」：环境变量里的 Key 一并忽略，否则重置等于没点。
+    # 重新保存 Key 时 save_api_key 会清掉这个标记。
+    reset_intent = bool(cfg.get("api_key_reset"))
+    sf_env = "" if reset_intent else pick("SILICONFLOW_API_KEY")
+    ds_key = "" if reset_intent else pick("DEEPSEEK_API_KEY")
+    cfg_key = (cfg.get("api_key") or "").strip()
 
     provider = (pick("ZHITU_PROVIDER") or (cfg.get("provider") or "")).strip().lower()
     if not provider:
         # 完全没配过时：只有官网 Key 就按官网走，否则用硅基流动
-        provider = "deepseek" if (ds_key and not sf_env and not (cfg.get("api_key") or "").strip()) else "siliconflow"
+        provider = "deepseek" if (ds_key and not sf_env and not cfg_key) else "siliconflow"
     if provider not in PROVIDER_DEFAULTS:
         provider = "siliconflow"
 
-    # Key 必须和服务商匹配：选了官网就别把本机存着的硅基流动 Key 拿去用
-    if sf_env:
+    # 优先级：界面上明确保存过的 Key > 环境变量。
+    # 以前是环境变量优先，导致「在网页里换了 Key 却没生效」——用户看不到任何说法。
+    ui_saved = cfg_key and str(cfg.get("api_key_source") or "") == "ui"
+    if ui_saved:
+        # 用户在界面上明确填的 Key：这是最新意图，压过环境变量。
+        key = cfg_key
+    elif sf_env:
         key = sf_env
     elif provider == "deepseek":
-        key = ds_key or (cfg.get("api_key") or "").strip()
+        # 老配置：环境变量优先；没有环境变量才用配置里那把（可能是遗留的，历史行为）
+        key = ds_key or cfg_key
     else:
-        key = (cfg.get("api_key") or "").strip() or ds_key
+        key = cfg_key or ds_key
 
     defaults = PROVIDER_DEFAULTS[provider]
     # 配置里的 base_url/model 只有在「它确实属于当前服务商」时才采信。
