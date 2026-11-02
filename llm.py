@@ -64,9 +64,8 @@ def _normalize_error(e: Exception) -> LLMError:
     m = re.search(r"key", msg, re.I)
     if "401" in msg or ("invalid" in msg and "key" in msg) or (m and ("incorrect" in msg or "invalid" in msg)):
         return LLMError(
-            f"{_provider_hint()} 的 API Key 无效或未授权。"
-            "如果你填的是另一家的 Key（例如把 DeepSeek 官网的 Key 填到了硅基流动），"
-            "请点右上角「重置 API Key」后重新选择服务商再填一次。",
+            f"{_provider_hint()} 说这个 Key 无效。"
+            "先检查有没有复制完整；如果 Key 是另一家的，点右上角「重置 API Key」重新粘贴即可。",
             kind="auth",
         )
     if "402" in msg or "insufficient" in msg or "quota" in msg or "余额" in msg or "credit" in msg.lower():

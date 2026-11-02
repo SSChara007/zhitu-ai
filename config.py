@@ -42,6 +42,22 @@ def _config_file() -> str:
     return os.path.join(d, "config.json")
 
 
+def guess_provider_by_key(key: str) -> str:
+    """按 Key 的形状猜它属于哪家；猜不出来返回空串。
+
+    DeepSeek 官网的 Key 形如 sk- + 32 位十六进制（实测 35 字符）；
+    硅基流动的 Key 更长、字母大小写混合。这不是密码学判断，只是让
+    0 基础用户少做一道选择题——猜错时界面上可以一键改。
+    """
+    value = (key or "").strip()
+    if not value.lower().startswith("sk-"):
+        return ""
+    body = value[3:]
+    if len(body) == 32 and all(c in "0123456789abcdefABCDEF" for c in body):
+        return "deepseek"
+    return ""
+
+
 def save_api_key(key: str, provider: str | None = None) -> None:
     """保存 API Key 到本机配置文件（仅存本机，不写入源码/云端）。
 

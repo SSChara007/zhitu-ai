@@ -185,6 +185,9 @@ def register(app, deps=None):
         # 把「Key 是哪家申请的」和 Key 一起存：只存 Key 的话 resolve_provider
         # 会默认按硅基流动发请求，DeepSeek 官网的 Key 必然 401。
         # 旧的单参数调用保持不变（不传 provider 时不动已有服务商）。
+        if not provider:
+            # 没有显式选择（新界面只给一个输入框）：按 Key 的形状自动认。
+            provider = config.guess_provider_by_key(key)
         if provider:
             config.save_api_key(key, provider)
         else:
@@ -205,7 +208,7 @@ def register(app, deps=None):
         if ok:
             return _flash_redirect("已保存，连接正常，可以开始使用。", "index", category="ok")
         return _flash_redirect(
-            "已保存，但连接测试没通过：" + message + "（Key 已保存，改好后可直接重试）",
+            "Key 已保存，但这次没能连上：" + message,
             "index",
             category="error",
         )

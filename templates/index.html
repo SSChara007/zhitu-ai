@@ -21,11 +21,66 @@
   </div>
   {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
      老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
+  {% if can_start %}
   <div class="hero-cta">
     <a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>
     <a href="{{ url_for('train_home') }}" class="cta-ghost">先练一道题 →</a>
   </div>
+  {% endif %}
+  {# 没配 Key 时不显示这两个按钮：点了会跳到一个必然失败的页面。 #}
 </div>
+
+{# 没配 Key 时，输入框必须在首屏：没有它，下面所有按钮都点不动。 #}
+{% if can_start %}
+  <div class="card" style="text-align:center">
+    <a href="{{ url_for('resume_page') }}" class="btn" style="font-size:17px;padding:14px 40px">🚀 开始：上传我的简历</a>
+    <div style="margin-top:12px"></div>
+    <a href="{{ url_for('resume_build_start') }}" class="btn secondary" style="font-size:15px;padding:12px 28px">👣 手头还没简历，让 AI 陪我搭一份</a>
+    {# 已配置时也要能换 Key/服务商：以前只能先「重置 API Key」再进表单，
+       用户往往是在"Key 明明有效却 401"之后才知道自己选错了服务商。 #}
+    <div class="hint" style="margin-top:14px;font-size:.88em;opacity:.85">
+      当前用 {{ provider.name }} · 换别的服务商或换 Key：
+      <a href="{{ url_for('index', setup=1) }}">打开设置</a>
+    </div>
+  </div>
+{% else %}
+  <div class="card" id="apikey-card" style="max-width:640px;margin:0 auto">
+    <h3 style="margin-bottom:6px">🔑 粘贴你的 API Key，就能开始</h3>
+    <p class="hint" style="margin:0 0 14px">
+      这是一个 AI 服务的通行证。没有的话，去
+      {% for p in provider_options %}<a href="{{ p.console_url }}" target="_blank" rel="noopener">{{ p.name }}</a>{% if not loop.last %} 或 {% endif %}{% endfor %}
+      免费申请一个（约 2 分钟），把那串 sk- 开头的字符贴进来就行。
+    </p>
+
+    <form action="{{ url_for('api_key_route') }}" method="post" style="display:flex;gap:10px;flex-wrap:wrap">
+      <input type="text" name="api_key" placeholder="sk-..." autocomplete="off"
+             style="flex:1 1 320px;min-width:280px">
+      <button type="submit" class="btn success" style="flex:0 0 auto">开始使用 →</button>
+    </form>
+
+    <p class="hint" style="margin:10px 0 0;font-size:.9em">
+      不用选服务商，粘进去会自动识别来源。
+    </p>
+
+    <details style="margin-top:14px">
+      <summary class="hint" style="cursor:pointer">已经有一个 Key？想先试试再保存 / 想手动指定来源</summary>
+      <form action="{{ url_for('api_key_route') }}" method="post" style="margin-top:10px">
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px">
+          {% for p in provider_options %}
+          <label style="display:flex;gap:6px;align-items:center;cursor:pointer">
+            <input type="radio" name="provider" value="{{ p.key }}" {% if p.key == provider.key %}checked{% endif %}>
+            <span>{{ p.name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <input type="text" name="api_key" placeholder="sk-..." autocomplete="off" style="max-width:420px">
+        <button type="submit" class="btn secondary">保存</button>
+        <button type="submit" class="btn secondary" formaction="{{ url_for('api_key_test') }}">先测一下</button>
+      </form>
+    </details>
+  </div>
+
+{% endif %}
 
 {# E5-① 今日一格：头条轮播快讯（自包含，不引入数据源/不发网络请求）。 #}
 {# 报头保留真实日期 + 星期 + 连续期号 VOL；正文为 7 条求职技巧的垂直交叉淡入轮播， #}
@@ -77,51 +132,7 @@
   <a class="feature-item" href="{{ _kb_link }}" style="display:block;text-decoration:none">{{ f_icon('kb') }}<h4>AI 知识库</h4><p>查看/自定义求职知识库：简历硬伤、JD 关键词、高频面试题。</p></a>
 </div>
 
-{% if can_start %}
-  <div class="card" style="text-align:center">
-    <a href="{{ url_for('resume_page') }}" class="btn" style="font-size:17px;padding:14px 40px">🚀 开始：上传我的简历</a>
-    <div style="margin-top:12px"></div>
-    <a href="{{ url_for('resume_build_start') }}" class="btn secondary" style="font-size:15px;padding:12px 28px">👣 手头还没简历，让 AI 陪我搭一份</a>
-    {# 已配置时也要能换 Key/服务商：以前只能先「重置 API Key」再进表单，
-       用户往往是在"Key 明明有效却 401"之后才知道自己选错了服务商。 #}
-    <div class="hint" style="margin-top:14px;font-size:.88em;opacity:.85">
-      当前用 {{ provider.name }} · 换别的服务商或换 Key：
-      <a href="{{ url_for('index', setup=1) }}">打开设置</a>
-    </div>
-  </div>
-{% else %}
-  <div class="card" id="apikey-card">
-    <h3>🔑 设置 API Key，开始使用</h3>
-    <p class="hint">还没检测到 AI 服务 Key。三步就能开始：</p>
-    <ol class="hint" style="margin:6px 0 10px 18px;line-height:1.9">
-      <li>打开 {{ provider.name }} 控制台：<a href="{{ provider.console_url }}" target="_blank" rel="noopener">{{ provider.console_url }}</a></li>
-      <li>{{ provider.signup_hint }}</li>
-      <li>把 Key 粘贴到下面，点「保存并启动」</li>
-    </ol>
-    <form action="{{ url_for('api_key_route') }}" method="post">
-      {# Key 和服务商必须成套保存：只存 Key 会让 DeepSeek 官网的 Key 被发到
-         硅基流动，表现为「Key 明明有效却 401」。默认选中当前生效的那家。 #}
-      <p class="hint" style="margin:6px 0 4px">Key 是哪家申请的，就选哪家；选错会连不上。</p>
-      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px">
-        {% for p in provider_options %}
-        <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;line-height:1.5">
-          <input type="radio" name="provider" value="{{ p.key }}" {% if p.key == provider.key %}checked{% endif %}>
-          <span>
-            <strong>{{ p.name }}</strong><br>
-            <span class="hint" style="font-size:.85em">控制台：<a href="{{ p.console_url }}" target="_blank" rel="noopener">{{ p.console_url }}</a></span>
-          </span>
-        </label>
-        {% endfor %}
-      </div>
-      <input type="text" name="api_key" placeholder="sk-xxxxx..." autocomplete="off" style="max-width:420px">
-      <button type="submit" class="btn success">保存并启动</button>
-      {# formaction 只改这一个按钮的提交地址，不影响「保存并启动」。
-         测试使用上面的 Key/服务商但不会保存，适合先确认再落盘。 #}
-      <button type="submit" class="btn secondary" formaction="{{ url_for('api_key_test') }}">先测一下</button>
-    </form>
-    <p class="hint" style="font-size:.9em;opacity:.8">「先测一下」只发一次极小的真实请求，不会保存配置。Key 只保存在本机 <code>%USERPROFILE%\.zhitu_ai\config.json</code>，不会上传；随时可以在右上角「重置 API Key」清除。</p>
-  </div>
-{% endif %}
+
 
 <script>
 /* 头条轮播：垂直交叉淡入 7 条技巧，今日条排首；悬停暂停；点击各自跳功能页。
