@@ -21,29 +21,23 @@
   </div>
   {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
      老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
+  {# 一排按钮说清三条路：不再在 hero 和下方卡片里各放一次「开始」。
+     没配 Key 时只藏「上传简历」（必然失败）；另外两条不需要任何前置条件。 #}
   <div class="hero-cta">
-    {# 没配 Key 时只藏「上传简历」——它必然失败；
-       「先练一道题」必须一直可用：训练场不需要简历和 JD 前置条件，
-       也不能因为没 Key 就把唯一能点的入口拿走。 #}
-    {% if can_start %}<a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>{% endif %}
+    {% if can_start %}
+    <a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>
+    <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">手头还没简历，让 AI 陪我搭一份</a>
+    {% endif %}
     <a href="{{ url_for('train_home') }}" class="cta-ghost">先练一道题 →</a>
   </div>
+  {% if can_start %}
+  <p class="hero-cta-note">
+    当前用 {{ provider.name }} · <a href="{{ url_for('index', setup=1) }}">换 Key 或换服务商</a>
+  </p>
+  {% endif %}
 </div>
 
-{# 没配 Key 时，输入框必须在首屏：没有它，下面所有按钮都点不动。 #}
-{% if can_start %}
-  <div class="card" style="text-align:center">
-    <a href="{{ url_for('resume_page') }}" class="btn" style="font-size:17px;padding:14px 40px">🚀 开始：上传我的简历</a>
-    <div style="margin-top:12px"></div>
-    <a href="{{ url_for('resume_build_start') }}" class="btn secondary" style="font-size:15px;padding:12px 28px">👣 手头还没简历，让 AI 陪我搭一份</a>
-    {# 已配置时也要能换 Key/服务商：以前只能先「重置 API Key」再进表单，
-       用户往往是在"Key 明明有效却 401"之后才知道自己选错了服务商。 #}
-    <div class="hint" style="margin-top:14px;font-size:.88em;opacity:.85">
-      当前用 {{ provider.name }} · 换别的服务商或换 Key：
-      <a href="{{ url_for('index', setup=1) }}">打开设置</a>
-    </div>
-  </div>
-{% else %}
+{% if not can_start %}
   <div class="card" id="apikey-card" style="max-width:640px;margin:0 auto">
     <h3 style="margin-bottom:6px">🔑 粘贴你的 API Key，就能开始</h3>
     <p class="hint" style="margin:0 0 14px">

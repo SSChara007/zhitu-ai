@@ -1443,6 +1443,22 @@ tr:hover td { background: rgba(255,255,255,.03); }
   transition: transform .15s ease, box-shadow .15s ease;
 }
 .cta-primary:hover { transform: translateY(-1px); box-shadow: 0 18px 46px -14px rgba(34, 211, 238, .75); }
+/* 首页三个入口并排：主按钮之外的两条是并列选项，不是"次要到看不见"。
+   之前只有 .cta-primary（实心）和 .cta-ghost（透明小字），中间那条没有样式，
+   渲染出来就是一串蓝字，三个按钮看起来像两段文字夹一个按钮。 */
+.cta-secondary {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 12px 22px; border-radius: 12px;
+  border: 1px solid rgba(34,211,238,.45); color: var(--primary-dark, #67e8f9);
+  background: rgba(34,211,238,.08); text-decoration: none; font-weight: 600;
+  font-size: 15px; line-height: 1.2;
+  transition: background .15s ease, border-color .15s ease;
+}
+.cta-secondary:hover { background: rgba(34,211,238,.16); border-color: rgba(34,211,238,.7); }
+/* 按钮下面那行"当前用谁"：弱化成一句话，不再单独占一张卡。 */
+.hero-cta-note { margin: 14px 0 0; font-size: 13px; color: var(--color-hint); }
+.hero-cta-note a { color: var(--primary-dark, #67e8f9); text-decoration: none; }
+.hero-cta-note a:hover { text-decoration: underline; }
 .cta-ghost { font-size: 13.5px; color: #8b98b0; text-decoration: none; }
 .cta-ghost:hover { color: #cfe9ff; }
 
