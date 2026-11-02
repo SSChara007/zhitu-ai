@@ -54,7 +54,7 @@
     display: inline-block; margin-left: var(--space-2);
     font-size: var(--fs-xs); color: var(--color-hint);
   }
-  /* 打回次数最多：复用警示黄，不新增配色。 */
+  /* 最常被退回的：复用警示黄，不新增配色。 */
   .quality-table tr.quality-hot td {
     background: var(--warn-bg);
     color: var(--warn-text);
@@ -92,10 +92,10 @@
 <div class="card">
   <div class="quality-head">
     <div>
-      <h2>🧭 出题与报告质量</h2>
+      <h2>🧭 出题质量与分数核对</h2>
       <p class="hint" style="margin:var(--space-1) 0 0">
-        题库打底 → 模型改写 → 校验 → 兜底，以及评估报告按 id 对齐的过程。
-        只记骨架 id、固定校验原因与计数，不记题面、简历或回答正文。
+        题目是怎么生成的？分数有没有配错题？<br>
+        这里只记「用了哪道题库题、为什么退回、几个分数」，不记题目原文、简历或回答。
       </p>
     </div>
     <a class="quality-back" href="{{ url_for('dev_opc_home') }}">← 返回开发者端</a>
@@ -110,49 +110,49 @@
   {# 1. 三个数字：最近 20 次出题的兜底率 / 平均耗时 / 整次失败次数 #}
   <div class="quality-stats">
     <div class="quality-stat">
-      <div class="quality-stat-label">兜底率（最近 {{ aggregate.recent_runs }} 次）</div>
+      <div class="quality-stat-label">改用原题的比例（最近 {{ aggregate.recent_runs }} 次）</div>
       <div class="quality-stat-value">
         {% if aggregate.fallback_rate is not none %}{{ aggregate.fallback_rate }}%{% else %}—{% endif %}
       </div>
       <div class="quality-stat-sub">
-        兜底 {{ aggregate.fallback_total }} 条 / 应出 {{ aggregate.skeleton_total }} 条
-        <br>兜底 = 模型改写不合格，最终用了骨架原文
+        {{ aggregate.skeleton_total }} 道题里 {{ aggregate.fallback_total }} 道改用了原题
+        <br>模型改写没通过检查时，就直接用题库里的原题
       </div>
     </div>
     <div class="quality-stat">
-      <div class="quality-stat-label">平均耗时</div>
+      <div class="quality-stat-label">一次出题要等多久</div>
       <div class="quality-stat-value">
         {% if aggregate.avg_elapsed_ms is not none %}{{ aggregate.avg_elapsed_ms }}<span style="font-size:15px;font-weight:600"> ms</span>{% else %}—{% endif %}
       </div>
-      <div class="quality-stat-sub">最近 {{ aggregate.recent_runs }} 次出题（含模型失败的那次）</div>
+      <div class="quality-stat-sub">最近 {{ aggregate.recent_runs }} 次的平均（含失败那次）</div>
     </div>
     <div class="quality-stat">
-      <div class="quality-stat-label">模型整体失败</div>
+      <div class="quality-stat-label">模型完全没响应</div>
       <div class="quality-stat-value">{{ aggregate.call_failed }}</div>
-      <div class="quality-stat-sub">最近 {{ aggregate.recent_runs }} 次里整次调用失败、全量兜底的次数</div>
+      <div class="quality-stat-sub">最近 {{ aggregate.recent_runs }} 次里，整批都退回题库原题的次数</div>
     </div>
   </div>
 
   {# 2. 12 个骨架逐个一行：灰=没被选中过，黄=打回次数最多 #}
   <div class="quality-section">
     <div class="quality-sec-head">
-      <h3>骨架使用情况</h3>
-      <span class="hint">被选中/被打回按历史全部出题统计；平均耗时是「含该骨架的批次」平均整批耗时</span>
+      <h3>题库里每道题被用得怎么样</h3>
+      <span class="hint">灰=从没用上；黄=最常被退回。耗时是"包含这道题的那一批"的平均，不是单题耗时</span>
     </div>
     {% if aggregate.skeletons %}
     <table class="quality-table">
       <thead>
         <tr>
-          <th>骨架</th><th>题型</th><th>被选中</th><th>被打回</th><th>平均耗时</th>
+          <th>题库题目</th><th>题型</th><th>用了几次</th><th>没通过几次</th><th>平均耗时</th>
         </tr>
       </thead>
       <tbody>
         {% for s in aggregate.skeletons %}
         <tr class="{% if s.id in aggregate.most_rejected_ids %}quality-hot{% elif s.never_selected %}quality-never{% endif %}">
           <td>
-            <code>{{ s.id }}</code>
+            <span title="{{ s.id }}">{{ s.label }}</span>
             {% if s.never_selected %}
-            <span class="quality-never-tag">从未被选中 · tags 可能与岗位不匹配</span>
+            <span class="quality-never-tag">从没用上 · 题库标签可能和你的岗位不搭</span>
             {% endif %}
           </td>
           <td>{{ s.category }}</td>
@@ -166,13 +166,13 @@
       </tbody>
     </table>
     {% else %}
-    <p class="hint">知识库没有可读的骨架，无法逐个统计。</p>
+    <p class="hint">读不到题库，没法逐个统计。</p>
     {% endif %}
 
     {% if aggregate.most_rejected %}
     <p class="hint" style="margin-top:var(--space-2)">
-      打回次数最多：
-      {% for item in aggregate.most_rejected[:3] %}{{ item.id }}（{{ item.count }} 次）{% if not loop.last %} · {% endif %}{% endfor %}
+      最常被退回的：
+      {% for item in aggregate.most_rejected[:3] %}{{ item.label or item.id }}（{{ item.count }} 次）{% if not loop.last %} · {% endif %}{% endfor %}
     </p>
     {% endif %}
   </div>
@@ -181,37 +181,44 @@
   <div class="quality-section">
     <div class="quality-sec-head">
       <h3>最近 10 次出题</h3>
-      <span class="hint">按最新在前；展开看骨架列表与每条打回原因</span>
+      <span class="hint">最新的在最上面；展开可以看用了哪些题库题、每条为什么没通过</span>
     </div>
     {% if recent_questions %}
+      {# 明细里也只显示题干，不显示 b1/p2 这种内部编号 #}
+      {% set label_map = {} %}
+      {% for s in aggregate.skeletons %}{% set _ = label_map.update({s.id: s.label}) %}{% endfor %}
       {% for run in recent_questions %}
       <details class="quality-run">
         <summary>
           <span class="quality-ts">{{ run.ts|default('', true)|replace('T', ' ') }}</span>
-          <span class="quality-ids">{{ (run.skeletons|default([], true))|join(' · ') or '—' }}</span>
-          <span class="badge {{ 'red' if run.call_failed|default(false) else 'blue' }}">兜底 {{ run.fallback|default(0) }} 条</span>
+          <span class="quality-ids">
+            {%- for qid in run.skeletons|default([], true) -%}
+              {{ label_map.get(qid, qid) }}{% if not loop.last %} · {% endif %}
+            {%- else -%}—{%- endfor -%}
+          </span>
+          <span class="badge {{ 'red' if run.call_failed|default(false) else 'blue' }}">改用原题 {{ run.fallback|default(0) }} 道</span>
           {% if run.call_failed|default(false) %}<span class="badge red">模型整次失败</span>{% endif %}
           <span class="hint" style="margin:0">{{ run.elapsed_ms|default(0) }} ms</span>
         </summary>
         <div class="quality-run-body">
           <p class="quality-empty" style="margin-bottom:var(--space-2)">
-            补生成覆盖 {{ run.retried|default(0) }} 条 · 最终兜底 {{ run.fallback|default(0) }} 条
+            重新问了一次 {{ run.retried|default(0) }} 道 · 最后改用原题 {{ run.fallback|default(0) }} 道
           </p>
           {% set rejected = run.rejected|default([], true) %}
           {% if rejected %}
           <ul class="quality-reason">
             {% for r in rejected %}
-            <li><code>{{ r.id|default('—') }}</code>：{{ r.reason|default('（未记录原因）') }}</li>
+            <li>{{ label_map.get(r.id, r.id or '—') }}：{{ r.reason|default('（未记录原因）') }}</li>
             {% endfor %}
           </ul>
           {% else %}
-          <p class="quality-empty">这一轮没有被校验打回；若仍兜底，说明模型整次调用失败。</p>
+          <p class="quality-empty">这一轮全部通过检查；如果还是用了原题，说明模型整次没有响应。</p>
           {% endif %}
         </div>
       </details>
       {% endfor %}
     {% else %}
-    <p class="hint">还没有出题记录。开发者模式下生成一次面试题，这里就会出现一轮明细。</p>
+    <p class="hint">还没有记录。开发者模式下出一套面试题，这里就会出现一轮明细。</p>
     {% endif %}
   </div>
 
@@ -219,14 +226,14 @@
   <div class="quality-section">
     <div class="quality-sec-head">
       <h3>最近 10 次评估对齐</h3>
-      <span class="hint">按 id 对齐是正确路径；按位置与补零都意味着模型输出有问题</span>
+      <span class="hint">「按题号配回」是正常路径；「按顺序猜」「补零」都说明模型输出有问题</span>
     </div>
     {% if recent_evaluate %}
     <table class="quality-table">
       <thead>
         <tr>
-          <th>时间</th><th>题数</th><th>按 id 对齐</th><th>按位置</th>
-          <th>编造 id 丢弃</th><th>重复 id</th><th>补零</th>
+          <th>时间</th><th>题数</th><th>按题号配回</th><th>按顺序猜</th>
+          <th>编造的题号（已丢弃）</th><th>重复题号</th><th>补零</th>
         </tr>
       </thead>
       <tbody>
@@ -244,7 +251,7 @@
       </tbody>
     </table>
     {% else %}
-    <p class="hint">还没有评估记录。开发者模式下生成一次评估报告，这里就会出现一行对齐统计。</p>
+    <p class="hint">还没有记录。开发者模式下生成一次评估报告，这里就会出现一行核对统计。</p>
     {% endif %}
   </div>
 

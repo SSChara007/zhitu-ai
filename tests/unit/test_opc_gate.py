@@ -74,7 +74,7 @@ class TestOpcGate(unittest.TestCase):
             "print(r.status_code)\n"
             "html = r.get_data(as_text=True)\n"
             "print('开发者端' in html)\n"
-            "print('运行账本' in html)\n"
+            "print('调用记录' in html)\n"
         )
         out = _run_isolated(code, dev=True, data_dir=self.tmp)
         self.assertEqual(out.returncode, 0, out.stderr)

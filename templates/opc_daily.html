@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}每日工单{% endblock %}
+{% block title %}今日待办{% endblock %}
 {% block content %}
 <style>
   /* 每日工单页：首屏是「给开发者读的一句话」+ 行动表；颜色全部复用现有 token。 */
@@ -40,16 +40,16 @@
 <div class="card">
   <div class="daily-head">
     <div>
-      <h2>🧭 每日工单</h2>
+      <h2>🧭 今日待办</h2>
       <div class="hint" style="margin-top:var(--space-1)">生成时间：{{ run.generated_at or '—' }}</div>
     </div>
     <p class="hint" style="margin:0;max-width:360px">
-      四个检查器并行跑：文档过时 / 调用慢 / 隐私表述 / 本机数据形状。
+      今天最该动手改哪几件事？四个检查项并行跑：文档过时、调用变慢、隐私表述、本机数据。
       零网络、零模型调用，只读仓库。
     </p>
   </div>
 
-  <div class="daily-reader">这份工单是给开发者读的：每条都带落点文件和可直接执行的复现命令</div>
+  <div class="daily-reader">每条都能直接照着做：改哪个文件、怎么自己验证改好了</div>
 
   {% with messages = get_flashed_messages(with_categories=True) %}
     {% for category, message in messages %}
@@ -58,18 +58,18 @@
   {% endwith %}
 
   {% if run.error %}
-  <div class="daily-flash error">工单生成失败：{{ run.error }}</div>
+  <div class="daily-flash error">生成失败：{{ run.error }}</div>
   {% endif %}
 
   <div class="daily-actions">
     <form method="post" action="{{ url_for('dev_daily_run') }}">
       <button type="submit" class="btn">立即重跑</button>
     </form>
-    <a class="btn secondary" href="{{ url_for('dev_daily_markdown') }}">导出 Markdown</a>
+    <a class="btn secondary" href="{{ url_for('dev_daily_markdown') }}">导出成文件</a>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
 
-  <h3 style="margin-top:0">检查器</h3>
+  <h3 style="margin-top:0">检查了什么</h3>
   <div class="daily-checkers">
     {% for name, result in run.results.items() %}
     <div class="daily-check {{ '' if result.ok else 'bad' }}">
@@ -86,17 +86,19 @@
     {% endfor %}
   </div>
 
-  <h3>行动表（按优先级）</h3>
+  <h3>要动手的事（按重要性排）</h3>
   {% if run.merged %}
   <table class="daily-table" style="width:100%">
     <thead>
-      <tr><th>#</th><th>优先级</th><th>行动</th><th>落点文件</th><th>复现命令</th></tr>
+      <tr><th>#</th><th>先做哪个</th><th>要做的事</th><th>改哪个文件</th><th>怎么自己验证</th></tr>
     </thead>
     <tbody>
       {% for item in run.merged %}
       <tr>
         <td>{{ item.id }}</td>
-        <td><span class="badge {{ 'red' if item.priority == 'P0' else ('amber' if item.priority == 'P1' else '') }}">{{ item.priority }}</span></td>
+        <td><span class="badge {{ 'red' if item.priority == 'P0' else ('amber' if item.priority == 'P1' else '') }}">{{
+          {'P0': '马上做', 'P1': '本周做', 'P2': '有空再做'}.get(item.priority, item.priority)
+        }}</span></td>
         <td>
           <div>{{ item.title }}</div>
           {% if item.detail %}<div class="daily-detail">{{ item.detail }}</div>{% endif %}

@@ -113,7 +113,8 @@
     <div>
       <h2>📊 试点数据</h2>
       <p class="hint" style="margin:var(--space-1) 0 0">
-        本机分数轨迹 + 他人导出文件的合并汇总。诊断与面试分开统计，不合成综合分。
+        我请人试用的效果，能不能支撑「有效」这个结论？<br>
+        这里只看分数和次数，不含简历、回答或岗位原文。
       </p>
     </div>
     <a class="pilot-back" href="{{ url_for('dev_opc_home') }}">← 返回开发者端</a>
@@ -122,7 +123,7 @@
   {# 1. 红线：这是整页唯一的隐私承诺，固定在最顶部，不随滚动位置变化。 #}
   <div class="pilot-redline">
     <span class="dot"></span>
-    <span>导入与合并全部在本机完成，不会上传任何地方。</span>
+    <span>导入和合并都在这台电脑上完成，不会上传到任何地方。</span>
   </div>
 
   {% with messages = get_flashed_messages(with_categories=True) %}
@@ -142,28 +143,28 @@
   {# 2. 导入区 #}
   <div class="pilot-section">
     <div class="pilot-sec-head">
-      <h3>导入合并</h3>
-      <span class="hint">同一文件导入两次 = 新增 0 条（按 SHA-256 去重）</span>
+      <h3>导入别人的数据</h3>
+      <span class="hint">同一份文件导入两次，不会重复计数（用文件指纹判断）</span>
     </div>
     <form class="pilot-import-row" action="{{ url_for('dev_pilot_import') }}"
           method="post" enctype="multipart/form-data">
       <input type="file" name="file" accept=".json,application/json" required>
       <button class="btn" type="submit" data-loading="正在校验文件…">导入 JSON</button>
       <span class="hint" style="margin:0">
-        只接受白名单字段；出现 answers / resume / jd / job_title 等字段会整份拒绝。
+        文件里只要出现「回答 / 简历 / JD / 岗位名」这类内容，整份退回——不偷偷帮你删掉。
       </span>
     </form>
 
     {% if recent %}
     <div class="pilot-sec-head" style="margin-top:var(--space-4)">
       <h3 style="font-size:var(--fs-md)">最近导入结果</h3>
-      <span class="hint">最多显示最近 8 次；文件台账只存 SHA-256 与结果</span>
+      <span class="hint">最多显示最近 8 次</span>
     </div>
     <table class="pilot-table">
       <thead>
         <tr>
-          <th>时间</th><th>来源</th><th>新增</th><th>跳过重复</th>
-          <th>拒绝</th><th>冲突</th><th>结果</th>
+          <th>时间</th><th>来自谁</th><th>新增</th><th>已存在，跳过</th>
+          <th>退回</th><th>待你确认</th><th>结果</th>
         </tr>
       </thead>
       <tbody>
@@ -205,24 +206,24 @@
   {# 3. 三个大数字：来源 / 事件 / 排除 #}
   <div class="pilot-stats">
     <div class="pilot-stat">
-      <div class="pilot-stat-label">来源数</div>
+      <div class="pilot-stat-label">几个人在用</div>
       <div class="pilot-stat-value">{{ summary.sources.total }}</div>
-      <div class="pilot-stat-sub">本机 {{ summary.sources.self }} · 导入 {{ summary.sources.imported }}</div>
+      <div class="pilot-stat-sub">本机 {{ summary.sources.self }} · 导入 {{ summary.sources.imported }} 份</div>
     </div>
     <div class="pilot-stat">
-      <div class="pilot-stat-label">事件数</div>
+      <div class="pilot-stat-label">一共做了多少次</div>
       <div class="pilot-stat-value">{{ summary.events.total }}</div>
       <div class="pilot-stat-sub">
-        面试 {{ summary.events.interview }} 条 · 诊断 {{ summary.events.diagnosis }} 条
+        面试 {{ summary.events.interview }} 次 · 诊断 {{ summary.events.diagnosis }} 次
       </div>
     </div>
     <div class="pilot-stat">
-      <div class="pilot-stat-label">排除数（不参与分数）</div>
+      <div class="pilot-stat-label">有多少没算进分数</div>
       <div class="pilot-stat-value">{{ summary.excluded_total }}</div>
       <div class="pilot-stat-sub">
-        缓存命中 {{ summary.events.cache_hit_excluded }} 条 ·
-        版本未知 {{ summary.events.legacy }} 条（不用于跨版本对比）
-        <br>排除数为去重后的事件数（同时命中两类只算一次）
+        直接复用旧结果 {{ summary.events.cache_hit_excluded }} 次 ·
+        旧数据（没记版本，只能参考、不能比高低）{{ summary.events.legacy }} 次
+        <br>同一条记录只算一次
         {% for item in summary.excluded %}
         <br>{{ item.reason }} ×{{ item.count }}
         {% endfor %}
@@ -237,7 +238,7 @@
     <div class="pilot-score-card">
       <div class="pilot-score-title">
         {{ label }}
-        <span class="badge {{ cls }}">独立口径</span>
+        <span class="badge {{ cls }}">单独看，不合成总分</span>
       </div>
       <div class="pilot-score-main">
         {{ block.median if block.median is not none else '—' }}
@@ -245,17 +246,16 @@
       </div>
       <div class="pilot-score-sub">
         中位数 {{ block.median if block.median is not none else '—' }} ·
-        P25 {{ block.p25 if block.p25 is not none else '—' }} ·
-        P75 {{ block.p75 if block.p75 is not none else '—' }}
-        <span class="pilot-n">（n={{ block.n }}）</span>
+        中间 50% 落在 {{ block.p25 if block.p25 is not none else '—' }}–{{ block.p75 if block.p75 is not none else '—' }}
+        <span class="pilot-n">（共 {{ block.n }} 次）</span>
       </div>
       {% set legacy = summary.scores_legacy[key] %}
       {% if legacy.n %}
       {# 缺版本字段的历史记录：不参与主口径（跨版本不可比），但也不能让它看起来"没数据" #}
       <div class="pilot-score-sub" style="opacity:.72;margin-top:6px">
-        版本未知的历史记录：中位数 {{ legacy.median }} ·
-        P25 {{ legacy.p25 }} · P75 {{ legacy.p75 }}
-        <span class="pilot-n">（n={{ legacy.n }}，仅作参考，不用于跨版本对比）</span>
+        旧数据（没记版本，只能参考）：中位数 {{ legacy.median }} ·
+        中间 50% 落在 {{ legacy.p25 }}–{{ legacy.p75 }}
+        <span class="pilot-n">（共 {{ legacy.n }} 次，仅作参考）</span>
       </div>
       {% endif %}
     </div>
@@ -265,15 +265,15 @@
   {# 4. 按来源：每人中位数，各来源等权 #}
   <div class="pilot-section">
     <div class="pilot-sec-head">
-      <h3>按来源</h3>
-      <span class="hint">每个人先算自己的中位数，来源之间等权；不按事件条数加权</span>
+      <h3>每个人各自的表现</h3>
+      <span class="hint">先算每个人自己的中位数，再按人平均——人多不代表更重要</span>
     </div>
     {% if summary.per_source %}
     <table class="pilot-table">
       <thead>
         <tr>
-          <th>来源</th><th>文件数</th><th>事件数</th>
-          <th>面试中位数（N）</th><th>诊断中位数（N）</th>
+          <th>来自谁</th><th>几份文件</th><th>几次</th>
+          <th>面试中位数</th><th>诊断中位数</th>
         </tr>
       </thead>
       <tbody>
@@ -303,20 +303,20 @@
       </tbody>
     </table>
     {% else %}
-    <p class="hint">还没有任何事件。完成一次诊断/面试，或先导入一份试点文件。</p>
+    <p class="hint">还没有记录。先做一次诊断或面试，或者导入一份别人的文件。</p>
     {% endif %}
   </div>
 
   {# 4. 按天：date / 面试 / 诊断，各带 N #}
   <div class="pilot-section">
     <div class="pilot-sec-head">
-      <h3>按天</h3>
-      <span class="hint">只到「天」这一层，不展示具体时刻；缓存命中与版本未知不计入</span>
+      <h3>每天的变化</h3>
+      <span class="hint">只到「天」这一层，不显示具体几点；复用旧结果和旧数据不计入</span>
     </div>
     {% if summary.by_day %}
     <table class="pilot-table">
       <thead>
-        <tr><th>日期</th><th>面试（N）</th><th>诊断（N）</th></tr>
+        <tr><th>日期</th><th>面试次数</th><th>诊断次数</th></tr>
       </thead>
       <tbody>
         {% for d in summary.by_day %}
@@ -335,14 +335,14 @@
       </tbody>
     </table>
     {% else %}
-    <p class="hint">还没有可统计的日期（缓存命中与版本未知的点不会出现在这里）。</p>
+    <p class="hint">还没有可统计的日期（复用旧结果和旧数据不会出现在这里）。</p>
     {% endif %}
   </div>
 
   {# 5. 底部动作 #}
   <div class="pilot-actions">
     <a class="btn" href="{{ url_for('dev_pilot_export') }}">导出汇总 JSON</a>
-    <span class="hint" style="margin:0">只含聚合值：来源、事件数、分位数、按来源/按天；不含岗位名与明细。</span>
+    <span class="hint" style="margin:0">只有统计数字：几个人、多少次、分数分布、每天的变化；没有岗位名、没有明细。</span>
     <form action="{{ url_for('dev_pilot_clear') }}" method="post"
           onsubmit="return confirm('确定清空所有外部导入数据吗？本机分数轨迹（trail.json）不会受影响。');">
       <button class="btn secondary" type="submit">清空外部数据</button>

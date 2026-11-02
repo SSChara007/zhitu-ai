@@ -259,8 +259,13 @@ def aggregate() -> dict:
         if not qid:
             continue
         durations = elapsed_by_id.get(qid) or []
+        # 页面不能直接显示 b1/p2 这种内部编号——读的人没见过。
+        # 用「题型 · 题干前 22 字」做标签，编号留在 title 里供排查对照。
+        question_text = " ".join(str(skeleton.get("q") or "").split())
+        label = question_text[:22] + ("…" if len(question_text) > 22 else "")
         skeleton_rows.append({
             "id": qid,
+            "label": label or qid,
             "category": skeleton.get("category") or "—",
             "selected": selected.get(qid, 0),
             "rejected": rejected.get(qid, 0),
@@ -270,8 +275,9 @@ def aggregate() -> dict:
             "never_selected": qid not in selected,
         })
 
+    label_by_id = {row["id"]: row["label"] for row in skeleton_rows}
     most_rejected = [
-        {"id": qid, "count": count}
+        {"id": qid, "label": label_by_id.get(qid, qid), "count": count}
         for qid, count in sorted(rejected.items(), key=lambda kv: (-kv[1], kv[0]))
     ]
     max_rejected = most_rejected[0]["count"] if most_rejected else 0

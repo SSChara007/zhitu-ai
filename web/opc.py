@@ -132,6 +132,9 @@ def register(app, deps=None):
         stats = preflight.summary(rows)
         checks = preflight.gather(rows)
         ledger = runlog.load(limit=50)
+        # 动作名（diagnose/match…）是给程序看的，页面要给人看：这里补中文标签。
+        for _row in ledger:
+            _row["label"] = runlog.action_label(_row.get("action"))
         return render_template(
             "opc.html",
             title="开发者端",
@@ -148,7 +151,7 @@ def register(app, deps=None):
         # 明细按最新在前展示，load() 本身保持「最新在最后」与 runlog 一致。
         return render_template(
             "opc_quality.html",
-            title="出题与报告质量",
+            title="出题质量与分数核对",
             aggregate=qaudit.aggregate(),
             recent_questions=list(reversed(qaudit.load(kind="questions", limit=10))),
             recent_evaluate=list(reversed(qaudit.load(kind="evaluate", limit=10))),

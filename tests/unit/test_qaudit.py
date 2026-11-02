@@ -8,7 +8,7 @@
 - evaluate_answers 的按 id 对齐 / 编造 id / 按位置 / 重复 id 统计
 - dev 关闭 → 不创建 qaudit.jsonl
 - aggregate() 的兜底率、从未被选中、最常被打回三个指标
-- /__dev/quality 的门控（关闭 404、开启 200 且含「兜底率」）
+- /__dev/quality 的门控（关闭 404、开启 200 且含「改用原题」）
 
 隔离：模型调用全部 mock；账本通过 ZT_DATA_DIR 指向临时目录。
 """
@@ -262,10 +262,14 @@ class QauditStorageTest(unittest.TestCase):
 
         # 最常被打回：b1=2、p1=2 并列，按 id 升序稳定输出。
         self.assertEqual(
-            agg["most_rejected"][:2],
-            [{"id": "b1", "count": 2}, {"id": "p1", "count": 2}],
+            [(item["id"], item["count"]) for item in agg["most_rejected"][:2]],
+            [("b1", 2), ("p1", 2)],
         )
         self.assertEqual(agg["most_rejected_ids"], ["b1", "p1"])
+        # 页面显示可读标签（题干），不是 b1/p1 这种内部编号
+        for item in agg["most_rejected"]:
+            self.assertTrue(item["label"])
+            self.assertNotEqual(item["label"], item["id"])
 
         # 12 个骨架 - 出现过的 6 个 = 6 个从未被选中。
         self.assertEqual(
@@ -327,8 +331,8 @@ class QualityRouteGateTest(unittest.TestCase):
             "r = c.get('/__dev/quality')\n"
             "print(r.status_code)\n"
             "html = r.get_data(as_text=True)\n"
-            "print('兜底率' in html)\n"
-            "print('骨架使用情况' in html)\n"
+            "print('改用原题' in html)\n"
+            "print('题库里每道题' in html)\n"
         )
         out = _run_isolated(code, dev=True, data_dir=self.tmp)
         self.assertEqual(out.returncode, 0, out.stderr)

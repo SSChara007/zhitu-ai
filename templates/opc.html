@@ -87,10 +87,11 @@
   <div class="opc-head">
     <div>
       <h2>🛠 开发者端</h2>
+      <p class="hint" style="margin:6px 0 0">这台机器现在跑得怎么样？哪里出过问题？</p>
       <div class="opc-mode-line"><span class="opc-dot"></span>开发者端 · 只在 --dev 启动时存在</div>
     </div>
     <p class="hint" style="margin:0;max-width:360px">
-      本地运行账本，只记动作、耗时与成败；不记录提示词、回答、简历或 JD 的任何片段。
+      每次调用模型都会在这里留一行：做了什么、花了多久、成不成功。不记提示词、回答、简历或 JD 的任何内容。
     </p>
   </div>
 
@@ -110,40 +111,40 @@
   {# 2. 三个数字卡：今日调用 / 缓存命中率 / 平均响应 #}
   <div class="opc-stats">
     <div class="opc-stat">
-      <div class="opc-stat-label">今日调用</div>
+      <div class="opc-stat-label">今天调了几次模型</div>
       <div class="opc-stat-value">{{ stats.calls }}</div>
-      <div class="opc-stat-sub">成功 {{ stats.success }} · 失败 {{ stats.failed }}</div>
+      <div class="opc-stat-sub">成功 {{ stats.success }} 次 · 失败 {{ stats.failed }} 次</div>
     </div>
     <div class="opc-stat">
-      <div class="opc-stat-label">缓存命中率</div>
+      <div class="opc-stat-label">多少是直接复用的旧结果</div>
       <div class="opc-stat-value">{{ stats.hit_rate }}%</div>
-      <div class="opc-stat-sub">命中 {{ stats.hits }} / 事件 {{ stats.events }}</div>
+      <div class="opc-stat-sub">{{ stats.events }} 次里有 {{ stats.hits }} 次没调模型</div>
     </div>
     <div class="opc-stat">
-      <div class="opc-stat-label">平均响应</div>
+      <div class="opc-stat-label">一次要等多久</div>
       <div class="opc-stat-value">{% if stats.calls %}{{ stats.avg_ms }}<span style="font-size:15px;font-weight:600"> ms</span>{% else %}—{% endif %}</div>
-      <div class="opc-stat-sub">最慢一次 {% if stats.calls %}{{ stats.max_ms }} ms{% else %}—{% endif %}</div>
+      <div class="opc-stat-sub">平均 {% if stats.calls %}{{ stats.avg_ms }} ms{% else %}—{% endif %} · 最慢 {% if stats.calls %}{{ stats.max_ms }} ms{% else %}—{% endif %}</div>
     </div>
   </div>
 
   {# 3. 运行账本：失败行标红，缓存行标「命中」 #}
   <div class="opc-sec-head">
-    <h3>运行账本</h3>
-    <span class="hint">最近 {{ ledger_limit }} 条 · 数据来自 %USERPROFILE%\.zhitu_ai\runlog.jsonl</span>
+    <h3>调用记录</h3>
+    <span class="hint">最近 {{ ledger_limit }} 条 · 存在本机 %USERPROFILE%\.zhitu_ai\runlog.jsonl</span>
   </div>
   {% if ledger %}
   <table class="opc-table">
     <thead>
       <tr>
-        <th>时间</th><th>动作</th><th>耗时</th><th>结果</th>
-        <th>失败类型</th><th>缓存</th><th>备注</th>
+        <th>时间</th><th>做了什么</th><th>花了多久</th><th>结果</th>
+        <th>失败原因</th><th>是否复用</th><th>备注</th>
       </tr>
     </thead>
     <tbody>
       {% for r in ledger %}
       <tr class="{{ 'opc-fail' if not r.ok else '' }}">
         <td class="opc-ts">{{ r.ts|replace('T', ' ') }}</td>
-        <td>{{ r.action }}</td>
+        <td>{{ r.label or r.action }}</td>
         <td>{{ r.duration_ms }} ms</td>
         <td>
           {% if r.ok %}<span class="badge green">成功</span>
@@ -166,22 +167,22 @@
   <div class="opc-entries">
     <a class="opc-entry" href="/__dev/pilot">
       <div class="opc-entry-title">试点数据</div>
-      <div class="opc-entry-desc">本机轨迹 + 导入文件的合并汇总，导出只含聚合值。</div>
+      <div class="opc-entry-desc">你请人试用的效果汇总；可以导入别人导出的文件，导出时只有统计数字。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
     <a class="opc-entry" href="/__dev/quality">
       <div class="opc-entry-title">出题质量</div>
-      <div class="opc-entry-desc">骨架选取、改写打回、兜底率，以及评估报告的 id 对齐明细。</div>
+      <div class="opc-entry-desc">题目是怎么生成的、改用原题的比例、分数有没有配错题。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
     <a class="opc-entry" href="/__dev/kb">
       <div class="opc-entry-title">知识库维护</div>
-      <div class="opc-entry-desc">三库整库校验 + 自动备份回滚；编辑入口仍在 /kb。</div>
+      <div class="opc-entry-desc">保存前先检查有没有改坏，改坏就拒绝；自动留备份可回滚。编辑入口在 /kb。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
     <a class="opc-entry" href="/__dev/daily">
       <div class="opc-entry-title">每日工单</div>
-      <div class="opc-entry-desc">四个检查器并行跑出的行动表，每条带落点文件与复现命令。</div>
+      <div class="opc-entry-desc">今天最该动手改哪几件事；每条都写清改哪个文件、怎么确认改好了。</div>
       <div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">已可用</div>
     </a>
   </div>

@@ -213,3 +213,22 @@ def clear() -> int:
             return count
     except Exception:
         return 0
+
+# 动作名给机器看，页面上要给人看：diagnose 对读者来说没有意义。
+ACTION_LABELS = {
+    "extract": "解析简历",
+    "diagnose": "简历诊断",
+    "match": "岗位匹配",
+    "questions": "生成面试题",
+    "followup": "追问",
+    "evaluate": "评估报告",
+    "answer": "示范回答",
+    "optimize": "优化简历",
+    "train": "深度训练",
+    "build": "生成简历",
+}
+
+
+def action_label(action: str) -> str:
+    """把内部动作名翻成页面上的说法；不认识的保持原样，方便排查。"""
+    return ACTION_LABELS.get(str(action or ""), str(action or "—"))

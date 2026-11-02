@@ -367,9 +367,9 @@ class TestWorkplanMerge(unittest.TestCase):
         with mock.patch.object(workplan, "CHECKERS", fake):
             run = workplan.run_all(ROOT)
         text = workplan.render_markdown(run)
-        self.assertIn("复现命令", text)
+        self.assertIn("怎么自己验证", text)
         self.assertIn("行动 A", text)
-        self.assertIn("这份工单是给开发者读的", text)
+        self.assertIn("每条都能直接照着做", text)
 
     def test_real_checkers_all_return_lists(self):
         # 不 patch：四个真实检查器最多读仓库/临时数据目录，都不应抛异常。
@@ -426,11 +426,11 @@ class DailyDevRoutes(unittest.TestCase):
             "page = c.get('/__dev/daily')\n"
             "html = page.get_data(as_text=True)\n"
             "print(page.status_code)\n"
-            "print('这份工单是给开发者读的' in html)\n"
-            "print('复现命令' in html)\n"
+            "print('每条都能直接照着做' in html)\n"
+            "print('怎么自己验证' in html)\n"
             "md = c.get('/__dev/daily.md')\n"
             "print(md.status_code)\n"
-            "print('复现命令' in md.get_data(as_text=True))\n"
+            "print('怎么自己验证' in md.get_data(as_text=True))\n"
             "print(c.post('/__dev/daily/run').status_code)\n"
         )
         out = _run_app(code, dev=True, data_dir=self._tmp.name)

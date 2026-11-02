@@ -412,7 +412,7 @@ class PilotRouteTest(unittest.TestCase):
             "c = app.app.test_client()\n"
             "page = c.get('/__dev/pilot')\n"
             "html = page.get_data(as_text=True)\n"
-            "print(page.status_code, '试点数据' in html, '不会上传任何地方' in html)\n"
+            "print(page.status_code, '试点数据' in html, '不会上传' in html)\n"
             f"raw = open({str(sample)!r}, 'rb').read()\n"
             "r = c.post('/__dev/pilot/import', data={'file': (io.BytesIO(raw), 'sample.json')},"
             " content_type='multipart/form-data')\n"

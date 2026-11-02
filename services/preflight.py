@@ -58,12 +58,12 @@ def kb_schema_status(docs: dict) -> dict:
         else:
             bad_parts.append(label)
     if not bad_parts:
-        return _status("kb", "知识库 schema", GREEN, " · ".join(ok_parts))
+        return _status("kb", "知识库结构", GREEN, " · ".join(ok_parts))
     if len(ok_parts) == 0:
-        return _status("kb", "知识库 schema", RED, "三个库都缺失或结构损坏")
+        return _status("kb", "知识库结构", RED, "三个库都缺失或结构损坏")
     return _status(
         "kb",
-        "知识库 schema",
+        "知识库结构",
         AMBER,
         "异常：" + "、".join(bad_parts) + "；正常：" + "、".join(ok_parts),
     )

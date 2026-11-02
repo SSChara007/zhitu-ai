@@ -55,11 +55,11 @@
   <div class="kbx-head">
     <div>
       <h2>📚 知识库维护</h2>
-      <div class="kbx-mode"><span class="opc-dot" style="width:8px;height:8px;border-radius:50%;background:var(--primary)"></span>开发者端 · 整库校验 + 自动备份</div>
+      <div class="kbx-mode"><span class="opc-dot" style="width:8px;height:8px;border-radius:50%;background:var(--primary)"></span>开发者端 · 改坏了会自动拦住，并留备份</div>
     </div>
     <p class="hint" style="margin:0;max-width:380px">
-      每条保存前都会先校验整份文件：不合格不写盘、不产生备份。
-      备份保留最近 10 份，恢复前会再校验一次备份本身。
+      每次保存前先检查整份文件；不合格就不写入，也不会留下半截数据。
+      系统会自动保留最近 10 份备份，恢复前还会再检查一遍备份本身有没有坏。
     </p>
   </div>
 
@@ -71,7 +71,7 @@
 
   <div class="kbx-actions">
     <form method="post" action="{{ url_for('dev_kb_validate') }}">
-      <button type="submit" class="btn">全量校验三个库</button>
+      <button type="submit" class="btn">检查三个库是否正常</button>
     </form>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
     <a class="btn secondary" href="/kb">去编辑（/kb）→</a>
@@ -81,7 +81,7 @@
     {% for lib in libs %}
     <section class="kbx-lib">
       <h3>{{ lib.name }} <code>{{ lib.filename }}</code></h3>
-      <div class="kbx-meta">条目数：{{ lib.count }} · 最近一次整库校验：
+      <div class="kbx-meta">条目 {{ lib.count }} 条 · 上次检查：
         {% if lib.ok %}<span class="kbx-ok">✅ 通过</span>
         {% else %}<span style="color:#fca5a5">⚠️ {{ lib.errors|length }} 处问题</span>{% endif %}
       </div>
@@ -93,7 +93,7 @@
       {% endif %}
 
       <div class="kbx-backups">
-        <h4>最近 5 份备份</h4>
+        <h4>最近的 5 份备份</h4>
         {% if lib.backups %}
         <table>
           <tbody>
@@ -115,7 +115,7 @@
           </tbody>
         </table>
         {% else %}
-        <div class="kbx-empty">还没有备份。在开发者模式下保存一次 /kb 就会产生一份。</div>
+        <div class="kbx-empty">还没有备份。开发者模式下在 /kb 保存一次就会留下一份。</div>
         {% endif %}
       </div>
     </section>
