@@ -38,8 +38,14 @@
     <div>
       <h2>🗂 报告与工单</h2>
       <div class="hint" style="margin-top:var(--space-1)">
-        读取目录：<code class="reports-dir">{{ listing.dir }}</code>
+        写入目录：<code class="reports-dir">{{ listing.dir }}</code>
       </div>
+      {% if listing.dirs|length > 1 %}
+      <div class="hint" style="margin-top:var(--space-1)">
+        历史报告还从打包目录读取：<code class="reports-dir">{{ listing.dirs[1] }}</code>
+        <span>（同名文件以写入目录为准）</span>
+      </div>
+      {% endif %}
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>

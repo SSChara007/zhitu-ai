@@ -81,51 +81,72 @@ def register(app, deps=None):
             ParseError,
             trunc_note,
         )
+        started = time.time()
         finfo = (files.get("file") if files else None) or {}
+        upload_source = "文件解析" if finfo and finfo.get("data") else "粘贴文本"
         raw = ""
+
+        def _upload_failed(message: str):
+            """解析/守卫失败时先记账本再抛错：失败也是链路上的一次真实尝试。
+
+            只记 ok=False + error_kind=parse，不带文件名或正文。
+            """
+            runlog.record(
+                "upload",
+                duration_ms=int((time.time() - started) * 1000),
+                ok=False,
+                error_kind="parse",
+                note=upload_source,
+            )
+            raise LLMError(message, kind="error")
+
         if finfo and finfo.get("data"):
             fname = (finfo.get("name") or "").lower()
             fbytes = finfo["data"]
             if len(fbytes) > MAX_UPLOAD_BYTES:
-                raise LLMError(
-                    f"文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。",
-                    kind="error",
+                _upload_failed(
+                    f"文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。"
                 )
             if fname.endswith(".pdf"):
                 try:
                     raw = extract_pdf_text(fbytes)
                 except ParseError as e:
-                    raise LLMError(str(e), kind="error") from e
+                    _upload_failed(str(e))
             elif fname.endswith(".docx"):
                 try:
                     raw = extract_docx_text(fbytes)
                 except ParseError as e:
-                    raise LLMError(str(e), kind="error") from e
+                    _upload_failed(str(e))
             elif fname.endswith(".txt"):
                 try:
                     raw = extract_txt_text(fbytes)
                 except ParseError as e:
-                    raise LLMError(str(e), kind="error") from e
+                    _upload_failed(str(e))
             else:
-                raise LLMError("仅支持 .pdf / .docx / .txt 文件，请重新上传。", kind="error")
+                _upload_failed("仅支持 .pdf / .docx / .txt 文件，请重新上传。")
         else:
             raw = form.get("resume_text", "").strip() or data.get("resume_raw", "") or ""
             if raw:
                 if len(raw) > MAX_RESUME_CHARS:
-                    raise LLMError(
-                        f"粘贴的简历过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。",
-                        kind="error",
+                    _upload_failed(
+                        f"粘贴的简历过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。"
                     )
                 raw = clean_text(raw)
         if not raw.strip():
-            raise LLMError("请上传 PDF / Word / txt 文件或粘贴简历文本。", kind="error")
+            _upload_failed("请上传 PDF / Word / txt 文件或粘贴简历文本。")
         if len(raw) > MAX_RESUME_CHARS:
-            raise LLMError(
-                f"简历文本过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。",
-                kind="error",
+            _upload_failed(
+                f"简历文本过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。"
             )
         data["resume_raw"] = raw
         data["trunc_note"] = trunc_note(len(raw))
+        # 解析成功、正文已进会话：这一步没有模型调用，账本里靠这一行才能看见。
+        runlog.record(
+            "upload",
+            duration_ms=int((time.time() - started) * 1000),
+            ok=True,
+            note=upload_source,
+        )
         # 与同步上传一致：传 sid 才能在换了新简历时把该会话的旧缓存一起清掉；
         # 否则同 sid 的 extract/diagnose 缓存会继续返回上一份简历的结果。
         _invalidate_after_resume(data, sid=sid)

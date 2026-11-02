@@ -5,7 +5,7 @@
 因此这里的路由不存在「关闭时也要判断」的分支——模块没被加载，/__dev 自然 404。
 
 总览页只读：
-- services/preflight 的五盏灯（单测 / API Key / 知识库 schema / 缓存 / 磁盘）
+- services/preflight 的六盏灯（单测 / API Key / 知识库 schema / 缓存 / 磁盘 / 报告目录）
 - services/runlog 的今日汇总与最近 50 条
 - 后续子页入口
 
@@ -39,6 +39,7 @@ from services import kb_admin, pilot, preflight, qaudit, runlog
 from services import pipeline_run
 from services import viz as viz_service
 from services import workplan as workplan_service
+from store import paths as store_paths
 from web.common import download_bytes, unpack_deps
 
 # 每日工单缓存：dev 启动时跑一次，之后 /__dev/daily 直接读；点「立即重跑」才刷新。
@@ -255,10 +256,11 @@ def _import_feedback(result: dict) -> tuple[str, str]:
 
 
 # ---------- 流水线拓扑（/__dev/flow） ----------
-# 产品固定的 7 个环节。action 为空表示这一步不经过模型（上传只在本机读文件），
-# 它不应该被硬塞一个账本动作来「凑数」。
+# 产品固定的 7 个环节。上传解析不调模型，但「读文件」本身也是一次真实动作：
+# 现在由 web/resume.py 与 routes_analyze.py 在解析成功后记一行 upload，
+# 所以这个节点也能显示真实次数，不再是一个永远 0 的装饰。
 FLOW_NODES = (
-    {"key": "upload", "label": "上传简历", "action": "", "note": "只在本机读取文件，不调用模型"},
+    {"key": "upload", "label": "上传简历", "action": "upload", "note": "只在本机读取文件，不调用模型"},
     {"key": "extract", "label": "解析", "action": "extract"},
     {"key": "diagnose", "label": "诊断", "action": "diagnose"},
     {"key": "match", "label": "岗位匹配", "action": "match"},
@@ -266,6 +268,28 @@ FLOW_NODES = (
     {"key": "evaluate", "label": "面试评估", "action": "evaluate"},
     {"key": "optimize", "label": "简历优化", "action": "optimize"},
 )
+
+
+def _active_flow_nodes() -> list[str]:
+    """当前进行中的异步任务对应的链路节点（用蓝色呼吸点亮）。
+
+    产品链路页展示的是今日聚合，本身没有「运行中」；这里借 thinking 里
+    status == "running" 的任务当活信号。任务只有一个 action，所以即使一次
+    用户流程会先后经过 extract/diagnose，当前也只会点亮正在跑的那一个节点。
+    任务表是旁路数据，读失败不能让整页 500。
+    """
+    try:
+        rows = thinking.snapshot_tasks(limit=50)
+    except Exception:  # noqa: BLE001
+        return []
+    running_actions = {
+        str(row.get("action") or "")
+        for row in rows
+        if row.get("status") == "running"
+    }
+    return [
+        spec["key"] for spec in FLOW_NODES if spec["action"] in running_actions
+    ]
 
 
 def _flow_overview() -> dict:
@@ -278,6 +302,15 @@ def _flow_overview() -> dict:
     - 有成功就是绿；一次成功都没有且有失败是红；没有记录是灰。
     """
     rows = runlog.load(limit=runlog.MAX_LINES)
+    if getattr(config, "DEMO_MODE", False):
+        # 演示快照是固定的，里面没有 upload（它不是模型动作）；真实上传是本机
+        # 刚发生的事实，不合并的话现场传完简历，这个节点仍然显示 0。
+        # 只合并 upload，其它真实模型调用继续被快照隔离，演示画面保持可复现。
+        rows = rows + [
+            row
+            for row in runlog.load_live(limit=runlog.MAX_LINES)
+            if isinstance(row, dict) and row.get("action") == "upload"
+        ]
     today = time.strftime("%Y-%m-%d")
     today_rows = [
         row
@@ -333,6 +366,10 @@ def _flow_overview() -> dict:
             level, note = "ok", ""
         else:
             level, note = "bad", "今天有失败，还没有成功"
+        if action == "upload":
+            # 上传次数是真的，但这一步仍然不调模型：解释必须留在数字下面，
+            # 否则「1 次」会被读成「调用了一次模型」。
+            note = spec["note"]
         total_calls += calls
         nodes.append(
             {
@@ -360,6 +397,8 @@ def _flow_overview() -> dict:
         "total_calls": total_calls,
         "unmapped": {"calls": unmapped_calls, "actions": unmapped_actions},
         "has_rows": bool(today_rows),
+        # 正在跑的异步任务 → 页面要加 is-active（蓝色呼吸）的节点。
+        "active": _active_flow_nodes(),
         "today": today,
         # 页面首屏与轮询接口共用同一个时间戳格式；前端只截取 HH:MM:SS。
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -693,16 +732,47 @@ def _task_rows(limit: int = 20) -> list[dict]:
 
 
 # ---------- 报告与工单（/__dev/reports） ----------
-REPORTS_DIR_ENV = "ZT_OPC_REPORTS_DIR"
+REPORTS_DIR_ENV = store_paths.REPORTS_DIR_ENV
 
 # 旧流水线留下的两种文件名都算历史产物：opc_report（日报）与 opc_workplan（旧工单）。
 # 只认这两个前缀，避免把 opc_reports/ 里以后可能出现的无关文件也列出来。
 _LEGACY_PREFIXES = ("opc_report_", "opc_workplan_")
 
 
-def _reports_dir() -> str:
-    """报告目录。环境变量覆盖只给测试/演示用，生产默认就是项目里的 opc_reports/。"""
-    return os.environ.get(REPORTS_DIR_ENV) or config.resource_path("opc_reports")
+def _reports_write_dir() -> str:
+    """写目录：一律写可写数据目录（首次自动创建）。
+
+    为什么不写打包目录：onefile 的 resource_path() 指向临时解包目录，
+    进程退出即清空；工单写进去重启就没了。打包进 exe 的 opc_reports/ 里
+    只有随程序发布的历史报告，永远只读。
+    """
+    return store_paths.reports_dir()
+
+
+def _report_dirs() -> list[str]:
+    """读目录，按优先级排列：可写目录在前，打包目录在后。
+
+    同名文件以可写目录为准（新工单覆盖打包里的旧版本）；两个目录都不存在
+    时由调用方按空处理，不在读路径上创建目录。
+    """
+    override = os.environ.get(REPORTS_DIR_ENV)
+    if override:
+        # 显式覆盖（测试/演示）只认这一个目录，避免临时目录里的空列表
+        # 混进项目里真实的历史报告，让测试结果变得不可预测。
+        return [override]
+
+    dirs = [
+        store_paths.reports_dir(create=False),
+        config.resource_path("opc_reports"),
+    ]
+    seen: set[str] = set()
+    unique = []
+    for directory in dirs:
+        key = os.path.normcase(os.path.abspath(directory))
+        if key not in seen:
+            seen.add(key)
+            unique.append(directory)
+    return unique
 
 
 def _report_kind(name: str) -> str:
@@ -727,44 +797,54 @@ def _report_date(name: str, mtime: float) -> str:
 
 
 def _list_reports() -> dict:
-    """列出 opc_reports/ 下的工单与旧报告，组内按日期倒序。读不到目录按空处理。"""
-    directory = _reports_dir()
-    try:
-        names = os.listdir(directory)
-    except OSError:
-        names = []
+    """列出可写目录 + 打包目录里的工单与旧报告，组内按日期倒序。
 
+    读不到目录按空处理。同名文件只取先出现的那个：_report_dirs() 已经把
+    可写目录排在前面，所以新生成的工单永远显示可写目录里的版本。
+    """
+    dirs = _report_dirs()
     rows = []
-    for name in names:
-        kind = _report_kind(name)
-        if not kind:
-            continue
-        path = os.path.join(directory, name)
+    seen_names: set[str] = set()
+    for directory in dirs:
         try:
-            if not os.path.isfile(path):
-                continue
-            stat = os.stat(path)
+            names = os.listdir(directory)
         except OSError:
             continue
-        rows.append(
-            {
-                "name": name,
-                "kind": kind,
-                # 演示工单和真实工单会同时出现在列表里，模板用这个标记加「演示」徽标，
-                # 避免观众把 demo_ 文件当成正式产物。
-                "demo": name.startswith("demo_workplan_"),
-                "date": _report_date(name, stat.st_mtime),
-                "size": stat.st_size,
-                "mtime": time.strftime(
-                    "%Y-%m-%d %H:%M:%S", time.localtime(stat.st_mtime)
-                ),
-            }
-        )
+        for name in names:
+            if name in seen_names:
+                continue
+            kind = _report_kind(name)
+            if not kind:
+                continue
+            path = os.path.join(directory, name)
+            try:
+                if not os.path.isfile(path):
+                    continue
+                stat = os.stat(path)
+            except OSError:
+                continue
+            seen_names.add(name)
+            rows.append(
+                {
+                    "name": name,
+                    "kind": kind,
+                    # 演示工单和真实工单会同时出现在列表里，模板用这个标记加「演示」徽标，
+                    # 避免观众把 demo_ 文件当成正式产物。
+                    "demo": name.startswith("demo_workplan_"),
+                    "date": _report_date(name, stat.st_mtime),
+                    "size": stat.st_size,
+                    "mtime": time.strftime(
+                        "%Y-%m-%d %H:%M:%S", time.localtime(stat.st_mtime)
+                    ),
+                }
+            )
     rows.sort(key=lambda row: (row["date"], row["name"]), reverse=True)
     return {
         "daily": [row for row in rows if row["kind"] == "daily"],
         "legacy": [row for row in rows if row["kind"] == "legacy"],
-        "dir": directory,
+        # dir 保留给旧模板/调用方；dirs 是完整读取顺序（可写在前、打包在后）。
+        "dir": dirs[0] if dirs else "",
+        "dirs": dirs,
     }
 
 
@@ -788,11 +868,17 @@ def _safe_report_name(name) -> bool:
 
 
 def _report_path(name: str) -> str | None:
-    directory = os.path.abspath(_reports_dir())
-    path = os.path.abspath(os.path.join(directory, name))
-    if os.path.dirname(path) != directory:
-        return None
-    return path
+    """按读目录优先级找文件；同名以可写目录为准。找不到返回 None。"""
+    for directory in _report_dirs():
+        directory = os.path.abspath(directory)
+        path = os.path.abspath(os.path.join(directory, name))
+        # 即使 _safe_report_name 已经挡过一次，这里仍按解析后的目录边界复核：
+        # 未来放宽字符规则时，第二道闸还在。
+        if os.path.dirname(path) != directory:
+            continue
+        if os.path.isfile(path):
+            return path
+    return None
 
 
 def _save_daily_report(run: dict) -> str:
@@ -802,7 +888,7 @@ def _save_daily_report(run: dict) -> str:
     半截 Markdown 比「今天还没有」更难排查。临时文件名用 tempfile 生成，
     保证和流水线并发写同一天工单时不会互相踩同一个 `.tmp`。
     """
-    directory = _reports_dir()
+    directory = _reports_write_dir()
     os.makedirs(directory, exist_ok=True)
     # 和流水线工单同一口径：演示模式加 demo_ 前缀，不覆盖真实工单。
     prefix = "demo_" if getattr(config, "DEMO_MODE", False) else ""
@@ -1270,6 +1356,8 @@ def register(app, deps=None):
                     for node in overview["nodes"]
                 ],
                 "unmapped": overview["unmapped"],
+                # 进行中的任务动作（如 ["diagnose"]）；前端据此加 is-active。
+                "active": overview["active"],
                 "generated_at": overview["generated_at"],
             }
         )

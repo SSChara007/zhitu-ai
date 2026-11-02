@@ -1526,3 +1526,12 @@ tr:hover td { background: rgba(255,255,255,.03); }
   line-height: 1.6;
   text-align: center;
 }
+
+/* ===== 共享的「运行中」呼吸 =====
+   迭代流水线的运行中节点（SVG 圆点）与产品链路的进行中节点（HTML 圆点）
+   必须用同一段动画：两页的状态语言一致，用户不用学两套配色。定义在
+   共享样式表里，页面模板只引用 pipe-breathe，不再各复制一份 keyframes。 */
+@keyframes pipe-breathe {
+  0%, 100% { opacity: .55; transform: scale(.92); }
+  50%      { opacity: 1;   transform: scale(1.12); }
+}

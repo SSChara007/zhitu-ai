@@ -16,6 +16,22 @@ from services.session_keys import invalidate
 from web.common import download_bytes, unpack_deps
 
 
+def _record_upload(started: float, *, ok: bool, source: str, error_kind: str = "") -> None:
+    """记一次上传/粘贴解析。只是旁路统计，失败也不能影响主流程。
+
+    只记动作、耗时、成败、失败类型和一句「是文件还是粘贴」；文件名与正文
+    一律不进来——账本是开发者排查用的，不是用户资料的第二份副本。
+    runlog.record 自己会判断开发者端是否开启。
+    """
+    runlog.record(
+        "upload",
+        duration_ms=int((time.time() - started) * 1000),
+        ok=ok,
+        error_kind="" if ok else error_kind,
+        note=source,
+    )
+
+
 def register(app, deps=None):
     """注册简历流程路由。app 为已构造的 Flask 实例。
 
@@ -40,6 +56,10 @@ def register(app, deps=None):
         data = _get_session()
         _cleanup_expired()
 
+        # 上传解析不调模型，账本里原本没有任何痕迹，产品链路页的上传节点
+        # 永远是 0。这里从请求开始计时，成功/失败各记一行（见 _record_upload）。
+        started = time.time()
+        upload_source = ""
         raw_text = ""
 
         # 1) 处理上传的文件（PDF / Word .docx / 纯文本 .txt）：内存字节解析，零临时文件落盘
@@ -47,11 +67,13 @@ def register(app, deps=None):
         #    一切可能；也避免上传内容在磁盘上留下副本）
         if "file" in request.files and request.files["file"].filename:
             f = request.files["file"]
+            upload_source = "文件解析"
             fname = f.filename.lower()
             is_pdf = fname.endswith(".pdf")
             is_docx = fname.endswith(".docx")
             is_txt = fname.endswith(".txt")
             if not (is_pdf or is_docx or is_txt):
+                _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                 return _flash_redirect("仅支持 .pdf / .docx / .txt 文件，请重新上传。", "resume_page")
             try:
                 from resume_parser import (
@@ -66,8 +88,10 @@ def register(app, deps=None):
                 # / data.pop(...) 会在 bytes 上操作 → 'bytes' object does not support item assignment 500）。
                 raw_bytes = f.read()
                 if not raw_bytes:
+                    _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                     return _flash_redirect("上传的文件为空，请重新上传。", "resume_page")
                 if len(raw_bytes) > MAX_UPLOAD_BYTES:
+                    _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                     return _flash_redirect(
                         f"文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。",
                         "resume_page",
@@ -79,16 +103,20 @@ def register(app, deps=None):
                 else:
                     raw_text = extract_txt_text(raw_bytes)
             except ParseError as e:
+                _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                 return _flash_redirect(str(e), "resume_page")
             except Exception as e:
+                _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                 return _flash_redirect(f"文件解析失败：{e}\n（如反复失败，请直接粘贴简历文本。）", "resume_page")
         # 2) 或用户直接粘贴文本
         else:
             pasted = request.form.get("resume_text", "").strip()
             if not pasted:
                 return _flash_redirect("请上传 PDF / Word / txt 文件或粘贴简历文本。", "resume_page")
+            upload_source = "粘贴文本"
             from resume_parser import MAX_RESUME_CHARS, clean_text
             if len(pasted) > MAX_RESUME_CHARS:
+                _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                 return _flash_redirect(
                     f"粘贴的简历过长（{len(pasted)} 字，上限 {MAX_RESUME_CHARS} 字）。"
                     "请精简后重试，或将最核心的经历放在最前面。",
@@ -97,12 +125,14 @@ def register(app, deps=None):
             raw_text = clean_text(pasted)
 
         if not raw_text.strip():
+            _record_upload(started, ok=False, source=upload_source, error_kind="parse")
             return _flash_redirect("未能从文件中提取到文本，请换用粘贴方式。", "resume_page")
         # 文本长度守卫（v3.0）：超过硬上限拒绝（避免撑爆服务内存/LLM 上下文）；
         # 未超过但超过服务侧截断点时，把「截取提示」存会话，由解析结果页明示给用户。
         from resume_parser import MAX_RESUME_CHARS, trunc_note
 
         if len(raw_text) > MAX_RESUME_CHARS:
+            _record_upload(started, ok=False, source=upload_source, error_kind="parse")
             return _flash_redirect(
                 f"简历文本过长（{len(raw_text)} 字，上限 {MAX_RESUME_CHARS} 字）。"
                 "请精简后重试，或将最核心的经历放在最前面。",
@@ -113,6 +143,8 @@ def register(app, deps=None):
         data["resume_raw"] = raw_text
         # 换了简历：结构化、诊断、JD 匹配、面试报告等全部下游结果都失效
         invalidate(data, "resume", sid=flask_session.get("sid"))
+        # 真正写进会话之后才记成功：早退路径已经各记了一行失败，不会重复。
+        _record_upload(started, ok=True, source=upload_source)
 
         return redirect(url_for("resume_extract"))
 

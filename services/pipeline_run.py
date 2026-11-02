@@ -31,6 +31,7 @@ from services import demo as demo_service
 from services import intel as intel_service
 from services import runlog
 from services import workplan as workplan_service
+from store import paths as store_paths
 
 STAGES = ("collect", "filter", "selfcheck", "ticket")
 
@@ -63,8 +64,8 @@ RUNNING_DETAILS = {
     "ticket": "正在生成工单…",
 }
 
-# 与 web/opc.py 的报告目录口径保持一致：测试/演示可以用环境变量指到临时目录。
-REPORTS_DIR_ENV = "ZT_OPC_REPORTS_DIR"
+# 与 web/opc.py 共用 store.paths 的报告目录口径：测试/演示可以用环境变量指到临时目录。
+REPORTS_DIR_ENV = store_paths.REPORTS_DIR_ENV
 
 # 整轮流水线的硬上限。单次抓取已经有 8 秒超时，但一次模型调用可能卡很久；
 # 没有这层看门狗，页面会永远显示「运行中」，用户既等不到结果也点不了重跑。
@@ -875,10 +876,10 @@ def write_workplan(run: dict, run_id: str = "") -> str:
 
     先写临时文件再 replace：报告页随时可能读它，半截 Markdown 比「今天还没有」
     更难排查。临时文件名必须唯一（tempfile），固定 `path + ".tmp"` 会让并发
-    的两次写互相截断。这里用和 web/opc.py 相同的环境变量口径，测试可以指到
-    临时目录。
+    的两次写互相截断。这里和 web/opc.py 共用 store.paths.reports_dir()：写到
+    可写数据目录，onefile 重启后仍在；测试/演示用 ZT_OPC_REPORTS_DIR 指到临时目录。
     """
-    directory = os.environ.get(REPORTS_DIR_ENV) or config.resource_path("opc_reports")
+    directory = store_paths.reports_dir()
     os.makedirs(directory, exist_ok=True)
     # 演示工单加 demo_ 前缀：演示会真的写文件（这是「系统在做事」的证据），
     # 但不能覆盖开发者同一天的真实工单 workplan_YYYYMMDD.md。

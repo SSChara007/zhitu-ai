@@ -222,6 +222,12 @@ class TestPreflightPure(unittest.TestCase):
         self.assertEqual(preflight.unit_tests_status(["test_a.py"])["level"], "green")
         self.assertEqual(preflight.unit_tests_status([])["level"], "red")
 
+    def test_reports_dir_levels(self):
+        self.assertEqual(preflight.reports_dir_status(True, "D:/tmp")["level"], "green")
+        red = preflight.reports_dir_status(False)
+        self.assertEqual(red["level"], "red")
+        self.assertIn("工单", red["message"])
+
     def test_summary_excludes_cache_hits_from_latency(self):
         rows = [
             {"ts": "2026-11-01T10:00:00", "action": "diagnose", "duration_ms": 100, "ok": True},

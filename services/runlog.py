@@ -32,7 +32,9 @@ _ACTION: ContextVar[str] = ContextVar("zhitu_runlog_action", default="")
 _LOCK = threading.RLock()
 
 # error_kind 只允许这几类，脏值统一落 other，保证账本可聚合。
-_VALID_ERROR_KINDS = {"", "empty", "truncated", "timeout", "shape", "other"}
+# parse：本机文件解析失败（上传简历那一步），和模型返回的 empty/shape 要分开，
+# 否则「文件本身坏了」会被误读成「模型返回坏了」。
+_VALID_ERROR_KINDS = {"", "empty", "truncated", "timeout", "shape", "parse", "other"}
 
 
 def enabled() -> bool:
@@ -168,24 +170,8 @@ def record(
         pass
 
 
-def load(limit: int = 200) -> list[dict]:
-    """读取最近 limit 条记录，最新在最后。
-
-    文件不存在/不可读返回空列表；损坏行逐行跳过（一行坏不能拖垮整个页面）。
-    """
-    try:
-        limit = int(limit)
-    except (TypeError, ValueError):
-        limit = 200
-    if limit <= 0:
-        return []
-    # 演示模式读固定账本，不读本机真实记录：现场演示不能因为这台机器今天
-    # 恰好没有调用而出现一个空控制台。record() 仍走真实路径，演示里产生的
-    # 真实调用也不会混进演示画面。
-    if getattr(config, "DEMO_MODE", False):
-        from services import demo
-
-        return demo.load_runlog()[-limit:]
+def _read_file(limit: int) -> list[dict]:
+    """读本机真实账本文件，最新在最后。文件不存在/损坏都按空/跳过处理。"""
     path = _path()
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -207,6 +193,43 @@ def load(limit: int = 200) -> list[dict]:
     return rows[-limit:]
 
 
+def load(limit: int = 200) -> list[dict]:
+    """读取最近 limit 条记录，最新在最后。
+
+    文件不存在/不可读返回空列表；损坏行逐行跳过（一行坏不能拖垮整个页面）。
+    """
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 200
+    if limit <= 0:
+        return []
+    # 演示模式读固定账本，不读本机真实记录：现场演示不能因为这台机器今天
+    # 恰好没有调用而出现一个空控制台。record() 仍走真实路径，演示里产生的
+    # 真实调用也不会混进演示画面。
+    if getattr(config, "DEMO_MODE", False):
+        from services import demo
+
+        return demo.load_runlog()[-limit:]
+    return _read_file(limit)
+
+
+def load_live(limit: int = 200) -> list[dict]:
+    """只读本机真实账本，不套演示快照。
+
+    给「上传简历」这类不经过模型、快照里也没有的节点用：演示现场的账本
+    是固定快照，但用户真的传了一次文件，该节点也应该 +1。只应由调用方
+    明确挑选动作后使用，别拿它替换 load() 的演示语义。
+    """
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 200
+    if limit <= 0:
+        return []
+    return _read_file(limit)
+
+
 def clear() -> int:
     """清空账本，返回删掉的条数。关闭状态不碰文件。"""
     if not enabled():
@@ -223,6 +246,7 @@ def clear() -> int:
 
 # 动作名给机器看，页面上要给人看：diagnose 对读者来说没有意义。
 ACTION_LABELS = {
+    "upload": "上传简历",
     "extract": "解析简历",
     "diagnose": "简历诊断",
     "match": "岗位匹配",

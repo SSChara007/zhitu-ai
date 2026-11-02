@@ -218,6 +218,40 @@ class TestReports(OpcExtraTestCase):
         self.assertIn("立即重跑", html)
         self.assertIn("还没有历史报告", html)
 
+    def test_reads_writable_then_packaged_and_writable_wins(self):
+        """可写目录 + 打包目录都读；同名文件用可写目录的版本。
+
+        对应打包后的真实形态：opc_reports/ 随 exe 发布（只读），新工单写在
+        %USERPROFILE%\\.zhitu_ai\\opc_reports；列表必须两边都能看到。
+        """
+        packaged = os.path.join(self.kb_root, "opc_reports")
+        os.makedirs(packaged)
+        writable = self.reports  # setUp 已经建好（= tmp/opc_reports）
+        with open(os.path.join(packaged, "workplan_20261102.md"), "w", encoding="utf-8") as f:
+            f.write("打包里的旧版本")
+        with open(os.path.join(writable, "workplan_20261102.md"), "w", encoding="utf-8") as f:
+            f.write("可写目录里的新版本")
+        with open(os.path.join(packaged, "opc_report_20260920.md"), "w", encoding="utf-8") as f:
+            f.write("随包发布的历史报告")
+
+        # 空字符串等价于「未设置」：恢复默认的双目录读取。
+        with mock.patch.dict(os.environ, {"ZT_OPC_REPORTS_DIR": ""}, clear=False):
+            html = self._html("/__dev/reports")
+            self.assertEqual(html.count("workplan_20261102.md"), 2)  # 列表 + 链接
+            self.assertIn("opc_report_20260920.md", html)
+            # 同名只出现一次，且读的是可写目录。
+            view = self._html("/__dev/reports/workplan_20261102.md")
+        self.assertIn("可写目录里的新版本", view)
+        self.assertNotIn("打包里的旧版本", view)
+
+    def test_daily_rerun_writes_to_writable_dir(self):
+        writable = os.path.join(self.tmp, "opc_reports")
+        os.makedirs(writable, exist_ok=True)
+        with mock.patch.dict(os.environ, {"ZT_OPC_REPORTS_DIR": ""}, clear=False):
+            self.client.post("/__dev/daily/run")
+        names = [name for name in os.listdir(writable) if name.startswith("workplan_")]
+        self.assertTrue(names, "工单必须落在可写目录，而不是打包目录")
+
 
 class TestKbDryrun(OpcExtraTestCase):
     def _changed_pitfalls(self) -> dict:

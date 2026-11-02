@@ -15,7 +15,15 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('templates', 'templates'), ('static', 'static'), ('examples', 'examples'), ('knowledge_base', 'knowledge_base'),
+    # demo/：演示模式读取的快照（intel_cache.json / runlog.jsonl）。不打进 exe 时
+    # --demo 的 /__dev/intel 会 500、产品链路也没有演示账本。
+    # opc_reports/：随程序发布的历史报告；运行时只读，新工单写到用户数据目录。
+    datas=[('templates', 'templates'), ('static', 'static'), ('examples', 'examples'),
+           ('knowledge_base', 'knowledge_base'), ('demo', 'demo'), ('opc_reports', 'opc_reports'),
+           # README 与 tests/：文档过时检查要在 exe 里也能跑。
+           # 不打包它们的话，自查会报「0 条问题」——而演示脚本第 1 步说的正是
+           # 「系统自己查出 1 个问题」，等于当场把自己的卖点打空。
+           ('README.md', '.'), ('README.zh-CN.md', '.'), ('tests', 'tests'),
            # pdfminer 用 os.path.dirname(__file__)+"/cmap" + gzip.open 直接读 CMap。
            # onefile 下若只靠自动收集它会被嵌进 PYZ/PKG，读到的是压缩层数据，gzip.open
            # 抛「incorrect header check」致 PDF 解析失败。显式加进 datas 强制落盘为真实 gzip。

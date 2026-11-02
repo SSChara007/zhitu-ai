@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""演示预检：五个状态点的判定逻辑。
+"""演示预检：六个状态点的判定逻辑。
 
 为什么单独成模块：控制台打开时最怕「页面能开，但模型一调就炸」。预检要能在
 一次刷新内回答「现在这台机器能不能演示」，所以判定必须是纯函数、可单测，
@@ -18,6 +18,7 @@ import os
 import time
 
 import config
+from store import paths as store_paths
 
 # 三个知识库文件与它们的数组键：schema 不对时页面会静默丢条目，
 # 所以预检只认「能解析 + 顶层数组存在」，不校验每条内容。
@@ -94,6 +95,21 @@ def disk_status(writable: bool, path: str = "") -> dict:
     return _status("disk", "磁盘可写", RED, "数据目录不可写，账本无法落盘")
 
 
+def reports_dir_status(writable: bool, path: str = "") -> dict:
+    """报告目录可写：工单/报告都写这里，不可写时页面上看起来像「没生成」。
+
+    和磁盘可写分开成两盏灯：数据目录能写不代表报告目录能写（例如用户手动
+    建了一个同名文件、或把 ZT_OPC_REPORTS_DIR 指到只读盘）。打包后最怕的是
+    一整套流程跑完才发现工单没落盘，所以要在预检条上直接红。
+    """
+    if writable:
+        where = f"：{path}" if path else ""
+        return _status("reports", "报告目录可写", GREEN, "可写" + where)
+    return _status(
+        "reports", "报告目录可写", RED, "报告目录不可写，生成的工单会丢失"
+    )
+
+
 def unit_tests_status(test_files: list) -> dict:
     """单测：只做「测试资产是否存在」的静态检查，不在页面请求里跑整套测试。
 
@@ -151,11 +167,20 @@ def list_test_files(tests_dir: str) -> list:
         return []
 
 
-def gather(rows: list[dict], *, project_root: str | None = None, data_dir: str | None = None) -> list[dict]:
-    """采集五盏灯需要的全部事实，顺序固定（模板按这个顺序渲染）。"""
+def gather(
+    rows: list[dict],
+    *,
+    project_root: str | None = None,
+    data_dir: str | None = None,
+    reports_dir: str | None = None,
+) -> list[dict]:
+    """采集六盏灯需要的全部事实，顺序固定（模板按这个顺序渲染）。"""
     root = project_root or config.resource_path(".")
     tests_dir = os.path.join(root, "tests", "unit")
     data_dir = data_dir or _default_data_dir()
+    # 报告写的是可写目录（不是资源目录）：打包后 resource_path 指向临时解包目录，
+    # 重启即清空。这里探的就是实际落盘位置。
+    reports_dir = reports_dir or store_paths.reports_dir(create=False)
 
     today_rows = _today_rows(rows)
     calls = [r for r in today_rows if not r.get("cache_hit")]
@@ -175,6 +200,7 @@ def gather(rows: list[dict], *, project_root: str | None = None, data_dir: str |
         kb_schema_status(read_kb_docs(os.path.join(root, "knowledge_base"))),
         cache_status(cache_ok, len(calls), len(hits)),
         disk_status(probe_disk(data_dir), data_dir),
+        reports_dir_status(probe_disk(reports_dir), reports_dir),
     ]
 
 

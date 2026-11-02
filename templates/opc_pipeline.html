@@ -88,11 +88,9 @@
   .pipe-graph.is-live .st-failed .pipe-state-dot + text { fill: #f87171; }
   .pipe-graph.is-live .st-idle .pipe-state-dot + text { fill: #97a4bd; }
 
-  /* 「在转」的观感：圆点呼吸。只改 opacity/transform，不触发布局抖动。 */
-  @keyframes pipe-breathe {
-    0%, 100% { opacity: .55; transform: scale(.92); }
-    50%      { opacity: 1;   transform: scale(1.12); }
-  }
+  /* 「在转」的观感：圆点呼吸。只改 opacity/transform，不触发布局抖动。
+     keyframes 定义在 static/css/style.css 的共享段：产品链路页也要用同一个
+     动画，复制一份会让两页的节奏以后慢慢漂开。 */
   .pipe-node.st-running .pipe-state-dot {
     animation: pipe-breathe 1.1s ease-in-out infinite;
     transform-box: fill-box;

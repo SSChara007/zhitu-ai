@@ -9,8 +9,11 @@
 dev 关闭时 404 在同一个进程里验证：路由虽然被测试补注册了，但接口自己
 守了 config.DEV_MODE，不会在关闭状态下读账本。
 """
+import io
+import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import tempfile
@@ -23,6 +26,7 @@ sys.path.insert(0, ROOT)
 
 import app as app_module  # noqa: E402
 import config  # noqa: E402
+import thinking  # noqa: E402
 import web.opc  # noqa: E402
 from services import runlog  # noqa: E402
 
@@ -54,9 +58,13 @@ class TestFlowLiveData(unittest.TestCase):
         self._dev.start()
         self._demo = mock.patch.object(config, "DEMO_MODE", False)
         self._demo.start()
+        # 任务表是进程级共享状态：不清掉的话，别的用例留下的 running 任务
+        # 会让「没有进行中任务」的断言随机失败。
+        thinking._TASKS.clear()
         self.client = app_module.app.test_client()
 
     def tearDown(self):
+        thinking._TASKS.clear()
         self._demo.stop()
         self._dev.stop()
         self._env.stop()
@@ -126,6 +134,92 @@ class TestFlowLiveData(unittest.TestCase):
         self.assertIn("立即刷新", html)
         self.assertIn("POLL_MS = 3000", html)
         self.assertIn("visibilitychange", html)
+
+    # ---------- 4b. 上传事件与运行中节点 ----------
+
+    def _new_sid(self) -> None:
+        with self.client.session_transaction() as session:
+            session["sid"] = secrets.token_hex(8)
+
+    def _upload_txt(self, content: bytes, filename: str = "sample_resume.txt"):
+        self._new_sid()
+        return self.client.post(
+            "/resume/process",
+            data={"file": (io.BytesIO(content), filename)},
+            content_type="multipart/form-data",
+        )
+
+    def test_txt_upload_records_upload_action_without_content(self):
+        resp = self._upload_txt("张三 计算机 本科 求职意向：后端开发".encode("utf-8"))
+        self.assertEqual(resp.status_code, 302)
+
+        rows = [row for row in runlog.load(limit=20) if row.get("action") == "upload"]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["ok"])
+        self.assertEqual(rows[0]["note"], "文件解析")
+        # 账本只记统计，不记文件名/正文。
+        dumped = json.dumps(rows[0], ensure_ascii=False)
+        self.assertNotIn("sample_resume", dumped)
+        self.assertNotIn("张三", dumped)
+
+        data = self._data()
+        nodes = {node["key"]: node for node in data["nodes"]}
+        self.assertEqual(nodes["upload"]["calls"], 1)
+
+    def test_parse_failure_records_not_ok(self):
+        # 无法按 UTF-8/GB18030 解码 → ParseError，上传失败也要留痕。
+        resp = self._upload_txt(b"\x80\xff\xfe\x80", filename="broken.txt")
+        self.assertEqual(resp.status_code, 302)
+
+        rows = [row for row in runlog.load(limit=20) if row.get("action") == "upload"]
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(rows[0]["ok"])
+        self.assertEqual(rows[0]["error_kind"], "parse")
+        self.assertEqual(
+            {node["key"]: node for node in self._data()["nodes"]}["upload"]["failed"], 1
+        )
+
+    def test_running_task_lights_one_node(self):
+        task_id = thinking.new_task("diagnose")
+        with thinking._TASKS_LOCK:
+            thinking._TASKS[task_id]["status"] = "running"
+
+        data = self._data()
+        self.assertEqual(data["active"], ["diagnose"])
+
+        html = self.client.get("/__dev/flow").get_data(as_text=True)
+        match = re.search(
+            r'class="flow-node ([^"]*)" data-flow-node="diagnose"', html
+        )
+        self.assertIsNotNone(match)
+        self.assertIn("is-active", match.group(1).split())
+        # 只有一个节点被点亮：一个任务的 action 只对应一个节点。
+        classes = re.findall(r'class="flow-node ([^"]*)" data-flow-node=', html)
+        active = [value for value in classes if "is-active" in value.split()]
+        self.assertEqual(len(active), 1)
+
+    def test_demo_mode_still_counts_real_upload_attempts(self):
+        """演示快照没有 upload，但现场真的传了一次文件，节点必须 +1。"""
+        self._record("diagnose", duration_ms=999)  # 模型动作仍被快照隔离
+        runlog.record("upload", duration_ms=5, ok=True, note="文件解析")
+
+        with mock.patch.object(config, "DEMO_MODE", True):
+            data = self._data()
+
+        nodes = {node["key"]: node for node in data["nodes"]}
+        self.assertEqual(nodes["upload"]["calls"], 1)
+        self.assertEqual(nodes["diagnose"]["calls"], 2)  # 快照里的 2 次，不是 3
+        self.assertEqual(data["total_calls"], 10)        # 快照 9 + 真实上传 1
+
+    def test_no_running_task_has_no_active_node(self):
+        # pending 不算运行中：任务已创建但后台还没真正开跑。
+        thinking.new_task("diagnose")
+
+        data = self._data()
+        self.assertEqual(data["active"], [])
+        html = self.client.get("/__dev/flow").get_data(as_text=True)
+        classes = re.findall(r'class="flow-node ([^"]*)" data-flow-node=', html)
+        self.assertFalse([value for value in classes if "is-active" in value.split()])
 
     # ---------- 5. 演示模式读快照 ----------
     def test_demo_mode_reads_snapshot_not_real_file(self):
