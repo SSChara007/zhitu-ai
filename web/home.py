@@ -6,7 +6,7 @@ URL、endpoint 名与处理逻辑均保持不变。
 """
 
 import config
-from flask import flash, redirect, render_template, url_for
+from flask import flash, redirect, render_template, request, url_for
 
 from web.common import unpack_deps
 
@@ -24,10 +24,14 @@ def register(app, deps=None):
 
     @app.route("/")
     def index():
+        # ?setup=1：已配置 Key 时也能重新打开填写表单，用来换 Key 或换服务商。
+        # 以前只能先「重置 API Key」才能换，等于让用户在知道"我选错服务商"之前先删配置。
+        force_setup = request.args.get("setup") == "1"
+        has_key = bool(config.SILICONFLOW_API_KEY)
         return render_template(
             "index.html",
-            can_start=bool(config.SILICONFLOW_API_KEY),
-            has_api_key=bool(config.SILICONFLOW_API_KEY),
+            can_start=has_key and not force_setup,
+            has_api_key=has_key,
         )
 
     @app.route("/health")

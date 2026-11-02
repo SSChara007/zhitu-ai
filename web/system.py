@@ -152,6 +152,22 @@ def register(app, deps=None):
 
     # ---------- api_key 配置（网页兜底） ----------
 
+    def _verify_saved_key() -> tuple[bool, str] | None:
+        """用刚保存的配置发一次极小请求，返回 (ok, 可读原因)；无法判定时返回 None。
+
+        只发 max_tokens=8 的一次调用，最慢几秒；任何异常都收敛成一句话，
+        绝不让"保存 Key"这个动作因为验证失败而失败——Key 已经存进去了。
+        """
+        try:
+            from llm import LLMError, chat
+
+            chat("你是一个连通性检测助手。", "回复：ok", max_tokens=8, temperature=0)
+            return True, ""
+        except LLMError as exc:
+            return False, str(exc)[:120]
+        except Exception:  # noqa: BLE001 —— 验证只是锦上添花，不能影响保存结果
+            return None
+
     @app.route("/api_key", methods=["POST"])
     def api_key_route():
         """网页端配置 API Key：保存到本机 config.json，重新加载后回到首页。
@@ -179,7 +195,20 @@ def register(app, deps=None):
         from llm import reset_client
 
         reset_client()
-        return _flash_redirect("已保存并启用，开始使用。", "index", category="ok")
+
+        # 保存后立刻用这条 Key 发一次极小请求：填错服务商/余额不足在这里就能看到，
+        # 不用等用户点了「开始解析」才报 401。超时上限很短，不拖住页面。
+        verdict = _verify_saved_key()
+        if verdict is None:
+            return _flash_redirect("已保存并启用，开始使用。", "index", category="ok")
+        ok, message = verdict
+        if ok:
+            return _flash_redirect("已保存，连接正常，可以开始使用。", "index", category="ok")
+        return _flash_redirect(
+            "已保存，但连接测试没通过：" + message + "（Key 已保存，改好后可直接重试）",
+            "index",
+            category="error",
+        )
 
     @app.route("/api_key/test", methods=["POST"])
     def api_key_test():

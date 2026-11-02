@@ -82,6 +82,12 @@
     <a href="{{ url_for('resume_page') }}" class="btn" style="font-size:17px;padding:14px 40px">🚀 开始：上传我的简历</a>
     <div style="margin-top:12px"></div>
     <a href="{{ url_for('resume_build_start') }}" class="btn secondary" style="font-size:15px;padding:12px 28px">👣 手头还没简历，让 AI 陪我搭一份</a>
+    {# 已配置时也要能换 Key/服务商：以前只能先「重置 API Key」再进表单，
+       用户往往是在"Key 明明有效却 401"之后才知道自己选错了服务商。 #}
+    <div class="hint" style="margin-top:14px;font-size:.88em;opacity:.85">
+      当前用 {{ provider.name }} · 换别的服务商或换 Key：
+      <a href="{{ url_for('index', setup=1) }}">打开设置</a>
+    </div>
   </div>
 {% else %}
   <div class="card" id="apikey-card">
