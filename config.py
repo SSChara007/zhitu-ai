@@ -65,6 +65,11 @@ def save_api_key(key: str, provider: str | None = None) -> None:
     if provider:
         if provider in PROVIDER_DEFAULTS:
             cfg["provider"] = provider
+            # 端点必须跟着服务商一起换。只写 provider 的话，配置里会留着上一家的
+            # base_url，而 resolve_provider 让 cfg.base_url 优先——结果就是
+            # 「选了 DeepSeek，请求却发到硅基流动」，症状是 Key 明明有效却 401。
+            cfg["base_url"] = PROVIDER_DEFAULTS[provider]["base_url"]
+            cfg["model"] = PROVIDER_DEFAULTS[provider]["model"]
         # else: 非法值忽略，cfg["provider"] 保持原值（可能本来就没有）
     with open(_config_file(), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
@@ -161,8 +166,28 @@ def resolve_provider(env: dict, cfg: dict) -> dict:
         key = (cfg.get("api_key") or "").strip() or ds_key
 
     defaults = PROVIDER_DEFAULTS[provider]
-    base_url = pick("SILICONFLOW_BASE_URL") or (cfg.get("base_url") or "") or defaults["base_url"]
-    model = pick("SILICONFLOW_MODEL") or (cfg.get("model") or "") or defaults["model"]
+    # 配置里的 base_url/model 只有在「它确实属于当前服务商」时才采信。
+    # 否则沿用旧配置会把请求发到另一家（历史上就是靠这条串味的）。
+    # 配置里的端点什么时候采信：
+    #   · provider 与当前一致 → 采信（正常路径）
+    #   · 没有 provider，但地址不是"另一家的官方端点" → 采信（自定义代理/自建网关仍可用）
+    #   · 没有 provider，且地址正是另一家的官方端点 → 忽略（否则 Key 会被发到那一家）
+    cfg_provider = (cfg.get("provider") or "").strip().lower()
+    cfg_base_raw = (cfg.get("base_url") or "").strip()
+    cfg_model_raw = (cfg.get("model") or "").strip()
+    points_at_other_vendor = any(
+        other != provider and defaults_other["base_url"] == cfg_base_raw
+        for other, defaults_other in PROVIDER_DEFAULTS.items()
+    )
+    # 即使 provider 写对了，端点若指向"另一家的官方地址"也照样丢弃：
+    # 这正是事故里的组合（provider=deepseek，base_url 却还是硅基流动）。
+    keep_cfg_endpoint = bool(cfg_base_raw) and not points_at_other_vendor and (
+        cfg_provider == provider or not cfg_provider
+    )
+    cfg_base = cfg_base_raw if keep_cfg_endpoint else ""
+    cfg_model = cfg_model_raw if keep_cfg_endpoint else ""
+    base_url = pick("SILICONFLOW_BASE_URL") or cfg_base or defaults["base_url"]
+    model = pick("SILICONFLOW_MODEL") or cfg_model or defaults["model"]
 
     return {"provider": provider, "key": key, "base_url": base_url, "model": model}
 
