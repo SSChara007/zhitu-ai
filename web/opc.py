@@ -24,6 +24,7 @@ from flask import Response, abort, flash, redirect, render_template, request, ur
 
 import config
 import thinking
+from services import intel as intel_service
 from services import kb_admin, pilot, preflight, qaudit, runlog
 from services import workplan as workplan_service
 from web.common import download_bytes, unpack_deps
@@ -34,16 +35,25 @@ _DAILY_LOCK = threading.Lock()
 _DAILY_RUN: dict | None = None
 
 
+def _current_intel() -> dict | None:
+    """今天的情报缓存；读失败/没有缓存都返回 None，工单照常生成。"""
+    try:
+        return intel_service.cached()
+    except Exception:  # noqa: BLE001 —— 情报是参考项，不能把工单带崩
+        return None
+
+
 def warm_daily() -> dict:
     """跑一遍全部检查器并缓存。异常兜底成一张空工单，控制台不能因为工单挂掉。"""
     global _DAILY_RUN
     try:
-        run = workplan_service.run_all()
+        run = workplan_service.run_all(intel=_current_intel())
     except Exception as exc:  # noqa: BLE001 —— 工单是控制台的一屏，不是启动前提
         run = {
             "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "results": {},
             "merged": [],
+            "intel": None,
             "error": f"{type(exc).__name__}: {exc}",
         }
     with _DAILY_LOCK:
@@ -51,12 +61,69 @@ def warm_daily() -> dict:
     return run
 
 
+# 完整自检（含单元测试）要跑 8-9 秒，所以只在按钮触发时跑一次并缓存结果；
+# 页面平时展示的仍是那四个秒级检查器。缓存不落盘：重启后回到"从未跑过"。
+_DEEP_RUN: dict | None = None
+_DEEP_LOCK = threading.Lock()
+
+
+def _current_deep() -> dict | None:
+    with _DEEP_LOCK:
+        return _DEEP_RUN
+
+
 def _current_daily(force: bool = False) -> dict:
+    """取当前工单；每次顺手换上今天最新的情报。
+
+    检查器结果可以缓存，但情报是启动后由后台线程抓的：如果只在 warm_daily
+    那一刻绑定，先打开的页面会一直显示「没有动态」，直到手动重跑。
+    """
     if force:
-        return warm_daily()
-    with _DAILY_LOCK:
-        current = _DAILY_RUN
-    return current if current is not None else warm_daily()
+        run = warm_daily()
+    else:
+        with _DAILY_LOCK:
+            run = _DAILY_RUN
+        if run is None:
+            run = warm_daily()
+    # 复制一份再挂 intel，避免页面请求之间互相改同一个缓存 dict。
+    run = dict(run)
+    run["intel"] = _current_intel()
+    return run
+
+
+def _intel_payload() -> tuple[dict | None, bool]:
+    """页面数据：优先今天的缓存，没有就拿旧的并标记 stale。"""
+    try:
+        today = intel_service.cached()
+        if today is not None:
+            return today, False
+        old = intel_service.stale_cache()
+        return old, old is not None
+    except Exception:  # noqa: BLE001 —— 缓存文件坏了按「还没有数据」处理
+        return None, False
+
+
+def _intel_flash(result: dict) -> str:
+    """把 refresh 结果压成一句能分清「成功 / 降级 / 没网 / 全失败」的提示。"""
+    items = result.get("items") or []
+    mode = result.get("mode") or ""
+    if mode == "off":
+        return "这次没有联网：" + (result.get("error") or "没有向信息源发请求。")
+    if items and mode == "fallback":
+        return (
+            f"抓到 {len(items)} 条；模型这次没成功"
+            f"（{result.get('error') or '原因未知'}），已用规则挑出这些条目，why 留空。"
+        )
+    if items:
+        return f"抓到 {len(items)} 条行业动态（已用模型摘要）。"
+    stats = result.get("source_stats") or []
+    failed = [s for s in stats if not s.get("ok")]
+    if stats and len(failed) == len(stats):
+        reasons = "；".join(
+            f"{s.get('name')}（{s.get('error') or '失败'}）" for s in failed
+        )
+        return "所有信息源都没抓到：" + reasons
+    return result.get("error") or "这次没有可用的行业动态。"
 
 
 def _kb_overview() -> list[dict]:
@@ -607,12 +674,46 @@ def register(app, deps=None):
     # ---------- 每日工单（第 4 块 B） ----------
     @app.route("/__dev/daily")
     def dev_daily_home():
+        run = _current_daily()
         return render_template(
             "opc_daily.html",
             title="每日工单",
-            run=_current_daily(),
+            run=run,
+            intel=run.get("intel"),
+            deep=_current_deep(),
             dev_mode=config.DEV_MODE,
         )
+
+    @app.route("/__dev/daily/deep", methods=["POST"])
+    def dev_daily_deep():
+        """完整自检：额外跑单元测试/版本/密钥/产物/TODO/工作区。
+
+        单独一个按钮而不是并进每次刷新，是因为其中"跑测试"要 8-9 秒；
+        但如果不提供入口，页面上的四个绿勾会被误读成"测试也过了"。
+        """
+        global _DEEP_RUN
+        started = time.time()
+        try:
+            run = workplan_service.run_all(include_health=True)
+        except Exception as exc:  # noqa: BLE001 —— 自检失败要报出来，不能静默
+            flash(f"完整自检失败：{type(exc).__name__}: {exc}", "error")
+            return redirect(url_for("dev_daily_home"))
+        elapsed = round(time.time() - started, 1)
+        with _DEEP_LOCK:
+            _DEEP_RUN = {
+                "run": run,
+                "elapsed_s": elapsed,
+                "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        health = (run.get("results") or {}).get("repo_health") or {}
+        problems = len(health.get("items") or [])
+        if health.get("error"):
+            flash(f"完整自检跑完了，但仓库健康检查出错：{health['error']}", "error")
+        elif problems:
+            flash(f"完整自检完成（{elapsed} 秒）：仓库健康发现 {problems} 个问题。", "error")
+        else:
+            flash(f"完整自检完成（{elapsed} 秒）：测试、版本、密钥、产物、TODO、工作区全部正常。", "ok")
+        return redirect(url_for("dev_daily_home"))
 
     @app.route("/__dev/daily/run", methods=["POST"])
     def dev_daily_run():
@@ -639,6 +740,28 @@ def register(app, deps=None):
             f"attachment; filename=workplan_{time.strftime('%Y%m%d')}.md"
         )
         return response
+
+    # ---------- 行业动态（第 3 段：采集 + 筛选） ----------
+    @app.route("/__dev/intel")
+    def dev_intel_home():
+        intel_data, stale = _intel_payload()
+        return render_template(
+            "opc_intel.html",
+            title="行业动态",
+            intel=intel_data,
+            stale=stale,
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/intel/refresh", methods=["POST"])
+    def dev_intel_refresh():
+        try:
+            result = intel_service.refresh(force=True)
+        except Exception as exc:  # noqa: BLE001 —— 抓取失败要报出来，不能让按钮 500
+            flash(f"抓取失败：{type(exc).__name__}: {exc}", "error")
+            return redirect(url_for("dev_intel_home"))
+        flash(_intel_flash(result), "ok" if result.get("ok") else "error")
+        return redirect(url_for("dev_intel_home"))
 
     # ---------- 流水线拓扑（/__dev/flow） ----------
     @app.route("/__dev/flow")

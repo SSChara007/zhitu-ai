@@ -1,6 +1,6 @@
 # 职途 AI 架构说明
 
-> 30 秒版：这是一个**单进程、单用户、服务端渲染**的 Flask 应用。`templates/` 出页面，`web/` 只做“接请求 → 调服务 → 回去渲染”，所有业务状态迁移在 `services/`，本机落盘只在 `store/`，唯一出站是 `llm.py` 里用户自己配置的模型接口。会话在内存里，访问地址固定为 `127.0.0.1`。
+> 30 秒版：这是一个**单进程、单用户、服务端渲染**的 Flask 应用。`templates/` 出页面，`web/` 只做“接请求 → 调服务 → 回去渲染”，所有业务状态迁移在 `services/`，本机落盘只在 `store/`。用户数据的唯一出站是 `llm.py` 里用户自己配置的模型接口；此外仅在开发者端（`--dev` / `ZT_DEV=1`）由 `services/intel.py` 抓取公开求职/职场 RSS，不携带任何用户数据。会话在内存里，访问地址固定为 `127.0.0.1`。
 
 ## 一、分层图
 
@@ -16,7 +16,7 @@ graph TD
     W["解析请求 → 调服务 → 渲染 / 重定向<br/>不定义状态迁移"]
   end
 
-  subgraph DOMAIN["领域层 · services/（17 个文件）"]
+  subgraph DOMAIN["领域层 · services/（24 个文件）"]
     S["面试状态机、出题、评估、缓存、报告动作<br/>不 import Flask，可脱离请求单测"]
   end
 
@@ -26,7 +26,8 @@ graph TD
   end
 
   subgraph EXT["外部与基础设施"]
-    L["llm.py<br/>唯一出站：用户配置的模型"]
+    L["llm.py<br/>用户数据唯一出站：用户配置的模型"]
+    I["services/intel.py<br/>仅开发者端：公开求职/职场 RSS"]
     F["本机文件<br/>%USERPROFILE%/.zhitu_ai/"]
     KB["knowledge_base/*.json<br/>题库 / 关键词 / 硬伤"]
     RP["resume_parser.py<br/>PDF / DOCX 内存解析"]
@@ -40,6 +41,7 @@ graph TD
   W --> MEM
   W --> ST
   S --> L
+  W -. 仅 DEV_MODE .-> I
   S --> KB
   S --> RP
   ST --> F
@@ -65,8 +67,8 @@ graph TD
 4. **数据落盘只走 `store/`，业务层不直接拼文件路径。**
    路径、原子写、损坏文件兜底、条数上限都集中在 `store/paths.py`、`store/jsonfile.py`、`store/history.py`、`store/trail.py`。测试用 `ZT_DATA_DIR` 把整个数据目录指到临时目录，不会碰用户真实记录。
 
-5. **唯一出站调用集中在 `llm.py`。**
-   `services/` 通过 `llm.chat()` / `chat_stream()` 调模型，不在别处直接建 HTTP 客户端。超时、重试、错误文案、JSON 兜底解析只在这一层维护；页面模板和静态资源全部本地，没有 CDN、遥测或第三方脚本。
+5. **用户数据出站集中在 `llm.py`；开发者端抓取单独隔离。**
+   `services/` 通过 `llm.chat()` / `chat_stream()` 调模型，不在别处直接建 HTTP 客户端。超时、重试、错误文案、JSON 兜底解析只在这一层维护；页面模板和静态资源全部本地，没有 CDN、遥测或第三方脚本。唯一的例外是 `services/intel.py`：它只在 `config.DEV_MODE` 为真时被 `web/opc.py` / `app.py` 调用，只拉公开求职/职场 RSS，不发送简历、JD 或本机数据，关闭开发模式时整段不加载。
 
 ## 三、一次完整请求：`POST /interview/answer`
 
@@ -91,7 +93,7 @@ graph TD
 |---|---:|---|
 | `app.py` | 467 | Flask 实例、`_APP_DEPS` 装配、内存会话与锁、模板全局变量、端口自检；不写路由业务 |
 | `config.py` | 248 | 版本号、服务商解析（硅基流动 / DeepSeek 官网）、超时与 TTL、`resource_path()`、本机 Key 读写 |
-| `llm.py` | 315 | OpenAI 兼容客户端；超时 / 重试 / 错误归一化 / JSON 兜底；同步与流式调用；唯一出站层 |
+| `llm.py` | 315 | OpenAI 兼容客户端；超时 / 重试 / 错误归一化 / JSON 兜底；同步与流式调用；用户数据唯一出站层 |
 | `thinking.py` | 225 | 异步任务状态机、阶段推进、看门狗（`MAX_TASK_SECONDS = 300`）、过期清理 |
 | `resume_parser.py` | 157 | PDF / DOCX / TXT 字节 → 文本 → 清洗；体积与长度上限；不写临时文件 |
 | `kb.py` | 141 | 本地知识库读取与提示词片段（简历硬伤 / JD 关键词 / 面试题） |
@@ -132,6 +134,7 @@ graph TD
 | `services/session_keys.py` | 72 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
 | `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
 | `services/kb_admin.py` | 654 | `knowledge_base/*.json` 的 CRUD、排序、字段校验与就地写回 |
+| `services/intel.py` | 480 | 仅开发者端：公开求职/职场 RSS 抓取、RSS/Atom 解析、规则打分去重、一次模型摘要、当天缓存与规则降级；DEV_MODE 关闭时不联网/不写盘 |
 
 > 根目录的 `kb.py` 是“读取知识库并拼提示词”的运行时工具，不属于 `services/`；`services/kb_admin.py` 只负责 `/kb` 页面的编辑写回。
 
@@ -191,7 +194,7 @@ graph TD
 
 1. **只监听 `127.0.0.1`。** `app.run(host="127.0.0.1", ...)` 写死在入口；端口被占时只在 5000–5019 内向上找，不对外绑定。这不是部署偏好，而是产品前提：应用没有账号体系、没有权限模型，会话靠浏览器 Cookie 里的随机 `sid` 关联内存 dict。一旦监听公网，任何拿到/猜到 sid 的人都能读到对应会话。
 2. **无账号、无登录、无多租户。** 一份进程内存就是全部在线状态；`_SESSIONS` 用 `sid → dict`，30 分钟 TTL 惰性回收。它服务的是“一台电脑、一个用户、一个浏览器会话”。
-3. **唯一出站是用户配置的模型。** 简历 / JD / 作答正文会以明文发给 `SILICONFLOW_BASE_URL` 指向的 OpenAI 兼容端点（默认硅基流动或 DeepSeek 官网，可改成自建端点）。除此之外没有遥测、账号上报、错误上报、CDN 或第三方脚本；页面和静态资源全部来自本地。
+3. **用户数据的唯一出站是用户配置的模型；开发者端只抓公开资讯。** 简历 / JD / 作答正文会以明文发给 `SILICONFLOW_BASE_URL` 指向的 OpenAI 兼容端点（默认硅基流动或 DeepSeek 官网，可改成自建端点）。开启 `--dev` / `ZT_DEV=1` 时，`services/intel.py` 会额外抓取公开求职/职场 RSS（The Muse / Glassdoor Blog / Vault），请求只带 `ZhituAI-Dev/1.0` UA，不含任何简历、JD、作答或本机数据，结果缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`；普通模式不加载该模块、不发请求。除此之外没有遥测、账号上报、错误上报、CDN 或第三方脚本；页面和静态资源全部来自本地。
 4. **本机记录走白名单。** 磁盘上只允许出现上面那张表里的内容。`store/history.py` 用 `_clean_record()` 重建字段，`store/trail.py` 用 `_clean_point()` 重建字段，调用方多传的字段不会落盘——尤其是简历正文。
 
 > 试点 / 评测数据（如有）只在本机生成、本机导出，不随应用上传，也不进入上述任何自动写入路径。页面全程展示“AI 生成内容仅供参考，请人工复核”。
@@ -202,4 +205,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（40 个文件 / 463 条）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（43 个文件 / 497 条，全部离线）。

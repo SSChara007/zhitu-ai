@@ -73,7 +73,8 @@ graph TD
   W --> S["Domain layer · services/<br/>state machines, LLM orchestration, rules"]
   W --> M["In-memory sessions<br/>_SESSIONS, 30 min TTL"]
   W --> D["Data layer · store/<br/>atomic local JSON"]
-  S --> L["External · llm.py<br/>the only outbound call"]
+  S --> L["External · llm.py<br/>user-configured model (the only user-data flow)"]
+  W --> I["External · services/intel.py<br/>dev console only · public job/career RSS"]
   S --> K["knowledge_base/*.json<br/>question bank, keywords, pitfalls"]
   D --> F["%USERPROFILE%/.zhitu_ai/<br/>config.json · history.json · trail.json"]
 ```
@@ -198,7 +199,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 40 files / 463 tests.**
+**Current baseline: 43 files / 497 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -294,7 +295,7 @@ Output: `dist/职途AI.exe` — currently **79,870,353 bytes (≈76 MB)**, built
 app.py                # Flask assembly, DI, in-memory sessions, context processor, port probe
 web/                  # 9 files: home / resume / flow / interview / report / trainer / system / common
 routes_analyze.py     # async thinking flow: POST /api/analyze + polling GET
-services/             # 17 files: domain logic and LLM orchestration (interview, question bank, cache, ...)
+services/             # 24 files: domain logic and LLM orchestration (interview, question bank, cache, intel, ...)
 store/                # 4 modules: paths / atomic JSON / interview review / score trail
 templates/            # 18 Jinja2 pages
 static/               # local CSS/JS only (no CDN, no front-end build)
@@ -303,7 +304,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 40 test files / 463 tests (no live model)
+tests/unit/           # 43 test files / 497 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
@@ -316,7 +317,8 @@ For the responsibility of every file, including non-empty line counts, see [`doc
 ## Privacy & Compliance
 
 - **Local-first, not offline.** All user data lives in process memory and, for uploaded files, is parsed directly from memory — no temporary file copy is written. Nothing is written to disk persistently except (a) the API key you store in your user profile, (b) the knowledge-base JSON under `knowledge_base/`, if you edit it on `/kb`, (c) **optional** interview review — only when you tick “save to this machine” on the report page; it goes to `%USERPROFILE%\.zhitu_ai\history.json`, keeps the last 20 records (questions, your answers, scores/comments, and a truncated job label from the JD — **never the resume body**), and can be wiped at any time from “Interview review”; and (d) a **score trail** — only the score, timestamp, kind and an optional target-job label (**never resume content**), appended automatically after a diagnosis or interview so the growth curve can work; it goes to `%USERPROFILE%\.zhitu_ai\trail.json`, keeps the last 500 points, and can be wiped separately from the same page.
-- **One outbound data flow:** the text of your resume, JD and interview answers is sent to the LLM provider you configure (defaults: SiliconFlow or DeepSeek official, depending on your key) so it can perform the analysis. It is **not anonymized**. If that is not acceptable, point `SILICONFLOW_BASE_URL` at a self-hosted OpenAI-compatible endpoint and keep the data inside your own network.
+- **One outbound *user-data* flow:** the text of your resume, JD and interview answers is sent to the LLM provider you configure (defaults: SiliconFlow or DeepSeek official, depending on your key) so it can perform the analysis. It is **not anonymized**. If that is not acceptable, point `SILICONFLOW_BASE_URL` at a self-hosted OpenAI-compatible endpoint and keep the data inside your own network.
+- **Developer console feed fetch (dev builds only).** When the app is started with `--dev` / `ZT_DEV=1`, the local developer console fetches public job/career RSS feeds (The Muse, Glassdoor Blog, Vault) to show a “what’s happening in the industry” reference block. The request carries only a `ZhituAI-Dev/1.0` User-Agent — **no resume, JD, answer text or other local data**. The fetched items are cached locally in `%USERPROFILE%\.zhitu_ai\intel_cache.json`. Without the dev flag the module is not loaded, no request is made, and `/__dev/intel` does not exist.
 - **No telemetry, no account, no identity collection.** A single in-memory session id ties the current browser session together; nothing is tied to the real user across sessions, and no analytics or error-reporting calls leave the process. Page assets are local — there is no CDN or third-party script.
 - **Loopback only.** The server binds `127.0.0.1`; there is no authentication. Do not put it behind a public reverse proxy: the in-memory session model assumes one trusted machine.
 - Every page renders **“AI-generated content is for reference only; please review manually.”**

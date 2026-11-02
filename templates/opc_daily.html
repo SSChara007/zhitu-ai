@@ -36,6 +36,9 @@
   .daily-files { font-size: var(--fs-xs); color: var(--text-muted); }
   .daily-verify { font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-all; }
   .daily-empty { color: var(--color-hint); padding: var(--space-4) 0; }
+  .daily-intel { margin: var(--space-2) 0 var(--space-3); padding-left: 1.2em; }
+  .daily-intel li { margin-bottom: var(--space-2); line-height: 1.7; }
+  .daily-intel .intel-meta { display: block; color: var(--color-hint); font-size: var(--fs-xs); }
 </style>
 
 <div class="card">
@@ -67,6 +70,11 @@
       <button type="submit" class="btn">立即重跑</button>
     </form>
     <a class="btn secondary" href="{{ url_for('dev_daily_markdown') }}">导出成文件</a>
+    <form method="post" action="{{ url_for('dev_daily_deep') }}" style="display:inline">
+      <button class="btn secondary" type="submit" data-loading="正在跑单元测试…">
+        完整自检（含单元测试，约 9 秒）
+      </button>
+    </form>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
 
@@ -92,6 +100,37 @@
     </div>
     {% endfor %}
   </div>
+
+  {# 完整自检结果：只有点过按钮才有。没点过就明说"没跑过"，
+     不让页面上四个绿勾被读成"测试也过了"。 #}
+  {% if deep %}
+  {% set health = deep.run.results.get('repo_health') %}
+  <h3>完整自检（{{ deep.at }} 跑过，用了 {{ deep.elapsed_s }} 秒）</h3>
+  <div class="daily-checkers" style="grid-template-columns:1fr">
+    <div class="daily-check {{ 'bad' if health and health['items'] else ('skip' if not health or health.error else '') }}">
+      <div class="daily-check-title">
+        {% if not health or health.error %}❌{% elif health['items'] %}⚠️{% else %}✅{% endif %}
+        单元测试 / 版本一致性 / 敏感信息 / 产物泄漏 / TODO / 工作区
+      </div>
+      <div class="daily-check-meta">
+        {% if not health %}
+          这次自检没有返回仓库健康结果。
+        {% elif health.error %}
+          出错：{{ health.error }}
+        {% elif health['items'] %}
+          发现 {{ health['items']|length }} 个问题，已并入下面的行动表。
+        {% else %}
+          六项全部正常。
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <p class="hint" style="margin:var(--space-3) 0">
+    还没有跑过完整自检。上面四项是秒级检查，<strong>不包含单元测试</strong>；
+    点「完整自检」才会真正跑一遍测试（约 9 秒）。
+  </p>
+  {% endif %}
 
   <h3>要动手的事（按重要性排）</h3>
   {% if run.merged %}
@@ -125,5 +164,29 @@
     <p class="daily-empty">今天没有必须做的事——适合补测试或打磨演示。</p>
     {% endif %}
   {% endif %}
+
+  {# 第四段：行业动态只放在行动表之后，位置本身就说明「看完要做的，再看外面」。 #}
+  <h3>行业动态（参考）</h3>
+  <p class="hint" style="margin:0 0 var(--space-2)">
+    这些是同行动态，只作参考，不会自动变成代码改动。
+  </p>
+  {% if intel and intel['items'] %}
+  <ul class="daily-intel">
+    {% for item in intel['items'] %}
+    <li>
+      <a href="{{ item.link }}" target="_blank" rel="noopener">{{ item.title }}</a>
+      <span class="intel-meta">
+        {{ item.source }}{% if item.why %} · {{ item.why }}{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if intel.mode == 'fallback' %}
+  <p class="hint" style="margin-top:0">模型这次没成功，以上是按规则挑出的条目（why 留空）。</p>
+  {% endif %}
+  {% else %}
+  <p class="daily-empty">（今天没有抓到行业动态）</p>
+  {% endif %}
+  <a class="btn secondary" href="{{ url_for('dev_intel_home') }}">打开行业动态页</a>
 </div>
 {% endblock %}

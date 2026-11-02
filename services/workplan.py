@@ -110,20 +110,39 @@ def sort_items(items: list[dict]) -> list[dict]:
     return result
 
 
-def run_all(root: str | Path | None = None) -> dict:
-    """并行跑全部检查器，返回 {generated_at, results, merged}。"""
+def run_all(
+    root: str | Path | None = None,
+    include_health: bool = False,
+    intel: dict | None = None,
+) -> dict:
+    """并行跑全部检查器，返回 {generated_at, results, merged, intel}。
+
+    include_health=True 时额外跑一次「仓库健康」：单元测试、版本一致性、敏感信息、
+    产物泄漏、TODO、工作区。它比那四个检查器慢得多（跑测试要好几秒），所以默认不开，
+    由控制台的「完整自检」按钮按需触发——既不能让每次启动都等 7 秒，
+    也不能让人看着四个绿勾就以为测试跑过了。
+
+    intel 是已经抓好的行业动态（services/intel 的 refresh/cached 结果）。它只被
+    原样带进返回值给 Markdown 用，不参与 merged——用户选的是「情报只作参考」，
+    行动表不能因为情报多出或少掉一条。
+    """
     base = Path(root) if root else DEFAULT_ROOT
-    workers = max(1, min(MAX_WORKERS, len(CHECKERS)))
+    checkers = list(CHECKERS)
+    if include_health:
+        from tools.checkers import repo_health  # noqa: F401
+        checkers.append(repo_health)
+
+    workers = max(1, min(MAX_WORKERS, len(checkers)))
 
     results: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(_execute, checker, base) for checker in CHECKERS]
+        futures = [pool.submit(_execute, checker, base) for checker in checkers]
         for future in futures:
             name, result = future.result()
             results[name] = result
 
     merged: list[dict] = []
-    for checker in CHECKERS:
+    for checker in checkers:
         name = _checker_name(checker)
         merged.extend(results.get(name, {}).get("items") or [])
 
@@ -131,6 +150,8 @@ def run_all(root: str | Path | None = None) -> dict:
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "results": results,
         "merged": sort_items(merged),
+        "deep": bool(include_health),
+        "intel": intel,
     }
 
 
@@ -178,6 +199,35 @@ def _health_lines(health: dict) -> list[str]:
         f"{git.get('untracked', 0)} 个未跟踪 |",
         "",
     ]
+
+
+def _intel_lines(intel) -> list[str]:
+    """行业动态只作参考，单独一节、不并入行动表。
+
+    没抓到也要保留这一节并写明「没有抓到」：省略会让人以为这一块不存在，
+    而开发者需要知道「今天是没网，还是我漏看了」。
+    """
+    lines = ["## 行业动态（参考，不产生代码改动）", ""]
+    items = (intel or {}).get("items") if isinstance(intel, dict) else None
+    if not items:
+        lines.append("（今天没有抓到行业动态）")
+    else:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            link = str(item.get("link") or "").strip()
+            # 标题里的 ] 不转义会把 Markdown 链接提前闭合。
+            escaped_title = title.replace("]", "\\]")
+            label = f"[{escaped_title}]({link})" if link else title
+            meta = str(item.get("source") or "").strip()
+            why = str(item.get("why") or "").strip()
+            suffix = " · ".join(part for part in (meta, why) if part)
+            lines.append(f"- {label}" + (f" —— {suffix}" if suffix else ""))
+    lines.append("")
+    return lines
 
 
 def render_markdown(run: dict) -> str:
@@ -251,13 +301,19 @@ def render_markdown(run: dict) -> str:
     else:
         lines.append("| — | — | 今天没有必须做的事——适合补测试或打磨演示。 | — | — | — |")
 
+    # 情报放在行动表之后：先看「要改什么」，再看「外面在发生什么」。
+    # 这一节不参与上面的排序，也不会把任何条目升成 P0/P1/P2。
+    lines.append("")
+    lines.extend(_intel_lines(run.get("intel")))
+
     lines += [
-        "",
         "## 说明",
         "",
         "本工单由 `services/workplan.py` 并行运行四个只读检查器生成："
-        "`docs_stale` / `slow_calls` / `privacy_wording` / `data_shape`。",
-        "零网络、零模型调用；CLI 入口是 `python tools/workplan.py`。",
+        "`docs_stale` / `slow_calls` / `privacy_wording` / `data_shape`；"
+        "这四个检查器零网络、零模型调用。",
+        "行业动态一节由开发者端单独抓取（公开求职/职场 RSS + 一次摘要模型调用），"
+        "只作参考，不产生代码改动。CLI 入口是 `python tools/workplan.py`。",
         "",
     ]
     return "\n".join(lines)

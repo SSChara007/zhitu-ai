@@ -5,7 +5,9 @@
 - 所有用户数据只保存在服务器内存（会话 dict）与临时目录（瞬时文件，处理完即删除），
   不落盘、不持久化、不收集身份信息。
 - 仅向你配置的模型服务（硅基流动，或 DeepSeek 官网 —— 见 config.PROVIDER）发起
-  语义分析调用，结果即为生成内容回传；不接第三方、无遥测。
+  语义分析调用，结果即为生成内容回传；不接第三方、无遥测。唯一的额外出站是
+  开发者端（--dev / ZT_DEV=1）的行业动态抓取（services/intel.py）：只拉公开求职
+  资讯源，不携带简历、JD 或任何本机数据；普通模式不加载该模块、不发请求。
 - 页面全局展示“AI 生成内容仅供参考，请人工复核”警示。
 
 本文件为「入口 + 装配」层（瘦身版）：
@@ -423,12 +425,41 @@ def _register_dev_console(app, deps=None) -> bool:
 
 _DEV_CONSOLE_ON = _register_dev_console(app, _APP_DEPS)
 
+def _intel_autofetch_enabled() -> bool:
+    """情报自动抓取的开关（默认开）。
+
+    自动化测试显式设 ZT_INTEL_AUTOFETCH=0：否则每个 ZT_DEV=1 的子进程都会
+    真的访问外网，违背「单测全部离线」的前提。
+    """
+    value = (os.environ.get("ZT_INTEL_AUTOFETCH") or "1").strip().lower()
+    return value not in ("0", "false", "no", "off")
+
+
+def _warm_intel() -> None:
+    """后台抓一次行业动态。失败只记日志——它不在任何页面的关键路径上。"""
+    try:
+        from services import intel
+
+        intel.refresh()
+    except Exception as exc:  # noqa: BLE001 —— 抓取失败不能让启动或页面受影响
+        app.logger.warning("行业动态抓取失败（不影响页面）：%s: %s", type(exc).__name__, exc)
+
+
 if config.DEV_MODE:
     # 开发者端启动即跑一遍只读检查器并缓存：打开 /__dev/daily 不必等按钮。
     # 这里不跑单测，只读 README/本机账本/模板，几十毫秒；dev 关闭时整段不执行。
     import web.opc
 
     web.opc.warm_daily()
+
+    # 第四段（采集）每天第一次启动时抓一次；refresh() 自带当天缓存判断，
+    # 所以同一天重启也不会重复联网。放后台线程：最坏 8 秒超时，绝不能拖住启动。
+    if _intel_autofetch_enabled():
+        threading.Thread(
+            target=_warm_intel,
+            name="intel-refresh",
+            daemon=True,
+        ).start()
 
 
 # ---------- 入口 ----------

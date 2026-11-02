@@ -310,6 +310,8 @@ def _run_app(code: str, *, dev: bool, data_dir: str):
     env.pop("ZT_DEV", None)
     env["ZT_DEV"] = "1" if dev else "0"
     env["ZT_HEADLESS"] = "1"
+    # 单测禁止真实外网：显式关掉开发者端启动时的情报抓取。
+    env["ZT_INTEL_AUTOFETCH"] = "0"
     env["ZT_DATA_DIR"] = data_dir
     return subprocess.run(
         [sys.executable, "-c", code],

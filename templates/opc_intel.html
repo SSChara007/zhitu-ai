@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}行业动态{% endblock %}
+{% block content %}
+<style>
+  /* 行业动态页：与其它开发者页面同一套 token；这里只加列表和来源状态两块。 */
+  .intel-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
+  }
+  .intel-head h2 { margin: 0; }
+  .intel-scope {
+    margin: var(--space-2) 0 var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid rgba(34,211,238,.45);
+    border-radius: var(--radius-md);
+    background: rgba(34,211,238,.08);
+    color: var(--primary-dark, #67e8f9);
+    font-size: var(--fs-sm);
+  }
+  .intel-flash {
+    padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    font-size: var(--fs-sm);
+  }
+  .intel-flash.ok { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.08); color: var(--primary-dark); }
+  .intel-flash.error { border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); color: #fca5a5; }
+  .intel-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4); }
+  .intel-status {
+    padding: var(--space-3); margin-bottom: var(--space-4);
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03); font-size: var(--fs-sm);
+  }
+  .intel-status .intel-line { color: var(--text-muted); line-height: 1.8; }
+  .intel-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+  .intel-source { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+  .intel-source.bad { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.08); color: #fca5a5; }
+  .intel-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+  .intel-card { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: rgba(255,255,255,.03); }
+  .intel-card a { font-weight: 700; color: var(--primary-dark, #67e8f9); text-decoration: none; }
+  .intel-card a:hover { text-decoration: underline; }
+  .intel-meta { margin-top: var(--space-1); color: var(--color-hint); font-size: var(--fs-xs); line-height: 1.7; }
+  .intel-empty { color: var(--color-hint); padding: var(--space-4) 0; line-height: 1.8; }
+  .intel-empty strong { color: var(--text); }
+</style>
+
+<div class="card">
+  <div class="intel-head">
+    <div>
+      <h2>📰 行业动态</h2>
+      <p class="hint" style="margin:6px 0 0">这些是同行动态，只作参考，不会自动变成代码改动。</p>
+    </div>
+    <p class="hint" style="margin:0;max-width:380px">
+      固定只抓求职/职场类公开源：面试技巧、简历、招聘趋势、求职市场。
+      不含技术圈与竞品，也不会把任何一条升成行动项。
+    </p>
+  </div>
+
+  <div class="intel-scope">
+    开发者端会抓取公开的行业信息源；不涉及你的简历、JD 或任何本地数据。
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% for category, message in messages %}
+    <div class="intel-flash {{ 'error' if category == 'error' else 'ok' }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% set stats = intel['source_stats'] if intel else [] %}
+  {% set failed = stats|rejectattr('ok')|list %}
+
+  <div class="intel-actions">
+    <form method="post" action="{{ url_for('dev_intel_refresh') }}">
+      <button type="submit" class="btn" data-loading="正在抓取…">重新抓取</button>
+    </form>
+    {% if stale %}
+    <form method="post" action="{{ url_for('dev_intel_refresh') }}">
+      <button type="submit" class="btn secondary">这是旧数据，重抓</button>
+    </form>
+    {% endif %}
+    <a class="btn secondary" href="{{ url_for('dev_daily_home') }}">← 每日工单</a>
+    <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+  </div>
+
+  {% if intel %}
+  <div class="intel-status">
+    <div class="intel-line">
+      抓取时间：{{ intel.fetched_at or '—' }}
+      · 模式：
+      {% if intel.mode == 'live' %}联网抓取 + 模型摘要
+      {% elif intel.mode == 'fallback' %}规则降级（模型未成功，保留规则结果）
+      {% elif intel.mode == 'off' %}未联网
+      {% else %}{{ intel.mode or '未知' }}{% endif %}
+      · 共 {{ intel['items']|length }} 条
+      {% if stale %} · <strong>这是旧数据（不是今天抓的）</strong>{% endif %}
+    </div>
+    {% if stats %}
+    <div class="intel-sources">
+      {% for source in stats %}
+      <div class="intel-source {{ '' if source.ok else 'bad' }}">
+        {{ '✅' if source.ok else '❌' }} {{ source.name }}
+        {% if source.ok %}· {{ source.count }} 条{% else %}· 失败：{{ source.error or '未知原因' }}{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if intel.mode == 'off' %}
+  <p class="intel-empty">
+    <strong>这次没有联网。</strong>没有向任何信息源发请求，所以也没有可显示的情报。
+    联网后点上面的「重新抓取」即可。
+  </p>
+  {% elif stats and failed|length == stats|length %}
+  <p class="intel-empty">
+    <strong>这次所有信息源都没抓到。</strong>可能没网、被网络环境拦截，或源站临时不可用；
+    每个源的具体原因见上面的状态卡。
+  </p>
+  {% endif %}
+
+  {% if intel['items'] %}
+    {% if intel.mode == 'fallback' %}
+    <p class="hint" style="margin:0 0 var(--space-2)">
+      模型这次没返回可用摘要，下面是按规则挑出的前 {{ intel['items']|length }} 条（why 留空）。
+      {% if intel.error %}<br>模型失败原因：{{ intel.error }}{% endif %}
+    </p>
+    {% endif %}
+  <ul class="intel-list">
+    {% for item in intel['items'] %}
+    <li class="intel-card">
+      <a href="{{ item.link }}" target="_blank" rel="noopener">{{ item.title }}</a>
+      <div class="intel-meta">
+        {{ item.source or '未知来源' }}{% if item.why %} · {{ item.why }}{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif intel.mode != 'off' and not (stats and failed|length == stats|length) %}
+  <p class="intel-empty">
+    <strong>这次没有可用的行业动态。</strong>信息源返回了内容，但规则筛选后没有留下条目；
+    可以稍后重抓，或检查本机 <code>intel_sources.json</code> 是否指向了可用的源。
+  </p>
+  {% endif %}
+  {% else %}
+  <p class="intel-empty">
+    <strong>还没有抓取过行业动态。</strong>
+    启动时会在后台抓一次（不阻塞页面）；也可以点上面的「重新抓取」现在抓一次。
+    如果刚启动，等几秒刷新即可。
+  </p>
+  {% endif %}
+</div>
+{% endblock %}
