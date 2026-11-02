@@ -8,7 +8,7 @@
 graph TD
   B["浏览器<br/>本地页面 + 原生表单"] --> T
 
-  subgraph PAGE["页面层 · templates/（18 个 Jinja2 模板）"]
+  subgraph PAGE["页面层 · templates/（23 个 Jinja2 模板）"]
     T["服务端渲染 HTML<br/>无前端框架、无打包步骤"]
   end
 
@@ -89,49 +89,49 @@ graph TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `app.py` | 343 | Flask 实例、`_APP_DEPS` 装配、内存会话与锁、模板全局变量、端口自检；不写路由业务 |
-| `config.py` | 176 | 版本号、服务商解析（硅基流动 / DeepSeek 官网）、超时与 TTL、`resource_path()`、本机 Key 读写 |
-| `llm.py` | 203 | OpenAI 兼容客户端；超时 / 重试 / 错误归一化 / JSON 兜底；同步与流式调用；唯一出站层 |
-| `thinking.py` | 188 | 异步任务状态机、阶段推进、看门狗（`MAX_TASK_SECONDS = 300`）、过期清理 |
-| `resume_parser.py` | 133 | PDF / DOCX / TXT 字节 → 文本 → 清洗；体积与长度上限；不写临时文件 |
-| `kb.py` | 113 | 本地知识库读取与提示词片段（简历硬伤 / JD 关键词 / 面试题） |
-| `routes_analyze.py` | 326 | `POST /api/analyze` 建后台任务，`GET /api/analyze/<task_id>` 轮询；把结果写回会话 |
+| `app.py` | 467 | Flask 实例、`_APP_DEPS` 装配、内存会话与锁、模板全局变量、端口自检；不写路由业务 |
+| `config.py` | 248 | 版本号、服务商解析（硅基流动 / DeepSeek 官网）、超时与 TTL、`resource_path()`、本机 Key 读写 |
+| `llm.py` | 315 | OpenAI 兼容客户端；超时 / 重试 / 错误归一化 / JSON 兜底；同步与流式调用；唯一出站层 |
+| `thinking.py` | 225 | 异步任务状态机、阶段推进、看门狗（`MAX_TASK_SECONDS = 300`）、过期清理 |
+| `resume_parser.py` | 157 | PDF / DOCX / TXT 字节 → 文本 → 清洗；体积与长度上限；不写临时文件 |
+| `kb.py` | 141 | 本地知识库读取与提示词片段（简历硬伤 / JD 关键词 / 面试题） |
+| `routes_analyze.py` | 459 | `POST /api/analyze` 建后台任务，`GET /api/analyze/<task_id>` 轮询；把结果写回会话 |
 
 ### 4.2 控制器层 `web/`
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `web/__init__.py` | 5 | 路由包边界；只声明“包内禁止反向导入 app” |
-| `web/home.py` | 67 | `/`、`/health`、`/progress`：首页、连通性自检、五步进度回看 |
-| `web/resume.py` | 310 | 上传 / 粘贴 / 内存解析、结构化抽取、问卷式生成、优化、TXT/DOCX/PDF 下载 |
-| `web/flow.py` | 177 | 诊断结果页、JD 输入与匹配、优化结果页 |
-| `web/interview.py` | 345 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
-| `web/report.py` | 190 | 报告页逐题深度训练、按需范文、Word/PDF 导出（含 SSE 接口） |
-| `web/trainer.py` | 202 | 训练场：选题、单题作答、跳过、看示范、再来一遍 / 换一题 |
-| `web/system.py` | 116 | 会话重置、网页设置 / 重置 API Key、知识库可视化 CRUD |
-| `web/common.py` | 78 | 依赖解包、岗位名提取、轨迹安全写入、SSE 帧、附件响应 |
+| `web/__init__.py` | 6 | 路由包边界；只声明“包内禁止反向导入 app” |
+| `web/home.py` | 81 | `/`、`/health`、`/progress`：首页、连通性自检、五步进度回看 |
+| `web/resume.py` | 309 | 上传 / 粘贴 / 内存解析、结构化抽取、问卷式生成、优化、TXT/DOCX/PDF 下载 |
+| `web/flow.py` | 189 | 诊断结果页、JD 输入与匹配、优化结果页 |
+| `web/interview.py` | 423 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
+| `web/report.py` | 235 | 报告页逐题深度训练、按需范文、Word/PDF 导出（含 SSE 接口） |
+| `web/trainer.py` | 229 | 训练场：选题、单题作答、跳过、看示范、再来一遍 / 换一题 |
+| `web/system.py` | 291 | 会话重置、网页设置 / 重置 API Key、知识库可视化 CRUD |
+| `web/common.py` | 103 | 依赖解包、岗位名提取、轨迹安全写入、SSE 帧、附件响应 |
 
 ### 4.3 领域层 `services/`
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
 | `services/__init__.py` | 1 | 包标记 |
-| `services/interview.py` | 409 | 出题、评估、追问判定、深度训练回复、按需范文；面试相关 LLM 编排 |
-| `services/interview_flow.py` | 159 | 面试逐题状态机：首答 / 追问 / 跳过 / 推进 / 模式上限 |
-| `services/question_bank.py` | 366 | 题库加载、骨架选择、模型个性化改写、长度/黑名单校验、重试与骨架兜底、`{keywords}` 填充 |
-| `services/viz.py` | 391 | 纯函数生成内联 SVG：分数条、简历健康卡、追问时间线；不调模型 |
-| `services/report_actions.py` | 166 | 从报告规则推导恰好 3 条“下一步”：最低分题、共性短板、提升方向 |
-| `services/trainer.py` | 143 | 训练场单题状态机，状态只写 `data["trainer"]` |
-| `services/diagnosis.py` | 72 | 简历诊断：评分 + 问题清单 |
-| `services/matching.py` | 53 | 简历 × JD 匹配：匹配度、缺失关键词、改进方向 |
-| `services/optimize.py` | 31 | 一键改写关键段落（不缓存） |
-| `services/build_resume.py` | 42 | 问卷式问答 → 规范文本简历 |
-| `services/extract.py` | 99 | 简历纯文本 → 结构化 JSON |
-| `services/export.py` | 176 | 优化稿 / 评估报告 → DOCX / PDF；只读会话，不调模型 |
-| `services/cache_util.py` | 82 | 会话级 LLM 缓存：判定型 action、sha256 键、单会话 32 条、`drop_sid()` |
-| `services/session_keys.py` | 63 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
-| `services/schema.py` | 64 | 模型输出的类型收敛工具，所有函数都不抛异常 |
-| `services/kb_admin.py` | 232 | `knowledge_base/*.json` 的 CRUD、排序、字段校验与就地写回 |
+| `services/interview.py` | 518 | 出题、评估、追问判定、深度训练回复、按需范文；面试相关 LLM 编排 |
+| `services/interview_flow.py` | 198 | 面试逐题状态机：首答 / 追问 / 跳过 / 推进 / 模式上限 |
+| `services/question_bank.py` | 494 | 题库加载、骨架选择、模型个性化改写、长度/黑名单校验、重试与骨架兜底、`{keywords}` 填充 |
+| `services/viz.py` | 454 | 纯函数生成内联 SVG：分数条、简历健康卡、追问时间线；不调模型 |
+| `services/report_actions.py` | 203 | 从报告规则推导恰好 3 条“下一步”：最低分题、共性短板、提升方向 |
+| `services/trainer.py` | 181 | 训练场单题状态机，状态只写 `data["trainer"]` |
+| `services/diagnosis.py` | 83 | 简历诊断：评分 + 问题清单 |
+| `services/matching.py` | 59 | 简历 × JD 匹配：匹配度、缺失关键词、改进方向 |
+| `services/optimize.py` | 35 | 一键改写关键段落（不缓存） |
+| `services/build_resume.py` | 49 | 问卷式问答 → 规范文本简历 |
+| `services/extract.py` | 114 | 简历纯文本 → 结构化 JSON |
+| `services/export.py` | 193 | 优化稿 / 评估报告 → DOCX / PDF；只读会话，不调模型 |
+| `services/cache_util.py` | 106 | 会话级 LLM 缓存：判定型 action、sha256 键、单会话 32 条、`drop_sid()` |
+| `services/session_keys.py` | 72 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
+| `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
+| `services/kb_admin.py` | 654 | `knowledge_base/*.json` 的 CRUD、排序、字段校验与就地写回 |
 
 > 根目录的 `kb.py` 是“读取知识库并拼提示词”的运行时工具，不属于 `services/`；`services/kb_admin.py` 只负责 `/kb` 页面的编辑写回。
 
@@ -139,36 +139,36 @@ graph TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `store/__init__.py` | 6 | 数据层边界：路径、原子写、复盘、轨迹四件事 |
-| `store/paths.py` | 27 | `%USERPROFILE%/.zhitu_ai/` 路径；`ZT_DATA_DIR` 覆盖 |
-| `store/jsonfile.py` | 25 | 容错读 + `.tmp` → `os.replace` 原子写 |
-| `store/history.py` | 82 | 面试复盘：默认不写、最多 20 条、字段白名单 |
-| `store/trail.py` | 79 | 分数轨迹：最多 500 点、按天聚合、独立清空 |
+| `store/__init__.py` | 7 | 数据层边界：路径、原子写、复盘、轨迹四件事 |
+| `store/paths.py` | 46 | `%USERPROFILE%/.zhitu_ai/` 路径；`ZT_DATA_DIR` 覆盖 |
+| `store/jsonfile.py` | 30 | 容错读 + `.tmp` → `os.replace` 原子写 |
+| `store/history.py` | 104 | 面试复盘：默认不写、最多 20 条、字段白名单 |
+| `store/trail.py` | 173 | 分数轨迹：最多 500 点、按天聚合、独立清空 |
 
 ### 4.5 页面层 `templates/` 与静态资源
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `templates/base.html` | 360 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本 |
-| `templates/index.html` | 142 | 首页：求职头条轮播、双入口、无 Key 引导 |
-| `templates/upload.html` | 53 | 上传 / 粘贴简历 |
-| `templates/resume_view.html` | 98 | 结构化简历查看与手工修正 |
-| `templates/build.html` | 32 | 问卷式简历生成表单 |
-| `templates/build_result.html` | 20 | 问卷生成的简历结果 |
-| `templates/jd.html` | 43 | 粘贴岗位 JD |
-| `templates/diagnosis.html` | 43 | 诊断结果 |
-| `templates/match_result.html` | 46 | 岗位匹配结果 |
-| `templates/interview.html` | 149 | 逐题面试：回答、追问、跳过、模式切换 |
-| `templates/report.html` | 299 | 评估报告：三动作、逐题点评、深度训练、保存到本机 |
-| `templates/optimized.html` | 22 | 优化后的简历 |
-| `templates/train.html` | 205 | 训练场单题页 |
-| `templates/history.html` | 132 | 面试复盘 + 分数轨迹 + 删除入口 |
-| `templates/progress.html` | 33 | 五步进度时间线 |
-| `templates/kb_admin.html` | 342 | 知识库可视化编辑 |
+| `templates/base.html` | 381 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本 |
+| `templates/index.html` | 170 | 首页：求职头条轮播、双入口、无 Key 引导 |
+| `templates/upload.html` | 58 | 上传 / 粘贴简历 |
+| `templates/resume_view.html` | 108 | 结构化简历查看与手工修正 |
+| `templates/build.html` | 41 | 问卷式简历生成表单 |
+| `templates/build_result.html` | 24 | 问卷生成的简历结果 |
+| `templates/jd.html` | 48 | 粘贴岗位 JD |
+| `templates/diagnosis.html` | 48 | 诊断结果 |
+| `templates/match_result.html` | 57 | 岗位匹配结果 |
+| `templates/interview.html` | 160 | 逐题面试：回答、追问、跳过、模式切换 |
+| `templates/report.html` | 314 | 评估报告：三动作、逐题点评、深度训练、保存到本机 |
+| `templates/optimized.html` | 27 | 优化后的简历 |
+| `templates/train.html` | 223 | 训练场单题页 |
+| `templates/history.html` | 141 | 面试复盘 + 分数轨迹 + 删除入口 |
+| `templates/progress.html` | 36 | 五步进度时间线 |
+| `templates/kb_admin.html` | 367 | 知识库可视化编辑 |
 | `templates/health.html` | 10 | 模型连通性自检 |
 | `templates/error.html` | 10 | 404 / 500 错误页 |
-| `static/css/style.css` | 1439 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
-| `static/js/scene.js` | 183 | 首页背景互动层；无第三方依赖 |
+| `static/css/style.css` | 1509 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
+| `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
 
 ## 五、数据落盘位置
 
@@ -202,4 +202,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（37 个文件 / 433 条）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（40 个文件 / 463 条）。

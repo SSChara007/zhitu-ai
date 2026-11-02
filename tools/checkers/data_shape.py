@@ -128,7 +128,7 @@ def _history_items(path: Path, root: Path) -> list[dict]:
                 "title": "history.json 无法读取",
                 "detail": f"{path}：{error}。复盘页会按「没有历史」处理。",
                 "files": [str(path)],
-                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/trail.json');d=json.load(open(p));print(len(d), sum(1 for x in d if not x.get('app_version')))\"",
+                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/history.json');d=json.load(open(p));print(len(d), '条记录')\"",
             }
         ]
     if not isinstance(data, list):
@@ -137,7 +137,7 @@ def _history_items(path: Path, root: Path) -> list[dict]:
                 "title": "history.json 顶层不是列表",
                 "detail": f"{path} 的顶层是 {type(data).__name__}，读取层会丢弃整份文件。",
                 "files": [str(path)],
-                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/trail.json');d=json.load(open(p));print(len(d), sum(1 for x in d if not x.get('app_version')))\"",
+                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/history.json');d=json.load(open(p));print(len(d), '条记录')\"",
             }
         ]
 
@@ -148,7 +148,7 @@ def _history_items(path: Path, root: Path) -> list[dict]:
                 "title": "history.json 条数超过上限",
                 "detail": f"{len(data)} 条 > {HISTORY_MAX} 条；读取层只用最近 {HISTORY_MAX} 条。",
                 "files": [str(path)],
-                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/trail.json');d=json.load(open(p));print(len(d), sum(1 for x in d if not x.get('app_version')))\"",
+                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/history.json');d=json.load(open(p));print(len(d), '条记录')\"",
             }
         )
 
@@ -183,7 +183,7 @@ def _history_items(path: Path, root: Path) -> list[dict]:
                 "title": "history.json 有字段不完整的记录",
                 "detail": f"{len(incomplete)}/{len(data)} 条不完整：{shown}{more}。",
                 "files": [str(path)],
-                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/trail.json');d=json.load(open(p));print(len(d), sum(1 for x in d if not x.get('app_version')))\"",
+                "verify": "python -c \"import json,os;p=os.path.expanduser('~/.zhitu_ai/history.json');d=json.load(open(p));print(len(d), '条记录')\"",
             }
         )
     return items

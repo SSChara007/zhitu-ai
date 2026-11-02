@@ -56,7 +56,10 @@ app_port = 5000
 
 
 def _new_session() -> dict:
-    return {"_created_at": time.time(), "data": {}}
+    now = time.time()
+    # _created_at 只用于诊断；TTL 判活必须看 _last_seen——用创建时间判活会把
+    # 正在用着的会话在第 30 分钟整点回收掉（旧实现的坑）。
+    return {"_created_at": now, "_last_seen": now, "data": {}}
 
 
 def _get_session() -> dict:
@@ -70,6 +73,9 @@ def _get_session() -> dict:
         if rec is None:
             rec = _new_session()
             _SESSIONS[sid] = rec
+        else:
+            # 只要还在用，就别让它过期：TTL 是「无活动 30 分钟」而不是「存在 30 分钟」。
+            rec["_last_seen"] = time.time()
         return rec["data"]
 
 
@@ -79,11 +85,18 @@ def _cleanup_expired():
     from services.cache_util import drop_sid
 
     now = time.time()
+    # 当前请求自己的会话一律不删：清理是"顺手回收"，不是"把正在用的也收拾掉"。
+    try:
+        current_sid = flask_session.get("sid")
+    except Exception:
+        current_sid = None
     with _SESSIONS_LOCK:
         expired = [
             sid
             for sid, rec in _SESSIONS.items()
-            if now - rec["_created_at"] > config.SESSION_TTL_SECONDS
+            if sid != current_sid
+            and now - (rec.get("_last_seen") or rec.get("_created_at") or now)
+            > config.SESSION_TTL_SECONDS
         ]
         for sid in expired:
             _SESSIONS.pop(sid, None)

@@ -29,6 +29,7 @@
   .daily-check { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: rgba(255,255,255,.03); }
   .daily-check-title { font-size: var(--fs-sm); font-weight: 700; }
   .daily-check-meta { font-size: var(--fs-xs); color: var(--color-hint); line-height: 1.7; }
+    .daily-check.skip { opacity: .72; border-style: dashed; }
   .daily-check.bad { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.08); }
   .daily-table td, .daily-table th { padding: var(--space-2) var(--space-3); vertical-align: top; }
   .daily-detail { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.7; }
@@ -72,14 +73,20 @@
   <h3 style="margin-top:0">检查了什么</h3>
   <div class="daily-checkers">
     {% for name, result in run.results.items() %}
-    <div class="daily-check {{ '' if result.ok else 'bad' }}">
+    {# 「没判定」要和「检查过没问题」区分开：前者是灰的 ⊘，不能给绿灯。 #}
+    {% set skipped = result.get('skipped') %}
+    <div class="daily-check {{ 'skip' if skipped else ('' if result.ok else 'bad') }}">
       <div class="daily-check-title">
-        {% if not result.ok %}❌{% elif result['items'] %}⚠️{% else %}✅{% endif %}
+        {% if not result.ok %}❌{% elif skipped %}⊘{% elif result['items'] %}⚠️{% else %}✅{% endif %}
         {{ result.title or name }}
       </div>
       <div class="daily-check-meta">
         {# 用中括号取键：result.items 会被 Jinja 解析成 dict.items 方法 #}
-        问题 {{ result['items']|length }} 条 · {{ result['elapsed_ms'] }} ms
+        {% if skipped %}
+          未判定：{{ skipped }}
+        {% else %}
+          问题 {{ result['items']|length }} 条 · {{ result['elapsed_ms'] }} ms
+        {% endif %}
         {% if result.error %}<br>错误：{{ result.error }}{% endif %}
       </div>
     </div>
@@ -111,7 +118,12 @@
     </tbody>
   </table>
   {% else %}
-  <p class="daily-empty">今天没有必须做的事——适合补测试或打磨演示。</p>
+  {% set skipped_count = run.results.values()|selectattr('skipped')|list|length %}
+    {% if skipped_count %}
+    <p class="daily-empty">暂时没有必须做的事。但有 {{ skipped_count }} 项因为数据不足没判定（见上面的 ⊘），别当成"没问题"。</p>
+    {% else %}
+    <p class="daily-empty">今天没有必须做的事——适合补测试或打磨演示。</p>
+    {% endif %}
   {% endif %}
 </div>
 {% endblock %}

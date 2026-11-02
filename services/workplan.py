@@ -64,8 +64,14 @@ def _execute(checker, root: Path) -> tuple[str, dict]:
         raw_items = checker.run(root)
         if raw_items is None:
             raw_items = []
+        # 检查器可以返回 {"items": [...], "skipped": "原因"}，表示"样本不足，这次没判定"。
+        # 这种不能被当成"没问题"——页面要显示"未判定"，否则会给出错误的安心感。
+        skipped = ""
+        if isinstance(raw_items, dict):
+            skipped = str(raw_items.get("skipped") or "")
+            raw_items = raw_items.get("items") or []
         if not isinstance(raw_items, list):
-            raise TypeError(f"run() 应返回 list，实际是 {type(raw_items).__name__}")
+            raise TypeError(f"run() 应返回 list 或 dict，实际是 {type(raw_items).__name__}")
         items = [
             normalized
             for normalized in (_normalize_item(item, checker) for item in raw_items)
@@ -75,6 +81,7 @@ def _execute(checker, root: Path) -> tuple[str, dict]:
             "title": str(getattr(checker, "TITLE", "") or name),
             "ok": True,
             "items": items,
+            "skipped": skipped,
             "elapsed_ms": int((time.perf_counter() - started) * 1000),
             "error": "",
         }
@@ -83,6 +90,7 @@ def _execute(checker, root: Path) -> tuple[str, dict]:
             "title": str(getattr(checker, "TITLE", "") or name),
             "ok": False,
             "items": [],
+            "skipped": "",
             "elapsed_ms": int((time.perf_counter() - started) * 1000),
             "error": f"{type(exc).__name__}: {exc}",
         }

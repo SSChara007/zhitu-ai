@@ -137,7 +137,10 @@ class TestSlowCalls(CheckerCase):
         self.assertEqual(slow_calls.run(self.root), [])
 
     def test_missing_runlog_is_clean(self):
-        self.assertEqual(slow_calls.run(self.root), [])
+        """没有账本 = 没有样本；必须显式声明「未判定」，不能返回空列表装成没问题。"""
+        result = slow_calls.run(self.root)
+        self.assertEqual(result["items"], [])
+        self.assertIn("不判定", result["skipped"])
 
 
 class TestPrivacyWording(CheckerCase):

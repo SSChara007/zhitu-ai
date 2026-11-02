@@ -54,7 +54,9 @@ def run(root: Path) -> list[dict]:
     calls = _recent_calls(path)
     if len(calls) < MIN_SAMPLES:
         # 样本不足就不下结论：1 条 16 秒的冷启动不代表"模型变慢了"。
-        return []
+        # 但也不能返回空列表假装"检查过了没问题"——那会给出错误的安心感，
+        # 所以显式声明"这次没判定"，页面上会显示成灰色的"未判定"。
+        return {"items": [], "skipped": f"只有 {len(calls)} 条调用记录，少于 {MIN_SAMPLES} 条，这次不判定"}
 
     durations = [max(0, int(row.get("duration_ms") or 0)) for row in calls]
     failures = sum(1 for row in calls if row.get("ok") is False)
