@@ -199,6 +199,8 @@
       // 异步思考流：拦截提交
       e.preventDefault();
       btn.disabled = true;
+      // 记住原始文案：任何一步出错都要能把按钮恢复，绝不能让用户对着灰按钮发呆。
+      if (!btn.dataset.origin) btn.dataset.origin = btn.textContent || btn.value || '';
       var action = form.getAttribute('data-action') || ''; // 后端识别用
       var loadingTxt = btn.getAttribute('data-loading') || '正在启动 AI 分析…';
       btn.dataset.origin = btn.textContent || btn.value;
@@ -225,7 +227,20 @@
           '<span data-role="t-expect">预计 10 秒</span></div>' +
         '<div data-role="lines"></div>';
       // 位置：插到提交按钮正上方（紧挨按钮），用户点击后视线不用上翻就能看到滚动效果。
-      form.insertBefore(panel, btn);
+      //
+      // 注意必须插到按钮的「父节点」里，不能假定按钮是 form 的直接子元素：
+      // 上传页把提交按钮包进了一个 flex 容器做排版，直接 form.insertBefore(panel, btn)
+      // 会抛 NotFoundError —— 结果就是按钮变成"正在启动…"再也没下文，
+      // 连请求都没发出去。这类排版改动今后不该再把提交链路弄挂。
+      try {
+        // 从按钮往上找到"直接挂在 form 下的那层"，把面板插在它前面：
+        // 上传页的按钮被包在 flex 行里，插进那一行会让面板被挤成一个小方块。
+        var host = btn;
+        while (host.parentNode && host.parentNode !== form) host = host.parentNode;
+        (host.parentNode || form).insertBefore(panel, host);
+      } catch (err) {
+        try { form.appendChild(panel); } catch (e2) { /* 面板显示不了也要继续发请求 */ }
+      }
 
       // 等待期给「真信息」：已用时 + 预计时长。用户最怕的是不知道还要等多久；
       // 与其一直转圈，不如先给一个数字，超时了再改口——别让进度条假装还在预期内。
