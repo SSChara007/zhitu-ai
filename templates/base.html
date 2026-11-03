@@ -25,7 +25,20 @@
   <div class="notice-bar">
     <span class="notice-dot"></span>
     <strong>隐私与合规说明</strong>
-    <span>本工具不运营服务器、不存储你的数据（输入存于内存与临时文件，处理完即删）。简历与 JD 正文会发送给你配置的 AI 服务做分析，未做脱敏。AI 生成内容仅供参考，请人工复核后再使用。</span>
+    {# 一行说结论，细节收起来。
+       以前这句写的是"不存储你的数据"，但本机确实会写 history.json（勾选保存时
+       存问题与回答原文）和分数轨迹——话说满了，评委一问就要改口。
+       现在按"默认怎样 / 你主动保存了什么 / 发给了谁"分开说。 #}
+    <span class="notice-summary">默认不落盘 · 正文会发给你的 AI 服务 · AI 内容仅供参考</span>
+    <details class="notice-more">
+      <summary>展开说明</summary>
+      <div class="notice-more-body">
+        <p><strong>发送给谁</strong>：简历与 JD 正文会发送给你配置的 AI 服务做分析（DeepSeek 官网 / 硅基流动 / 你指定的其它平台），未做脱敏。</p>
+        <p><strong>默认存哪</strong>：不落盘，只在本次运行的内存里；关掉浏览器或退出程序就会清空。</p>
+        <p><strong>什么会留在本机</strong>：面试报告页勾选「保存到本机」后，问题与你的回答原文会存进本机文件，方便之后回看自己的回答；分数轨迹只记录分数和时间，不含正文。两份记录都可以随时一键清空。</p>
+        <p><strong>关于生成内容</strong>：AI 输出仅供参考，请人工复核后再用于投递。</p>
+      </div>
+    </details>
     {% if has_api_key %}
     <span class="notice-actions"><a href="{{ url_for('api_key_reset') }}" class="notice-link">重置 API Key</a></span>
     {% endif %}
