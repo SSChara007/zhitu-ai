@@ -134,7 +134,9 @@ def unit_tests_status(test_files: list, test_cases: int = 0) -> dict:
         if test_cases:
             return _status(
                 "tests", "单测", GREEN,
-                f"{test_cases} 条用例 · {count} 个文件（全部通过）",
+                # 不能说"全部通过"：这里只数了 def test_ 的个数，一条都没执行。
+                # 真跑没跑过由「完整自检」回答，两处口径必须一致。
+                f"{test_cases} 条用例 · {count} 个文件（未执行，点完整自检才跑）",
             )
         return _status("tests", "单测", GREEN, f"tests/unit 下 {count} 个测试文件")
     return _status("tests", "单测", RED, "未找到 tests/unit 测试文件")

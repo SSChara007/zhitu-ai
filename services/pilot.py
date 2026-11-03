@@ -603,10 +603,11 @@ def summary() -> dict:
 
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        # 本机永远算一个来源（即使还没有轨迹），导入来源按事件里出现过的 id 去重。
+        # 来源计数只算"真的产生过事件的人"。本机以前永远记 1，
+        # 于是 0 条事件时页面显示"1 个人在用"——把 0 说成了 1。
         "sources": {
-            "total": 1 + len(imported_sources),
-            "self": 1,
+            "total": (1 if events else 0) + len(imported_sources),
+            "self": 1 if events else 0,
             "imported": len(imported_sources),
         },
         "events": {

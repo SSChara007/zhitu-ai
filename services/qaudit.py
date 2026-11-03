@@ -251,7 +251,10 @@ def aggregate() -> dict:
     bank_ids = [s.get("id") for s in bank if s.get("id")]
     if not bank_ids:
         bank_ids = sorted(selected)
-    never_selected = [qid for qid in bank_ids if qid not in selected]
+    # 一次出题记录都没有时，"从没用上的题"不是结论而是废话：
+    # 那时每道题当然都没用过，页面却会写成"题库标签可能和你的岗位不搭"，
+    # 等于在空数据上下诊断。没有样本就返回空列表，页面自己说明"还没有记录"。
+    never_selected = [qid for qid in bank_ids if qid not in selected] if q_rows else []
 
     skeleton_rows = []
     for skeleton in bank or [{"id": qid} for qid in bank_ids]:
