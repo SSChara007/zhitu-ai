@@ -85,6 +85,22 @@ def register(app, deps=None):
                 qaudit.record_questions(collect)
             except Exception:
                 pass
+        # 题目没变、而且用户已经在答：这是"回来继续答"，不是"重新开始"。
+        # 以前无条件重置 state → 从进度页点「去模拟面试」转一圈，
+        # 已答的题全被清空，用户看到的是"我刚才写的没了"。
+        existing = data.get("questions")
+        in_progress = (
+            isinstance(existing, list) and existing
+            and [q.get("q") for q in existing if isinstance(q, dict)] == [q.get("q") for q in questions if isinstance(q, dict)]
+            and isinstance(data.get("interview_state"), dict)
+            and (data["interview_state"].get("exchanges") or data.get("answers"))
+            and not data.get("report")
+        )
+        if in_progress:
+            # 只补上可能缺失的题目，保留答题状态
+            data["questions"] = questions
+            data.setdefault("followup_mode", "deep")
+            return redirect(url_for("interview_play"))
         data["questions"] = questions
         data["interview_state"] = init_state(questions)  # 逐题对话状态初始化
         # 模式是会话级偏好：用户切过就一直沿用，没切过默认深度追问。
@@ -392,6 +408,22 @@ def register(app, deps=None):
 
         return stream_response(gen)
 
+    def _normalize_report(report) -> dict:
+        """把会话里的报告收敛成模板能安全消费的形状。
+
+        不追求"修复"数据，只保证不崩：per_question 必须是"字典列表"，
+        其余字段缺就补空。
+        """
+        from services.schema import as_list_of_dict
+
+        if not isinstance(report, dict):
+            report = {}
+        out = dict(report)
+        out["per_question"] = as_list_of_dict(out.get("per_question"))
+        if not isinstance(out.get("summary"), str):
+            out["summary"] = ""
+        return out
+
     @app.route("/interview")
     def interview_result():
         """回溯：查看已完成的面试评估报告（未评估则提示先进入面试）。"""
@@ -399,7 +431,10 @@ def register(app, deps=None):
         if data.get("report"):
             questions = data.get("questions", [])
             exchanges = (data.get("interview_state") or {}).get("exchanges") or []
-            report = data.get("report")
+            # 报告页直接遍历 per_question 并读取每条的 score：会话里的数据一旦畸形
+            # （旧版本遗留、手工改过、写入中断），模板会 500。
+            # 在这里收敛成"列表 of 字典"，页面永远有一份能渲染的数据。
+            report = _normalize_report(data.get("report"))
             return render_template(
                 "report.html",
                 report=report,

@@ -150,8 +150,9 @@ def clear_api_key() -> bool:
             cfg = json.load(f)
     except Exception:
         cfg = {}
-    if not cfg.get("api_key"):
-        return False
+    # 配置里没有 Key 不代表"不用重置"：Key 可能来自环境变量，用户点重置
+    # 的意思就是"不要再用了"。这种情况下也要写下 api_key_reset 标记，
+    # 否则会走到"没删掉，请手动删除 config.json"——而那个文件里根本没有 Key。
     cfg.pop("api_key", None)
     # 只删文件里的 Key 不够：机器上如果还留着 DEEPSEEK_API_KEY 环境变量，
     # 下一次解析会立刻回落到它，首页继续显示「已配置」，用户看到的现象就是

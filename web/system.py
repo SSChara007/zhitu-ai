@@ -328,15 +328,32 @@ def register(app, deps=None):
         治的是「填完不知道对不对」：Key 与服务商选错时，只有真正发一次请求才会
         暴露 401；让用户在保存前就能看到可读原因，而不是保存后点进功能页才失败。
         """
-        # 表单值优先，允许「粘贴 Key → 先测 → 再保存」；单独 POST（不带表单）
-        # 也能工作，此时读取当前生效配置。
-        tested_key = request.form.get("api_key", "").strip() or config.SILICONFLOW_API_KEY
+        # 表单值优先，允许「粘贴 Key → 先测 → 再保存」。
+        form_key = request.form.get("api_key", "").strip()
         base_url = (request.form.get("base_url") or "").strip()
         model = (request.form.get("model") or "").strip()
         fallback = config.PROVIDER if config.PROVIDER in config.PROVIDER_DEFAULTS else "siliconflow"
         provider = (request.form.get("provider") or "").strip().lower() or fallback
         if provider not in config.PROVIDER_DEFAULTS:
             provider = fallback
+        if not form_key:
+            # Key 留空却换了平台/地址：绝不能拿"已保存的那把 Key"去连新地址。
+            # 那等于把用户的密钥发给另一家服务商——与界面上「Key 不会被依次发给
+            # 多家服务商」的承诺直接冲突。只在"测当前这份配置"时才允许回落。
+            same_target = (
+                provider == config.PROVIDER
+                and (not base_url or base_url.rstrip("/") == (config.SILICONFLOW_BASE_URL or "").rstrip("/"))
+                and (not model or model == config.MODEL_NAME)
+            )
+            if not same_target:
+                return _flash_redirect(
+                    "换平台或换地址时要把 Key 也填上，否则没法测——"
+                    "已保存的 Key 不会被发到新地址去试。",
+                    "index",
+                    category="error",
+                    setup=1,
+                )
+        tested_key = form_key or config.SILICONFLOW_API_KEY
         ok, message = _probe_connection(tested_key, provider, base_url, model)
         # custom 测失败时要让用户回到能改地址/模型的那一屏，否则提示完
         # 「地址填错了」却把表单收起来，用户无处可改。

@@ -58,7 +58,7 @@
 
   <h3>逐题点评</h3>
   <div class="qa-grid">
-    {% for p in report.per_question %}
+    {% for p in (report.per_question or []) %}
     {% set pid = p.id %}
     {% set scq = (p.score | int) if p.score is not none else none %}
     {% if scq is not none and scq >= 70 %}{% set qcls = 'good' %}

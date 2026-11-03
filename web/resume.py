@@ -140,9 +140,13 @@ def register(app, deps=None):
             )
         data["trunc_note"] = trunc_note(len(raw_text))
 
+        # 同一份简历重复上传/粘贴（复制粘贴两遍、刷新后再点一次）不该清空已有结果：
+        # 内容没变就不是"换了简历"。
+        unchanged = raw_text.strip() == (data.get("resume_plain") or data.get("resume_raw") or "").strip()
         data["resume_raw"] = raw_text
-        # 换了简历：结构化、诊断、JD 匹配、面试报告等全部下游结果都失效
-        invalidate(data, "resume", sid=flask_session.get("sid"))
+        if not unchanged:
+            # 换了简历：结构化、诊断、JD 匹配、面试报告等全部下游结果都失效
+            invalidate(data, "resume", sid=flask_session.get("sid"))
         # 真正写进会话之后才记成功：早退路径已经各记了一行失败，不会重复。
         _record_upload(started, ok=True, source=upload_source)
 
@@ -199,10 +203,15 @@ def register(app, deps=None):
         # 回溯页对 structured 缺失有兜底，会直接展示编辑后的全文。
         if not edited:
             return _flash_redirect("修改后的简历不能为空。", "resume_extract")
+        # 内容没变就别当"改了简历"处理：用户可能只是再点一次「保存并去诊断」，
+        # 而无条件 invalidate 会把诊断/匹配/面试/报告整套删掉——他什么都没改，
+        # 回来发现结果全没了。
+        unchanged = edited.strip() == (data.get("resume_plain") or "").strip()
         data["resume_plain"] = edited
         data["resume_raw"] = edited
-        # 人工改了简历正文，与重新上传同等对待：旧诊断/匹配/面试报告不能继续沿用
-        invalidate(data, "resume", sid=flask_session.get("sid"))
+        if not unchanged:
+            # 人工改了简历正文，与重新上传同等对待：旧结果不能继续沿用
+            invalidate(data, "resume", sid=flask_session.get("sid"))
         return redirect(url_for("step_diagnosis"))
 
     # ---------- 提问式简历生成（从零生成，纯文本，不调用语音） ----------

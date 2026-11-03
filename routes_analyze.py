@@ -183,11 +183,15 @@ def register(app, deps=None):
         # 只有整段 textarea）才退回 resume_text 保持兼容。
         edited = assemble_resume_text(form or {}) or (form or {}).get("resume_text", "").strip()
         if edited:
+            # 同同步路径：只有正文真的变了才作废旧结果，否则"原样再保存一次"
+            # 会把用户已有的诊断/面试/报告全部清空。
+            unchanged = edited.strip() == (data.get("resume_plain") or "").strip()
             data["resume_plain"] = edited
             data["resume_raw"] = edited
-            # 改了简历正文：旧诊断/匹配/题目/报告/训练/范文全部失效。同步路由
-            # 一直这么做，异步此前漏了 → 「改了简历但旧报告还在」。
-            _invalidate_after_resume(data, sid=sid)
+            if not unchanged:
+                # 改了简历正文：旧诊断/匹配/题目/报告/训练/范文全部失效。同步路由
+                # 一直这么做，异步此前漏了 → 「改了简历但旧报告还在」。
+                _invalidate_after_resume(data, sid=sid)
         plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
         if not plain:
             raise LLMError("请先上传简历。", kind="error")
