@@ -1967,3 +1967,12 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .notice-more-body p { margin: 0 0 6px; }
 .notice-more-body p:last-child { margin-bottom: 0; }
 .notice-more-body strong { color: #fff; }
+
+/* 页脚反馈入口：低调但不藏，每一页都能点到。 */
+.footer-feedback {
+  display: inline-block; margin-left: 12px; padding: 2px 10px;
+  border-radius: 999px; font-size: 12.5px; text-decoration: none;
+  color: var(--primary-dark, #67e8f9);
+  border: 1px solid rgba(34, 211, 238, .35);
+}
+.footer-feedback:hover { border-color: rgba(34, 211, 238, .7); background: rgba(34, 211, 238, .10); }

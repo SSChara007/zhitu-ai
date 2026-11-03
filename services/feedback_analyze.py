@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+"""反馈分析：一个按钮，两件事。
+
+为什么要手动触发（而不是挂进每日流水线）：
+自查阶段的检查器必须是"只读盘、不调模型、结果确定"的——流水线每次跑都要
+3 秒出结果，把一次模型调用塞进去会让它变成 10-20 秒且有波动，演示时很危险。
+所以这里是独立动作：人工按一次，结果写回记录，流水线只读结果。
+
+同时产出两样东西：
+1. 每条 bug 的严重度判定（阻塞 / 一般），写回该条 JSON —— 这是它能进工单的依据；
+2. 一份优化建议的可行性报告（Markdown），落在 opc_reports/suggestions_YYYYMMDD.md。
+
+失败时**保留上一次的判定**，只标注"本次未完成"：清空会让此前确认过的结论丢失，
+而规则兜底会让"没分析"看起来像"分析过了"——这个坑踩过（空数据给结论）。
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+
+import config
+from store import feedback, paths
+
+# 一次送进模型的条数上限：太多了模型会开始敷衍，也拖长等待。
+BATCH = 12
+
+
+def _llm():
+    from llm import chat
+
+    return chat
+
+
+def _extract_json(text: str):
+    from llm import extract_json
+
+    return extract_json(text)
+
+
+def _system_for_classify() -> str:
+    return (
+        "你是软件缺陷分诊助手。给你一批用户提交的问题描述，判断每条的严重程度。\n"
+        "只输出 JSON，不要解释、不要 Markdown 代码块。格式：\n"
+        '{"items":[{"id":"B-20260101-01","severity":"阻塞","reason":"一句话依据"}]}\n'
+        "severity 只能是「阻塞」或「一般」。\n"
+        "阻塞 = 主流程走不下去（页面报错、按钮无反应、卡死、结果明显错误）；\n"
+        "一般 = 能用但体验差（文案不清、样式错位、提示不明显）；\n"
+        "看不清就判「一般」并在 reason 里说明依据不足。"
+    )
+
+
+def classify_bugs(items: list[dict]) -> dict:
+    """给未分析的 bug 判定严重度；返回 {ok, judged, error}。"""
+    if not items:
+        return {"ok": True, "judged": 0, "error": ""}
+    payload = [
+        {"id": row["id"], "page": row.get("page", ""), "title": row.get("title", ""),
+         "detail": (row.get("detail") or "")[:400]}
+        for row in items[:BATCH]
+    ]
+    try:
+        chat = _llm()
+        raw = chat(
+            _system_for_classify(),
+            "以下是待判定记录：\n" + json.dumps(payload, ensure_ascii=False),
+            temperature=0,
+        )
+        data = _extract_json(raw)
+    except Exception as exc:  # noqa: BLE001 —— 分析失败不该让页面 500
+        return {"ok": False, "judged": 0, "error": str(exc)[:160]}
+
+    judged = 0
+    for entry in (data or {}).get("items") or []:
+        item_id = str(entry.get("id") or "")
+        severity = str(entry.get("severity") or "")
+        if not item_id:
+            continue
+        feedback.mark_analyzed(item_id, severity, str(entry.get("reason") or ""))
+        judged += 1
+    return {"ok": True, "judged": judged, "error": ""}
+
+
+def _system_for_ideas() -> str:
+    return (
+        "你是产品评审助手，帮一位独立开发者决定「这条建议做不做」。\n"
+        "他的产品是一个本地 AI 求职助手（简历诊断 / 岗位匹配 / 模拟面试 / 简历优化），\n"
+        "正在参加大学生创新创业比赛，评分表：场景适配 20 / 技术规范 25 / 创新 20 / "
+        "实施显著性 25 / 推广 10（合计 100）。\n"
+        "对每条建议给出四项判断：可行性（改动大小与风险）、成本（大概几小时）、"
+        "风险（可能弄坏什么）、对评分的帮助（指出加哪几项、大概几分）。\n"
+        "输出 Markdown：先一句话总览，然后每条建议一个小节，最后给一个「先做这三条」的排序。\n"
+        "不要写客套话；拿不准就写「拿不准」，不要编造。"
+    )
+
+
+def review_ideas(items: list[dict]) -> dict:
+    """给未分析的优化建议出可行性报告；返回 {ok, markdown, error}。"""
+    if not items:
+        return {"ok": True, "markdown": "", "error": ""}
+    payload = [
+        {"id": row["id"], "title": row.get("title", ""), "detail": (row.get("detail") or "")[:500],
+         "count": row.get("count", 1)}
+        for row in items[:BATCH]
+    ]
+    try:
+        chat = _llm()
+        text = chat(
+            _system_for_ideas(),
+            "待评估的建议：\n" + json.dumps(payload, ensure_ascii=False),
+            temperature=0.3,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "markdown": "", "error": str(exc)[:160]}
+    return {"ok": True, "markdown": text or "", "error": ""}
+
+
+def _render_report(bugs, ideas, classify, review, when: str) -> str:
+    lines = ["# 反馈分析报告（%s）" % when, ""]
+    lines.append("## 一、bug 分诊")
+    if not bugs:
+        lines.append("")
+        lines.append("没有待判定的 bug。")
+    elif classify.get("ok"):
+        lines.append("")
+        lines.append("本次判定 %d 条（只列阻塞类，其余在控制台看）。" % classify["judged"])
+        lines.append("")
+        blocking = [b for b in bugs if b.get("severity") == feedback.SEVERITY_BLOCKING]
+        if blocking:
+            lines.append("| 编号 | 问题 | 判定依据 |")
+            lines.append("| --- | --- | --- |")
+            for row in blocking:
+                lines.append("| %s | %s | %s |" % (row["id"], row.get("title", ""), row.get("reason", "")))
+        else:
+            lines.append("本次没有判为阻塞的 bug。")
+    else:
+        lines.append("")
+        lines.append("**本次分析未完成**（%s）。已有的判定保留不动。" % classify.get("error", ""))
+
+    lines.append("")
+    lines.append("## 二、优化建议评估")
+    lines.append("")
+    if not ideas:
+        lines.append("没有待评估的建议。")
+    elif review.get("ok"):
+        lines.append(review["markdown"].strip() or "（模型没有返回内容）")
+    else:
+        lines.append("**本次分析未完成**（%s）。" % review.get("error", ""))
+    return "\n".join(lines) + "\n"
+
+
+def run() -> dict:
+    """执行一次完整分析：分诊 bug + 评估建议 + 写报告。"""
+    when = time.strftime("%Y-%m-%d %H:%M:%S")
+    bugs = feedback.pending_analysis(feedback.KIND_BUG)[:BATCH]
+    ideas = feedback.pending_analysis(feedback.KIND_IDEA)[:BATCH]
+
+    if not bugs and not ideas:
+        return {"ok": True, "skipped": True, "judged": 0, "report": "", "error": ""}
+
+    classify = classify_bugs(bugs)
+    review = review_ideas(ideas)
+    # 关键：判定结果已写回文件，但 bugs/ideas 还是分析前的快照。
+    # 报告必须重新读一遍，否则「阻塞类」永远是空的（实测踩过）。
+    bugs = [feedback.get(row["id"]) or row for row in bugs]
+    ideas = [feedback.get(row["id"]) or row for row in ideas]
+
+    report_path = ""
+    try:
+        os.makedirs(paths.reports_dir(), exist_ok=True)
+        name = "suggestions_%s.md" % time.strftime("%Y%m%d")
+        report_path = os.path.join(paths.reports_dir(), name)
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write(_render_report(bugs, ideas, classify, review, when))
+    except OSError as exc:
+        return {"ok": False, "judged": classify.get("judged", 0), "report": "",
+                "error": "报告写不进去：%s" % exc}
+
+    # 「这次分析成功」= 每个真的被送去分析的环节都成功。
+    # 注意没送东西的环节一定返回 ok=True（空列表不算失败），
+    # 所以不能写 or —— 那会让"分类失败但没建议"被当成成功。
+    ok = (classify.get("ok") if bugs else True) and (review.get("ok") if ideas else True)
+    return {
+        "ok": bool(ok),
+        # 报告是给人决策用的，不是数据源：分类结果已经写回每条记录了。
+        "judged": classify.get("judged", 0),
+        "report": report_path,
+        "error": classify.get("error") or review.get("error") or "",
+    }

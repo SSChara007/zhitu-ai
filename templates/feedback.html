@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}反馈{% endblock %}
+{% block content %}
+<div class="card" style="max-width:760px;margin:0 auto">
+  <h2>反馈</h2>
+  <p class="hint">
+    遇到问题，或者觉得哪里可以更好，都写在这里。**不需要留联系方式**，也不用贴简历或回答原文——
+    那些内容不会被接收。
+  </p>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% if messages %}
+      {% for cat, m in messages %}
+        <div class="{{ 'ok-box' if cat == 'ok' else 'err-box' }}">{{ m }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <form action="{{ url_for('feedback_submit') }}" method="post" style="margin-top:var(--space-3)">
+    <div class="fb-kinds">
+      {% for key, label in kinds %}
+      <label class="fb-kind">
+        <input type="radio" name="kind" value="{{ key }}" {% if loop.first %}checked{% endif %}>
+        <span>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+
+    <label for="fbTitle" class="fb-label">一句话说明</label>
+    <input type="text" id="fbTitle" name="title" maxlength="80"
+           placeholder="例：上传 PDF 后一直停在「正在启动 AI 分析」">
+
+    <label for="fbDetail" class="fb-label">细节</label>
+    <textarea id="fbDetail" name="detail" class="mono"
+              placeholder="你在哪一步、点之前看到什么、点了之后看到什么、你期望是什么。八百字以内足够。"></textarea>
+
+    <div class="btn-group" style="margin-top:var(--space-3)">
+      <button type="submit" class="btn success">提交</button>
+      <a href="{{ url_for('index') }}" class="btn secondary">回首页</a>
+    </div>
+  </form>
+
+  <h3 style="margin-top:var(--space-5)">我提交过的</h3>
+  {% if mine %}
+  <table style="width:100%">
+    <tr><th style="width:120px">编号</th><th>内容</th><th style="width:110px">状态</th><th style="width:110px">提交时间</th></tr>
+    {% for row in mine %}
+    <tr>
+      <td class="num">{{ row.id }}</td>
+      <td>
+        {{ row.title }}
+        {% if row.count and row.count > 1 %}<span class="hint">（出现 {{ row.count }} 次）</span>{% endif %}
+      </td>
+      <td>{{ row.status }}</td>
+      <td class="num">{{ (row.created_at or "")[5:16] }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="hint">状态含义：待处理 → 已确认 → 已修复；不修 / 重复表示这条不会被采纳。</p>
+  {% else %}
+  <p class="hint">还没有提交过。上面提一条试试，编号只在你这个浏览器里能查到。</p>
+  {% endif %}
+</div>
+
+<style>
+  .fb-kinds { display: flex; gap: 12px; margin-bottom: var(--space-3); flex-wrap: wrap; }
+  .fb-kind {
+    display: flex; align-items: center; gap: 6px; cursor: pointer;
+    padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: rgba(255,255,255,.04);
+  }
+  .fb-kind:has(input:checked) { border-color: rgba(34,211,238,.6); background: rgba(34,211,238,.10); }
+  .fb-label { display: block; margin: var(--space-3) 0 6px; font-weight: 700; font-size: 14px; }
+</style>
+{% endblock %}

@@ -447,8 +447,10 @@ class TestWorkplanMerge(unittest.TestCase):
     def test_real_checkers_all_return_lists(self):
         # 不 patch：四个真实检查器最多读仓库/临时数据目录，都不应抛异常。
         run = workplan.run_all(ROOT)
+        # user_reports 读控制台反馈池里已判为「阻塞」的条目；它属于真实检查器。
         self.assertEqual(
-            set(run["results"]), {"docs_stale", "slow_calls", "privacy_wording", "data_shape"}
+            set(run["results"]),
+            {"user_reports", "docs_stale", "slow_calls", "privacy_wording", "data_shape"},
         )
         for name, result in run["results"].items():
             self.assertTrue(result["ok"], f"{name}: {result['error']}")

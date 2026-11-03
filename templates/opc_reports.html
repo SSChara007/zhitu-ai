@@ -92,6 +92,34 @@
   </section>
 
   <section class="reports-section">
+    <h3>优化建议评估</h3>
+    <p class="hint">
+      文件名 <code>suggestions_YYYYMMDD.md</code>，由反馈收件箱的「分析反馈」生成；
+      内容是每条建议的可行性 / 成本 / 风险 / 对评分的帮助，供你决定做不做。
+    </p>
+    {% if listing.suggestion %}
+    <table class="reports-table" style="width:100%">
+      <thead><tr><th>日期</th><th>文件</th><th>大小</th><th>最后修改</th></tr></thead>
+      <tbody>
+        {% for item in listing.suggestion %}
+        <tr>
+          <td class="num">{{ item.date }}</td>
+          <td><a href="{{ url_for('dev_report_view', filename=item.name) }}">{{ item.name }}</a></td>
+          <td class="num">{{ item.size }} B</td>
+          <td class="num">{{ item.mtime }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="reports-empty">
+      还没有评估报告。反馈收件箱收到建议后，点一次「分析反馈」就会生成一份。
+      <a class="btn secondary" href="{{ url_for('dev_feedback_home') }}" style="margin-left:var(--space-2)">去反馈收件箱 →</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="reports-section">
     <h3>历史报告</h3>
     <p class="hint">旧流水线留下的产物；那条流水线已停用，不会再生成新文件。</p>
     {% if listing.legacy %}

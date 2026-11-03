@@ -95,6 +95,7 @@
       <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">流水线</a>
       <a class="dev-tab{% if _p.startswith('/__dev/daily') %} active{% endif %}" href="{{ url_for('dev_daily_home') }}">每日工单</a>
       <a class="dev-tab{% if _p.startswith('/__dev/intel') %} active{% endif %}" href="{{ url_for('dev_intel_home') }}">行业动态</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">反馈收件箱</a>
       <a class="dev-tab{% if _p.startswith('/__dev/quality') %} active{% endif %}" href="{{ url_for('dev_quality_home') }}">出题质量</a>
       <a class="dev-tab{% if _p == '/__dev/kb' %} active{% endif %}" href="{{ url_for('dev_kb_home') }}">知识库</a>
       <a class="dev-tab{% if _p.startswith('/__dev/kb/dryrun') %} active{% endif %}" href="{{ url_for('dev_kb_dryrun') }}">预演</a>
@@ -153,6 +154,8 @@
   <footer class="footer">
     <span>职途 AI · 本地运行 · 简历与 JD 正文会发送给你配置的 AI 服务 · <strong>AI 生成内容仅供参考，请人工复核</strong></span>
     <span style="margin-left:12px;opacity:.75">v{{ app_version }} · 端口 {{ app_port }}</span>
+    {# 反馈入口放页脚：不打断主流程，但每一页都能找到。 #}
+    <a href="{{ url_for('feedback_page') }}" class="footer-feedback">遇到问题？提一条 →</a>
   </footer>
 
   <script>

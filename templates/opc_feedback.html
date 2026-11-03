@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{# 反馈收件箱：bug 与建议分开两栏，靠状态机推进；顶部一个「分析反馈」按钮（真调模型）。 #}
+{% block scene_mode %}calm{% endblock %}
+{% block title %}反馈收件箱{% endblock %}
+{% block content %}
+<style>
+  .fb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
+  .fb-head h2 { margin: 0; }
+  .fb-stats { display: flex; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0; }
+  .fb-stat { padding: 10px 16px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,.04); min-width: 130px; }
+  .fb-stat b { display: block; font-size: 22px; }
+  .fb-stat span { font-size: 12.5px; color: var(--text-muted); }
+  .fb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  @media (max-width: 980px) { .fb-cols { grid-template-columns: 1fr; } }
+  .fb-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: rgba(255,255,255,.03); }
+  .fb-card.blocking { border-color: rgba(248,113,113,.55); background: rgba(248,113,113,.07); }
+  .fb-card.general { border-color: rgba(148,163,184,.35); }
+  .fb-title { font-weight: 700; margin-bottom: 4px; }
+  .fb-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+  .fb-detail { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+  .fb-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .fb-actions form { margin: 0; }
+  .fb-actions button { font-size: 12px; padding: 3px 10px; }
+  .fb-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--border); }
+  .fb-badge.blocking { border-color: rgba(248,113,113,.7); color: #fca5a5; }
+  .fb-badge.todo { border-color: rgba(250,204,21,.6); color: #fde68a; }
+  .fb-badge.done { border-color: rgba(74,222,128,.6); color: #86efac; }
+</style>
+
+<div class="fb-head">
+  <div>
+    <h2>反馈收件箱</h2>
+    <p class="hint" style="margin: 4px 0 0">
+      提交时不定性。按「分析反馈」让模型判定严重度、并给优化建议出可行性报告；
+      <strong>只有判为「阻塞」且未结案的 bug 才会进每日工单</strong>。
+    </p>
+  </div>
+  <form action="{{ url_for('dev_feedback_analyze') }}" method="post" data-stream="1">
+    <button type="submit" class="btn success" data-loading="正在分析，约 10-25 秒…">
+      分析反馈{% if pending_total %}（{{ pending_total }}）{% endif %}
+    </button>
+  </form>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=True) %}
+  {% if messages %}
+    {% for cat, m in messages %}
+      <div class="{{ 'ok-box' if cat == 'ok' else 'err-box' }}">{{ m }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div class="fb-stats">
+  <div class="fb-stat"><b>{{ counts.bug_open }}</b><span>待处理 bug</span></div>
+  <div class="fb-stat"><b>{{ counts.idea_open }}</b><span>待处理建议</span></div>
+  <div class="fb-stat"><b>{{ pending_total }}</b><span>待分析</span></div>
+  <div class="fb-stat"><b>{{ counts.blocking }}</b><span>阻塞（会进工单）</span></div>
+</div>
+
+<div class="fb-cols">
+  <section>
+    <h3>遇到问题（bug）</h3>
+    {% if bugs %}
+      {% for row in bugs %}
+      <div class="fb-card {{ 'blocking' if row.severity == '阻塞' else 'general' if row.severity else '' }}">
+        <div class="fb-title">{{ row.title }}
+          {% if row.count and row.count > 1 %}<span class="fb-badge todo">出现 {{ row.count }} 次</span>{% endif %}
+        </div>
+        <div class="fb-meta">
+          {{ row.id }} · {{ row.status }}
+          {% if row.severity %}<span class="fb-badge {{ 'blocking' if row.severity == '阻塞' else '' }}">{{ row.severity }}</span>{% else %}<span class="fb-badge todo">未分析</span>{% endif %}
+          {% if row.source == 'dev' %}· 开发者提交{% endif %}
+          · {{ (row.created_at or '')[5:16] }}
+        </div>
+        {% if row.reason %}<div class="hint" style="margin-bottom:6px">判定依据：{{ row.reason }}</div>{% endif %}
+        <div class="fb-detail">{{ row.detail }}</div>
+        <div class="fb-actions">
+          {% for st in statuses %}
+          {% if st != row.status %}
+          <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1">
+            <input type="hidden" name="status" value="{{ st }}">
+            <button type="submit" class="btn secondary">标为{{ st }}</button>
+          </form>
+          {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="hint">还没有 bug。产品页底部的「遇到问题？提一条 →」会进到这里。</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h3>改进建议</h3>
+    {% if ideas %}
+      {% for row in ideas %}
+      <div class="fb-card general">
+        <div class="fb-title">{{ row.title }}
+          {% if row.count and row.count > 1 %}<span class="fb-badge todo">出现 {{ row.count }} 次</span>{% endif %}
+        </div>
+        <div class="fb-meta">
+          {{ row.id }} · {{ row.status }}
+          {% if not row.analyzed_at %}<span class="fb-badge todo">未分析</span>{% endif %}
+          · {{ (row.created_at or '')[5:16] }}
+        </div>
+        <div class="fb-detail">{{ row.detail }}</div>
+        <div class="fb-actions">
+          {% for st in statuses %}
+          {% if st != row.status %}
+          <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1">
+            <input type="hidden" name="status" value="{{ st }}">
+            <button type="submit" class="btn secondary">标为{{ st }}</button>
+          </form>
+          {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="hint">还没有建议。产品页可以提「改进建议」。</p>
+    {% endif %}
+  </section>
+</div>
+
+{% if reports %}
+<h3 style="margin-top:var(--space-5)">历次评估报告</h3>
+<ul class="hint">
+  {% for r in reports %}
+  <li><a href="{{ url_for('dev_report_view', filename=r.name) }}">{{ r.name }}</a> · {{ r.mtime }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

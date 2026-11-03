@@ -147,6 +147,10 @@ graph TD
 | `store/jsonfile.py` | 30 | 容错读 + `.tmp` → `os.replace` 原子写 |
 | `store/history.py` | 104 | 面试复盘：默认不写、最多 20 条、字段白名单 |
 | `store/trail.py` | 173 | 分数轨迹：最多 500 点、按天聚合、独立清空 |
+| `store/feedback.py` | 172 | 反馈池：bug 与建议分开存、每条一个 JSON、五态状态机、指纹去重计数 |
+| `services/feedback_rules.py` | 62 | 反馈准入：长度校验 + 隐私扫描（命中整条拒绝，不静默清洗） |
+| `services/feedback_analyze.py` | 178 | 「分析反馈」：模型判严重度 + 出建议可行性报告（手动触发，不进流水线） |
+| `tools/checkers/user_reports.py` | 52 | 只把「已判阻塞且未结案」的反馈带进工单；未分析的一律不进 |
 
 ### 4.5 页面层 `templates/` 与静态资源
 

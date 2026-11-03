@@ -11,9 +11,12 @@
 
 CHECKERS 的顺序就是「同优先级时的展示顺序」，不要按字母重排。
 """
-from . import data_shape, docs_stale, privacy_wording, slow_calls
+from . import data_shape, docs_stale, privacy_wording, slow_calls, user_reports
 
 CHECKERS = (
+    # user_reports 读的是控制台反馈池里已判为「阻塞」的条目；
+    # 它排在最前，因为"用户走不下去"优先于文档/数据类问题。
+    user_reports,
     docs_stale,
     slow_calls,
     privacy_wording,

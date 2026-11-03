@@ -550,6 +550,7 @@ _APP_DEPS = {
 }
 
 import web.home
+import web.feedback
 import web.resume
 import web.flow
 import web.interview
@@ -559,6 +560,7 @@ import web.system
 import routes_analyze
 
 web.home.register(app, deps=_APP_DEPS)
+web.feedback.register(app, deps=_APP_DEPS)
 web.resume.register(app, deps=_APP_DEPS)
 web.flow.register(app, deps=_APP_DEPS)
 web.interview.register(app, deps=_APP_DEPS)

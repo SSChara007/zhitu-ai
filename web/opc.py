@@ -799,6 +799,9 @@ def _report_kind(name: str) -> str:
     # demo_workplan_* 也是每日工单：演示模式真的写文件，只是用前缀和真实工单隔离。
     if name.startswith("demo_workplan_") or name.startswith("workplan_"):
         return "daily"
+    # 反馈评估报告：和工单同目录、不同前缀，报告页按前缀分区。
+    if name.startswith("suggestions_"):
+        return "suggestion"
     if name.startswith(_LEGACY_PREFIXES):
         return "legacy"
     return ""
@@ -866,6 +869,7 @@ def _list_reports() -> dict:
         "has_today": any(row["date"] == today for row in daily),
         "latest": daily[0]["date"] if daily else "",
         "legacy": [row for row in rows if row["kind"] == "legacy"],
+        "suggestion": [row for row in rows if row["kind"] == "suggestion"],
         # dir 保留给旧模板/调用方；dirs 是完整读取顺序（可写在前、打包在后）。
         "dir": dirs[0] if dirs else "",
         "dirs": dirs,
@@ -1633,6 +1637,62 @@ def register(app, deps=None):
             tasks=_task_rows(limit=20),
             dev_mode=config.DEV_MODE,
         )
+
+    # ---------- 反馈收件箱（/__dev/feedback） ----------
+    @app.route("/__dev/feedback")
+    def dev_feedback_home():
+        from store import feedback
+        from services import feedback_rules  # noqa: F401  确保规则模块可用
+
+        items = feedback.list_items()
+        bugs = [x for x in items if x.get("kind") == feedback.KIND_BUG]
+        ideas = [x for x in items if x.get("kind") == feedback.KIND_IDEA]
+        counts = {
+            "bug_open": sum(1 for x in bugs if x.get("status") in (feedback.STATUS_TODO, feedback.STATUS_CONFIRMED)),
+            "idea_open": sum(1 for x in ideas if x.get("status") in (feedback.STATUS_TODO, feedback.STATUS_CONFIRMED)),
+            "blocking": len(feedback.blocking_bugs()),
+        }
+        pending = feedback.pending_analysis()
+        reports = _list_reports().get("suggestion") or []
+        return render_template(
+            "opc_feedback.html",
+            title="反馈收件箱",
+            bugs=bugs,
+            ideas=ideas,
+            counts=counts,
+            pending_total=len(pending),
+            statuses=feedback.STATUSES,
+            reports=reports,
+            dev_mode=config.DEV_MODE,
+        )
+
+    @app.route("/__dev/feedback/<item_id>/status", methods=["POST"])
+    def dev_feedback_status(item_id):
+        from store import feedback
+
+        status = (request.form.get("status") or "").strip()
+        item = feedback.set_status(item_id, status)
+        if not item:
+            flash("没有这条记录，或状态不合法。", "err")
+        else:
+            flash("%s 已标为「%s」。" % (item_id, item["status"]), "ok")
+        return redirect(url_for("dev_feedback_home"))
+
+    @app.route("/__dev/feedback/analyze", methods=["POST"])
+    def dev_feedback_analyze():
+        from services import feedback_analyze
+
+        result = feedback_analyze.run()
+        if result.get("skipped"):
+            flash("没有待分析的反馈。", "ok")
+        elif not result.get("ok"):
+            flash("分析未完成：%s 已有的判定保留不动。" % (result.get("error") or ""), "err")
+        else:
+            msg = "已分析 %d 条 bug" % result.get("judged", 0)
+            if result.get("report"):
+                msg += "，报告已写入 %s" % os.path.basename(result["report"])
+            flash(msg + "。", "ok")
+        return redirect(url_for("dev_feedback_home"))
 
     # ---------- 报告与工单（/__dev/reports） ----------
     @app.route("/__dev/reports")

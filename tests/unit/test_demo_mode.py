@@ -199,8 +199,8 @@ class TestNonDemoUnchanged(unittest.TestCase):
             [item["title"] for item in baseline["merged"]],
             [item["title"] for item in demo["merged"]],
         )
-        # 演示模式没有换掉检查器：四个真实检查器都要有结果。
-        self.assertEqual(len(demo["results"]), 4)
+        # 演示模式没有换掉检查器：五个真实检查器（含反馈池那个）都要有结果。
+        self.assertEqual(len(demo["results"]), 5)
 
     def test_intel_still_uses_live_path_when_not_demo(self):
         fetched = {
