@@ -23,7 +23,25 @@
 {% if view == 'home' %}
 <div class="card">
   <h2>训练场</h2>
-  <p class="hint">不用先上传简历，也不用粘贴 JD。挑一个方向，或者随机来一题——一次只练一道，答完可以看示范，再决定重来还是换题。</p>
+  <p class="hint">
+    不用上传简历，也不用粘贴 JD。一次只练一道，答完可以看示范，再决定重来还是换题。
+  </p>
+  <p class="hint" style="margin-top:-4px">
+    <strong>题目从哪来</strong>：留空就从 12 道通用面试题里抽（行为面 / 专业面 / 压力面各 4 道）；
+    填了目标岗位，就按这个岗位现场出题，专业面不会再撞到不相关的方向。
+  </p>
+
+  <form action="{{ url_for('train_start') }}" method="post" class="train-role-form">
+    <label for="trainRole" class="hint" style="margin:0">你在投什么岗位？（可留空）</label>
+    <input type="text" id="trainRole" name="role" value="{{ role or '' }}"
+           placeholder="例：后端开发实习生 / 银行管培生 / 产品经理校招" maxlength="40">
+    <button type="submit" class="btn" data-loading="正在按这个岗位出题…">
+      {% if role %}重新出题{% else %}按岗位出题 →{% endif %}
+    </button>
+  </form>
+  {% if role %}
+  <p class="hint">当前按「{{ role }}」出题。清空上面那一行再点按钮，就回到通用题库。</p>
+  {% endif %}
 
   {% if hint %}
     {# 这是中性的参考信息（上次考了多少分），不是警告，所以用 .ok 的青色变体。 #}
@@ -32,15 +50,18 @@
     </div>
   {% endif %}
 
+  <p class="hint" style="margin-top:var(--space-3)">或者直接挑一个方向（用通用题库，不看岗位）：</p>
   <div class="train-directions">
     {% for cat in categories %}
       <form action="{{ url_for('train_start') }}" method="post">
+        <input type="hidden" name="role" value="{{ role or '' }}">
         <button type="submit" name="category" value="{{ cat }}" class="btn secondary">
           {{ cat }}{% if hint and hint.category == cat %} <span class="badge blue">建议</span>{% endif %}
         </button>
       </form>
     {% endfor %}
     <form action="{{ url_for('train_start') }}" method="post">
+      <input type="hidden" name="role" value="{{ role or '' }}">
       <button type="submit" class="btn success">随机来一题 →</button>
     </form>
   </div>

@@ -94,10 +94,47 @@ def _new_state(question: dict) -> dict:
     }
 
 
+def begin_with_role(data: dict, role: str, exclude_id: str | None = None) -> dict:
+    """按目标岗位出一道题；失败就退回题库随机，绝不让入口失效。
+
+    为什么要有这条：题库的「专业面」是通用题，不知道岗位时等于抽签。
+    岗位用一句话描述即可（"后端开发实习生""银行管培生"都行），
+    走的是主流程那条出题管线（题库骨架 + 模型改写），复用同一套校验与兜底。
+    """
+    role = (role or "").strip()
+    if not role:
+        return begin(data, None, exclude_id=exclude_id)
+    try:
+        from services.interview import generate_questions
+
+        # 没有简历：把岗位描述当作 JD 传进去，骨架选择按关键词匹配岗位。
+        questions = generate_questions("", f"目标岗位：{role}", collect=None)
+    except Exception:  # noqa: BLE001 —— 出题失败不能挡住入口
+        questions = []
+    # 优先取「专业面」：既然用户特意填了岗位，要的就是能对上这个岗位的题；
+    # 行为面/压力面抽到的是通用题，填不填岗位差别不大。
+    usable = [
+        item for item in questions
+        if isinstance(item, dict) and (item.get("q") or "").strip()
+        and not (exclude_id and str(item.get("id") or "") == str(exclude_id))
+    ]
+    picked = next((i for i in usable if i.get("category") == "专业面"), None)
+    if picked is None and usable:
+        picked = usable[0]
+    if picked is None:
+        return begin(data, None, exclude_id=exclude_id)
+    question = _shape(picked)
+    data["trainer"] = _new_state(question)
+    data["trainer_role"] = role
+    return question
+
+
 def begin(data: dict, category: str | None = None, exclude_id: str | None = None) -> dict:
     """在会话里开一题：写入 data["trainer"]，返回该题。"""
     question = pick_question(category, exclude_id=exclude_id)
     data["trainer"] = _new_state(question)
+    # 记录这一轮是不是"按岗位出题"：为空表示通用题库路径。
+    data["trainer_role"] = ""
     return question
 
 

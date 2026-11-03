@@ -105,6 +105,7 @@ def register(app, deps=None):
             categories=CATEGORIES,
             hint=_last_interview_hint(data),
             current_question=current,
+            role=str(data.get("trainer_role") or ""),
         )
 
     @app.route("/train/start", methods=["POST"])
@@ -114,7 +115,12 @@ def register(app, deps=None):
         category = (request.form.get("category") or "").strip()
         if category not in CATEGORIES:
             category = None
-        question = trainer.begin(data, category)
+        # 填了岗位就按岗位出题；留空仍走 12 道通用题库，零门槛不变。
+        role = (request.form.get("role") or "").strip()[:40]
+        if role:
+            question = trainer.begin_with_role(data, role)
+        else:
+            question = trainer.begin(data, category)
         if not question.get("q"):
             return _flash_redirect(
                 "题库暂时没读到内容，请检查 knowledge_base 目录后再试。",
