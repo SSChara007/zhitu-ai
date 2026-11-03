@@ -233,11 +233,41 @@
       // 会抛 NotFoundError —— 结果就是按钮变成"正在启动…"再也没下文，
       // 连请求都没发出去。这类排版改动今后不该再把提交链路弄挂。
       try {
-        // 从按钮往上找到"直接挂在 form 下的那层"，把面板插在它前面：
-        // 上传页的按钮被包在 flex 行里，插进那一行会让面板被挤成一个小方块。
-        var host = btn;
-        while (host.parentNode && host.parentNode !== form) host = host.parentNode;
-        (host.parentNode || form).insertBefore(panel, host);
+        // 面板必须"跳出 flex/grid 布局"，否则会被当成 flex item 挤成半宽，
+        // 还会把同一行的按钮顶到下面去（报告页的「下一步：优化简历」就是这么飘的）。
+        //
+        // 做法：从 form 往上爬，只要父元素是 flex/grid 就继续爬；
+        // 找到第一个普通块级容器后，把面板插在「那个 flex 行」的后面，
+        // 于是面板独占一整行，按钮行原样不动。
+        // 先在 form 内部找「包着按钮的那一行」：上传页的按钮在 form 里的 flex 行，
+        // 面板插到这一行后面最自然（紧贴按钮、又不破坏那一行的排版）。
+        var row = null;
+        var walk = btn;
+        while (walk.parentNode && walk.parentNode !== form) {
+          var innerDisp = window.getComputedStyle(walk.parentNode).display || '';
+          if (innerDisp.indexOf('flex') !== -1 || innerDisp.indexOf('grid') !== -1) {
+            row = walk.parentNode;
+          }
+          walk = walk.parentNode;
+        }
+        if (row) {
+          form.insertBefore(panel, row.nextSibling);
+        } else {
+          // form 内部没有 flex 行（报告页那种：form 只包一个按钮），
+          // 就往外爬：一路跳出 flex/grid 容器，把面板放在整个按钮行之后。
+          var host = form;
+          while (host.parentNode && host.parentNode !== document.body) {
+            var disp = window.getComputedStyle(host.parentNode).display || '';
+            if (disp.indexOf('flex') === -1 && disp.indexOf('grid') === -1) break;
+            host = host.parentNode;
+          }
+          var anchor = (host === form) ? form : host;
+          if (anchor.parentNode) {
+            anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+          } else {
+            form.appendChild(panel);
+          }
+        }
       } catch (err) {
         try { form.appendChild(panel); } catch (e2) { /* 面板显示不了也要继续发请求 */ }
       }

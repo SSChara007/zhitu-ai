@@ -32,8 +32,9 @@ class PanelInsertionTest(unittest.TestCase):
     def test_shared_js_does_not_assume_direct_child(self):
         """公共脚本必须处理"按钮被包在别的元素里"的情况。"""
         src = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
-        self.assertIn("host.parentNode !== form", src)
-        self.assertIn("(host.parentNode || form).insertBefore(panel, host)", src)
+        # form 内部有按钮行 → 插到那一行后面；没有 → 往外跳出 flex 容器
+        self.assertIn("row.nextSibling", src)
+        self.assertIn("anchor.nextSibling", src)
         # 只查「可执行代码」：注释里提到旧写法是正常的（解释为什么不能那样写）
         code_lines = [
             ln.strip() for ln in src.splitlines()
