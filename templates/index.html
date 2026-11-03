@@ -21,15 +21,22 @@
   </div>
   {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
      老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
-  {# 一排按钮说清三条路：不再在 hero 和下方卡片里各放一次「开始」。
-     没配 Key 时只藏「上传简历」（必然失败）；另外两条不需要任何前置条件。 #}
+  {# 主流程只有两个入口，并排；「练一题」是另一回事，单独放在下面一行。
+     之前三个按钮挤在一排，主流程和练手混在一起，看不出该先点哪个。 #}
+  {% if can_start %}
   <div class="hero-cta">
-    {% if can_start %}
     <a href="{{ url_for('resume_page') }}" class="cta-primary">有简历：上传，开始诊断 →</a>
     <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">没简历：问答生成一份</a>
-    {% endif %}
-    <a href="{{ url_for('train_home') }}" class="cta-ghost">都不是：直接练一道面试题 →</a>
   </div>
+  {% endif %}
+
+  {# 练手入口任何状态下都在：它不需要简历，也不需要 Key。 #}
+  <p class="hero-practice">
+    只想练练手？
+    <a href="{{ url_for('train_home') }}">直接练一道面试题 →</a>
+    <span class="hero-practice-note">不用简历，答完会被追问，也能看示范</span>
+  </p>
+
   {% if can_start %}
   <p class="hero-cta-note">
     当前用 {{ provider.name }} · <a href="{{ url_for('index', setup=1) }}">换 Key 或换服务商</a>

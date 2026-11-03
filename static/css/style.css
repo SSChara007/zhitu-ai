@@ -1834,3 +1834,13 @@ tr:hover td { background: rgba(255,255,255,.03); }
   margin: var(--space-3) 0 var(--space-2);
 }
 .train-role-form input { flex: 1 1 320px; min-width: 240px; }
+
+
+/* 练手入口：与主流程分开一层。弱化成一句话 + 一个链接，
+   不再和"上传简历"并排抢主按钮的位置。 */
+.hero-practice {
+  margin: 16px 0 0; font-size: 14px; color: var(--color-hint);
+}
+.hero-practice a { color: var(--primary-dark, #67e8f9); font-weight: 600; text-decoration: none; }
+.hero-practice a:hover { text-decoration: underline; }
+.hero-practice-note { margin-left: 8px; font-size: 12.5px; opacity: .75; }
