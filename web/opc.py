@@ -1040,6 +1040,38 @@ def register(app, deps=None):
             dev_mode=config.DEV_MODE,
         )
 
+    def _demo_facts() -> dict:
+        """演示脚本要念的数字：现算，算不出来就给 None 让模板换说法。
+
+        - 测试文件/用例数：读 tests/unit（打包时已随 spec 带上）；
+        - 提交数：只有源码运行、且机器上有 git 才算得到，算不到返回 None，
+          模板会提示"现场用 git rev-list 取"，而不是编一个数字。
+        """
+        import subprocess
+
+        from services import preflight
+
+        facts = {"files": None, "cases": None, "commits": None}
+        try:
+            tests_dir = os.path.join(config.resource_path("."), "tests", "unit")
+            files = preflight.list_test_files(tests_dir)
+            if files:
+                facts["files"] = len(files)
+                facts["cases"] = preflight.count_test_cases(files, tests_dir) or None
+        except Exception:  # noqa: BLE001 —— 数字是锦上添花，统计失败不能让页面挂
+            pass
+        try:
+            out = subprocess.run(  # noqa: S603 —— 固定命令、无用户输入
+                ["git", "rev-list", "--count", "HEAD"],
+                cwd=config.resource_path("."),
+                capture_output=True, text=True, timeout=3,
+            )
+            if out.returncode == 0 and out.stdout.strip().isdigit():
+                facts["commits"] = int(out.stdout.strip())
+        except Exception:  # noqa: BLE001 —— 打包后没有 git，属正常情况
+            pass
+        return facts
+
     @app.route("/__dev/demo")
     def dev_demo_script():
         """演示脚本：四步时间线，内容写死在模板里。
@@ -1053,6 +1085,9 @@ def register(app, deps=None):
             "opc_demo.html",
             title="演示脚本",
             dev_mode=config.DEV_MODE,
+            # 脚本里要念的数字现算：写死的数字一定会过期（这份台词上就写着
+            # "48 个文件 / 585 条"，而当时实际是 60 个 / 663 条）。
+            facts=_demo_facts(),
         )
 
     @app.route("/__dev/quality")

@@ -84,8 +84,12 @@
       <div class="demo-step-title">我把它修掉，再跑一次 → 归零</div>
       <div class="demo-say">“它只负责发现问题，修还是我的事。改掉那个数字，重跑——现在是 0 条。”</div>
       <div class="demo-say" style="color:var(--color-hint)">
-        现场操作：把 README.zh-CN.md 里的「46 个文件 / 558 条」改成当次实际值
-        （这台机器现在是 48 个文件 / 585 条，以 `unittest` 输出为准）。
+        现场操作：把 README.zh-CN.md 里写的测试规模改成当次实际值
+        {% if facts and facts.files and facts.cases %}
+        （这台机器现在是 {{ facts.files }} 个文件 / {{ facts.cases }} 条用例，页面现算的）。
+        {% else %}
+        （数字以 `python -m unittest discover -s tests/unit -t .` 输出为准）。
+        {% endif %}
         改完回 /__dev/daily 点「立即重跑」。若不想现场改，也可提前改好，直接展示 0 条。
       </div>
       {# 第 3 步的主按钮必须回 daily：这一拍的目的是「重跑看归零」，
@@ -99,11 +103,13 @@
     <div class="demo-step">
       <div class="demo-time">第 4 步（2:00）</div>
       <div class="demo-step-title">这个循环已经转了一个月</div>
-      <div class="demo-say">“不是摆样子：从 335 条测试涨到 571 条，53 次提交，都是这个闭环转出来的。”</div>
+      <div class="demo-say">“不是摆样子：从 335 条测试涨到
+        {{ facts.cases if facts and facts.cases else '（当次实际值）' }} 条{% if facts and facts.commits %}，
+        {{ facts.commits }} 次提交{% endif %}，都是这个闭环转出来的。”</div>
       <div class="demo-say" style="color:var(--color-hint)">
-        数字口径：335 是 8 步架构重构完成时的测试基线（起点不是项目第一天）；
-        571 是上一轮的测试数，当前实际是 585，演示前用 `python -m unittest discover` 取一次真值。
-        提交数用 `git rev-list --count HEAD` 现场取，别背一个旧数字。
+        数字口径：335 是 8 步架构重构完成时的测试基线（起点不是项目第一天）。
+        其余数字由本页现算（读 tests/unit 与 git），不要背旧数字：
+        这份台词以前把数字写死在模板里，早就过期了，所以改成现算。
       </div>
       <a class="btn" href="{{ url_for('dev_daily_home') }}">跳到 /__dev/daily（点「完整自检」）</a>
     </div>
