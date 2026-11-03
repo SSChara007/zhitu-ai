@@ -275,7 +275,9 @@ def aggregate() -> dict:
             # 平均耗时是「选中该骨架的批次」的平均整批耗时，不是单题耗时：
             # 采集里只有每次出题一个 elapsed_ms，硬拆成单题会造出假精度。
             "avg_ms": int(round(sum(durations) / len(durations))) if durations else None,
-            "never_selected": qid not in selected,
+            # 没有出题记录时，"从没用上"是废话不是结论：那时每道题都没用过。
+            # 页面会据此不打标签（模板条件就是这一项）。
+            "never_selected": (qid not in selected) if q_rows else False,
         })
 
     label_by_id = {row["id"]: row["label"] for row in skeleton_rows}

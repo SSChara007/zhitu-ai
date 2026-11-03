@@ -856,8 +856,15 @@ def _list_reports() -> dict:
                 }
             )
     rows.sort(key=lambda row: (row["date"], row["name"]), reverse=True)
+    today = time.strftime("%Y-%m-%d")
+    daily = [row for row in rows if row["kind"] == "daily"]
     return {
-        "daily": [row for row in rows if row["kind"] == "daily"],
+        "daily": daily,
+        # 仓库自带历史工单，全新机器上这个页面不会是空的。模板要能说清
+        # "今天还没有新工单"，否则观众看到一排 10 月的文件会以为今天跑过。
+        "today": today,
+        "has_today": any(row["date"] == today for row in daily),
+        "latest": daily[0]["date"] if daily else "",
         "legacy": [row for row in rows if row["kind"] == "legacy"],
         # dir 保留给旧模板/调用方；dirs 是完整读取顺序（可写在前、打包在后）。
         "dir": dirs[0] if dirs else "",

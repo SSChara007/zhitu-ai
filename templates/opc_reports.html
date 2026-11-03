@@ -58,6 +58,15 @@
     <h3>每日工单</h3>
     <p class="hint">文件名 <code>workplan_YYYYMMDD.md</code>，由每日工单页的「立即重跑」生成。</p>
     {% if listing.daily %}
+    {% if not listing.has_today %}
+    {# 列表里本来就有仓库自带的历史文件；不说明的话，评委看到 10 月的工单
+       会以为今天也跑过了。 #}
+    <div class="reports-empty" style="margin-bottom:var(--space-3)">
+      <strong>今天还没有新工单。</strong>
+      下面{% if listing.latest %}最新的一份是 {{ listing.latest }}，{% endif %}是历史文件，不是今天跑出来的。
+      <a class="btn secondary" href="{{ url_for('dev_daily_home') }}" style="margin-left:var(--space-2)">去生成今天这份 →</a>
+    </div>
+    {% endif %}
     <table class="reports-table" style="width:100%">
       <thead><tr><th>日期</th><th>文件</th><th>大小</th><th>最后修改</th></tr></thead>
       <tbody>

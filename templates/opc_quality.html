@@ -129,8 +129,12 @@
     </div>
     <div class="quality-stat">
       <div class="quality-stat-label">模型完全没响应</div>
-      <div class="quality-stat-value">{{ aggregate.call_failed }}</div>
-      <div class="quality-stat-sub">最近 {{ aggregate.recent_runs }} 次里，整批都退回题库原题的次数</div>
+      {# 分母为 0 时给 0 会被读成"没失败=模型很稳"，实际是"没有数据"。 #}
+      <div class="quality-stat-value">{% if aggregate.recent_runs %}{{ aggregate.call_failed }}{% else %}—{% endif %}</div>
+      <div class="quality-stat-sub">
+        {% if aggregate.recent_runs %}最近 {{ aggregate.recent_runs }} 次里，整批都退回题库原题的次数
+        {% else %}还没有出题记录，先跑一次模拟面试{% endif %}
+      </div>
     </div>
   </div>
 
