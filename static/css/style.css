@@ -1844,3 +1844,36 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .hero-practice a { color: var(--primary-dark, #67e8f9); font-weight: 600; text-decoration: none; }
 .hero-practice a:hover { text-decoration: underline; }
 .hero-practice-note { margin-left: 8px; font-size: 12.5px; opacity: .75; }
+
+/* 「用别的平台」子面板：原来是一排默认样式的小按钮 + 标签挤在输入框左边，
+   像调试工具。这里给它独立的分区、自己的底色和一条明确的分隔线，
+   让它在折叠区里也读得出来是"另一件事"，不是主表单的一部分。 */
+.custom-panel {
+  margin: 4px 0 14px;
+  padding: 14px 16px 16px;
+  border: 1px dashed rgba(34, 211, 238, .35);
+  border-radius: var(--radius-md);
+  background: rgba(34, 211, 238, .04);
+}
+.custom-panel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.custom-panel-head strong { font-size: 14px; color: var(--text); }
+.custom-panel-note { font-size: 12.5px; color: var(--color-hint); }
+
+.custom-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.custom-chip {
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: rgba(255, 255, 255, .04);
+  color: var(--text-muted); font-size: 13px; font-weight: 600; line-height: 1.2;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.custom-chip:hover { border-color: rgba(34, 211, 238, .5); color: var(--text); }
+.custom-chip.is-on {
+  border-color: rgba(34, 211, 238, .8); background: rgba(34, 211, 238, .16); color: var(--primary-dark, #67e8f9);
+}
+
+/* 两个字段改成"标签在上、输入在下"：标签挤在左边会把输入框压得很窄。 */
+.custom-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+@media (max-width: 640px) { .custom-fields { grid-template-columns: 1fr; } }
+.custom-field { display: flex; flex-direction: column; gap: 5px; }
+.custom-field > span { font-size: 12.5px; color: var(--color-hint); }
+.custom-field input { width: 100%; box-sizing: border-box; }

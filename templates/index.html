@@ -81,29 +81,33 @@
         </div>
 
         {# 只有选中 custom 才需要地址/模型；用 JS 切换，服务端不依赖可见性。 #}
-        <div id="customFields" style="margin-bottom:10px" {% if provider.key != 'custom' %}hidden{% endif %}>
-          <p class="hint" style="margin:0 0 8px">
-            选一个平台会自动填好地址和模型名，你只需要粘贴 Key
-          </p>
+        <div id="customFields" class="custom-panel" {% if provider.key != 'custom' %}hidden{% endif %}>
+          <div class="custom-panel-head">
+            <strong>用别的平台</strong>
+            <span class="custom-panel-note">点一个名字，地址和模型名自动填好，你只管粘贴 Key</span>
+          </div>
+
           {# 预设按钮只做「填表」，不提交、不探测：Key 永远不会被依次发给多家服务商。 #}
           {% set preset_labels = {'moonshot': 'Kimi', 'zhipu': '智谱', 'dashscope': '通义', 'openai': 'OpenAI', 'ollama': '本地 Ollama'} %}
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+          <div class="custom-presets" role="group" aria-label="常见平台">
             {% for preset in custom_presets if preset.key != 'custom' %}
-            <button type="button" class="btn secondary preset-btn"
-                    data-base-url="{{ preset.base_url }}" data-model="{{ preset.model }}"
-                    style="padding:4px 10px;font-size:.9em">{{ preset_labels.get(preset.key, preset.name) }}</button>
+            <button type="button" class="custom-chip preset-btn"
+                    data-base-url="{{ preset.base_url }}" data-model="{{ preset.model }}">
+              {{ preset_labels.get(preset.key, preset.name) }}
+            </button>
             {% endfor %}
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <label style="display:flex;gap:6px;align-items:center;flex:1 1 260px">
-              <span style="white-space:nowrap">接口地址</span>
-              <input type="text" id="baseUrlInput" name="base_url" placeholder="https://api.moonshot.cn/v1"
-                     autocomplete="off" style="flex:1;min-width:180px">
+
+          <div class="custom-fields">
+            <label class="custom-field">
+              <span>接口地址</span>
+              <input type="text" id="baseUrlInput" name="base_url"
+                     placeholder="https://api.moonshot.cn/v1" autocomplete="off">
             </label>
-            <label style="display:flex;gap:6px;align-items:center;flex:1 1 200px">
-              <span style="white-space:nowrap">模型名</span>
-              <input type="text" id="modelInput" name="model" placeholder="moonshot-v1-8k"
-                     autocomplete="off" style="flex:1;min-width:140px">
+            <label class="custom-field">
+              <span>模型名</span>
+              <input type="text" id="modelInput" name="model"
+                     placeholder="moonshot-v1-8k" autocomplete="off">
             </label>
           </div>
         </div>
@@ -188,6 +192,8 @@
   var modelInput = document.getElementById('modelInput');
   Array.prototype.forEach.call(box.querySelectorAll('.preset-btn'), function (btn) {
     btn.addEventListener('click', function () {
+          document.querySelectorAll('.custom-chip').forEach(function (c) { c.classList.remove('is-on'); });
+          btn.classList.add('is-on');
       // 只把平台公开的地址/模型填进输入框；Key 仍由用户手动粘贴，
       // 这里绝不读取、也不向任何服务商发送 Key。
       if (baseInput) baseInput.value = btn.getAttribute('data-base-url') || '';

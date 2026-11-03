@@ -269,7 +269,7 @@ class TestIndexSetupUi(PageCase):
         self.assertIn('data-model="moonshot-v1-8k"', html)
         for label in ("Kimi", "智谱", "通义", "OpenAI", "本地 Ollama"):
             self.assertIn(label, html)
-        self.assertIn("选一个平台会自动填好地址和模型名", html)
+        self.assertIn("点一个名字，地址和模型名自动填好", html)
 
     def test_default_hint_points_to_setup_page(self):
         html = self.client.get("/").get_data(as_text=True)
