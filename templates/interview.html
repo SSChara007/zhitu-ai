@@ -26,8 +26,18 @@
       <button type="submit" class="btn success" data-loading="AI 正在逐题评估（约 10 秒）…">生成评估报告 →</button>
     </form>
   {% else %}
-    {# 进度 #}
-    <div class="q-progress">第 {{ idx + 1 }} / {{ total }} 题</div>
+    {# 进度 + 提前结束。答过至少一题就能出报告（后端 interview_submit 支持），
+       但以前页面上没有入口：答到第 3 题想走，唯一的出口是答完全部或关掉页面。 #}
+    <div class="q-progress" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <span>第 {{ idx + 1 }} / {{ total }} 题</span>
+      {% if answered_count and answered_count > 0 %}
+      <form action="{{ url_for('interview_submit') }}" method="post" style="margin:0">
+        <button type="submit" class="btn-link" data-loading="AI 正在评估已答的题目（约 10 秒）…">
+          不答了，用已答的 {{ answered_count }} 题生成报告 →
+        </button>
+      </form>
+      {% endif %}
+    </div>
 
     {# 对话历史（当前题） #}
     <div class="chat-log">

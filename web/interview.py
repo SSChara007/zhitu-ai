@@ -163,6 +163,11 @@ def register(app, deps=None):
             followup_mode=mode,
             followup_limit=FOLLOWUP_LIMITS[mode],
             report=data.get("report"),
+            # 已答了几题：页面用它决定要不要给"不答了，先生成报告"的出口。
+            answered_count=sum(
+                1 for ex in exchanges
+                if (ex.get("turns") or []) and (ex.get("answer") or "").strip()
+            ),
         )
 
     @app.route("/interview/answer", methods=["POST"])
