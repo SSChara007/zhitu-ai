@@ -1952,13 +1952,18 @@ tr:hover td { background: rgba(255,255,255,.03); }
 }
 .notice-toggle:hover { background: rgba(255, 255, 255, .26); }
 .notice-toggle[aria-expanded="true"] { background: rgba(255, 255, 255, .3); }
+/* 外层强制独占一整行：只写 flex-basis:100% 不够——max-width 会把
+   "设想宽度"压到 900px，在超宽屏上它又能挤回第一行右边（实测 2532px 就是这样）。
+   min-width:100% 让它在任何宽度下都必须换行。 */
 .notice-more-body {
-  flex: 1 0 100%; order: 10;
-  margin: 6px auto 2px; padding: 12px 16px; border-radius: 8px;
+  flex: 1 0 100%; order: 10; min-width: 100%;
+  margin: 6px 0 2px; padding: 12px 16px; border-radius: 8px;
   background: rgba(0, 0, 0, .3); color: #e2e8f0;
-  font-size: 12.5px; line-height: 1.75; max-width: 900px;
+  font-size: 12.5px; line-height: 1.75;
   text-align: left;
 }
+/* 可读列：太宽的行读起来累，内容本身限宽 900 并居中。 */
+.notice-more-inner { max-width: 900px; margin: 0 auto; }
 .notice-more-body p { margin: 0 0 6px; }
 .notice-more-body p:last-child { margin-bottom: 0; }
 .notice-more-body strong { color: #fff; }
