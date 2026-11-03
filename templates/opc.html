@@ -103,6 +103,18 @@
   .opc-entry-title { font-weight: 700; font-size: var(--fs-md); }
   .opc-entry-desc { font-size: var(--fs-xs); color: var(--color-hint); margin-top: var(--space-1); }
   .opc-entry-tag { font-size: var(--fs-xs); color: var(--warn-text); }
+  .opc-demo-first {
+    display: flex; gap: var(--space-4); align-items: center; justify-content: space-between;
+    flex-wrap: wrap; margin: var(--space-2) 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(245,158,11,.5); border-radius: var(--radius-md);
+    background: rgba(245,158,11,.08);
+  }
+  .opc-demo-first-label { font-size: var(--fs-xs); color: #fcd34d; letter-spacing: .04em; }
+  .opc-demo-first-count { font-size: 30px; font-weight: 800; color: #fff; line-height: 1.2; }
+  .opc-demo-first-note { font-size: var(--fs-xs); color: var(--color-hint); margin-top: 2px; }
+  .opc-demo-first-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .opc-demo-first-actions .btn { margin: 0; }
 </style>
 
 <div class="card">
@@ -117,8 +129,38 @@
     </p>
   </div>
 
+  {% if demo_mode %}
+  {# 演示模式首屏先回答"现在该干什么"：查出了几条 → 去看工单 / 跑一圈 / 开演自检。
+     1366×768 下原来的顺序会把这三块压到折叠线以下，评委第一眼只看到数字和六盏灯。 #}
+  <div class="opc-demo-first">
+    <div class="opc-demo-first-main">
+      <div class="opc-demo-first-label">今天它自己查出来的</div>
+      <div class="opc-demo-first-count">
+        {{ preflight_issues if preflight_issues is not none else '—' }} 条待办
+      </div>
+      <div class="opc-demo-first-note">
+        每一条都写清改哪个文件、怎么验证。演示就从这里开始。
+      </div>
+    </div>
+    <div class="opc-demo-first-actions">
+      <a class="btn" href="{{ url_for('dev_daily_home') }}">去看工单 →</a>
+      <a class="btn secondary" href="{{ url_for('dev_pipeline_home') }}">跑一次流水线</a>
+      <a class="btn secondary" href="{{ url_for('dev_precheck') }}">开演自检</a>
+      <a class="btn secondary" href="{{ url_for('dev_demo_script') }}">演示脚本</a>
+    </div>
+  </div>
+  {% endif %}
+
   {# 1. 三个数字卡：今日调用 / 缓存命中率 / 平均响应。
-     先给结论再给检查项：观众第一眼该看到「转了多少」，而不是六行配置。 #}
+     先给结论再给检查项：观众第一眼该看到「转了多少」，而不是六行配置。
+     演示模式下这三个数来自快照，必须标出来——评委问"今天真调了 8 次？"，
+     不能让他以为这是真跑出来的。 #}
+  {% if demo_mode %}
+  <div class="hint" style="margin:0 0 8px">
+    ⚠️ 下面三个数字与调用记录在演示模式下来自 <strong>快照</strong>（不是本次运行真实调用的），
+    日期已改写成今天。真实调用请看「产品链路」页——它读的是本次运行的运行账本。
+  </div>
+  {% endif %}
   <div class="opc-stats">
     <div class="opc-stat">
       <div class="opc-stat-label">今天调了几次模型</div>

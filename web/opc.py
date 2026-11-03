@@ -693,15 +693,32 @@ def _pipeline_overview(status: dict | None = None) -> dict:
 
     intel_data = _current_intel()
     run = _pipeline_daily()
-    return {
-        "today": time.strftime("%Y-%m-%d"),
-        "nodes": {
-            "collect": _pipeline_collect(intel_data),
-            "filter": _pipeline_filter(intel_data),
-            "selfcheck": _pipeline_selfcheck(run, _current_deep()),
-            "ticket": _pipeline_ticket(run),
-        },
+    nodes = {
+        "collect": _pipeline_collect(intel_data),
+        "filter": _pipeline_filter(intel_data),
+        "selfcheck": _pipeline_selfcheck(run, _current_deep()),
+        "ticket": _pipeline_ticket(run),
     }
+    # 这条分支 = 本次进程还没有流水线运行记录（页面据此传 status=None）。
+    # 那就必须是"还没跑"：以前这里用缓存数据拼出四个绿灯，页面顶部却写着
+    # "今天还没跑过"，自相矛盾；而且演示第一拍是"点一下看它从灰变绿"，
+    # 首屏先绿了这一拍就演不成了。
+    #
+    # 注意不能用"工单的 generated_at 是不是今天"来判断：演示快照会把日期
+    # 改写成今天，一判就是"跑过"。
+    # 两种场景要的东西不一样，不能一刀切：
+    # - 演示模式：首屏必须是灰的。演示第一拍就是"点一下看它从灰变绿"，
+    #   一进来就全绿，这一拍就没了。
+    # - 日常开发：没有 JS 时也要看得到上次的真实结果（这是原本的设计），
+    #   所以保留缓存里的颜色，只加一句"这是缓存"，别让人误当成今天跑过。
+    demo = bool(getattr(config, "DEMO_MODE", False))
+    for node in nodes.values():
+        note = (node.get("note") or "").strip()
+        hint = "今天还没跑 · 下面是缓存里的结果" if demo else "今天还没跑 · 以上是缓存结果"
+        if demo:
+            node["level"] = "idle"
+        node["note"] = f"{note} · {hint}" if note else hint
+    return {"today": time.strftime("%Y-%m-%d"), "nodes": nodes, "ran_today": False}
 
 
 # ---------- 任务看板（/__dev/tasks） ----------
@@ -1030,6 +1047,15 @@ def register(app, deps=None):
         # 动作名（diagnose/match…）是给程序看的，页面要给人看：这里补中文标签。
         for _row in ledger:
             _row["label"] = runlog.action_label(_row.get("action"))
+        # 演示模式首屏要回答"今天查出几条"：直接读最近一次工单的问题数。
+        # 读不到就给 None，模板显示破折号，不编数字。
+        preflight_issues = None
+        try:
+            run = _pipeline_daily()
+            if run and isinstance(run.get("merged"), list):
+                preflight_issues = len(run["merged"])
+        except Exception:  # noqa: BLE001 —— 首屏数字取不到不能把总览打挂
+            preflight_issues = None
         return render_template(
             "opc.html",
             title="开发者端",
@@ -1037,6 +1063,7 @@ def register(app, deps=None):
             stats=stats,
             ledger=ledger,
             ledger_limit=50,
+            preflight_issues=preflight_issues,
             dev_mode=config.DEV_MODE,
         )
 
