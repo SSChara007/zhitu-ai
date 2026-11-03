@@ -59,7 +59,8 @@
     <form class="form" action="{{ url_for('api_key_route') }}" method="post" style="display:flex;gap:10px;flex-wrap:wrap">
       <input type="text" name="api_key" placeholder="sk-..." autocomplete="off"
              style="flex:1 1 320px;min-width:280px">
-      <button type="submit" class="btn success" style="flex:0 0 auto">开始使用 →</button>
+      <button type="submit" class="btn success" style="flex:0 0 auto"
+              data-loading="正在验证这个 Key，真的发一次请求（约 3-6 秒）…">开始使用 →</button>
     </form>
 
     <p class="hint" style="margin:10px 0 0;font-size:.9em">
@@ -113,7 +114,7 @@
         </div>
 
         <input type="text" name="api_key" placeholder="sk-..." autocomplete="off" style="max-width:420px">
-        <button type="submit" class="btn secondary">保存</button>
+        <button type="submit" class="btn secondary" data-loading="正在验证…">保存</button>
         <button type="submit" class="btn secondary" formaction="{{ url_for('api_key_test') }}">先测一下</button>
       </form>
     </details>
