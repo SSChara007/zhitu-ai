@@ -30,15 +30,33 @@
        存问题与回答原文）和分数轨迹——话说满了，评委一问就要改口。
        现在按"默认怎样 / 你主动保存了什么 / 发给了谁"分开说。 #}
     <span class="notice-summary">默认不落盘 · 正文会发给你的 AI 服务 · AI 内容仅供参考</span>
-    <details class="notice-more">
-      <summary>展开说明</summary>
-      <div class="notice-more-body">
-        <p><strong>发送给谁</strong>：简历与 JD 正文会发送给你配置的 AI 服务做分析（DeepSeek 官网 / 硅基流动 / 你指定的其它平台），未做脱敏。</p>
-        <p><strong>默认存哪</strong>：不落盘，只在本次运行的内存里；关掉浏览器或退出程序就会清空。</p>
-        <p><strong>什么会留在本机</strong>：面试报告页勾选「保存到本机」后，问题与你的回答原文会存进本机文件，方便之后回看自己的回答；分数轨迹只记录分数和时间，不含正文。两份记录都可以随时一键清空。</p>
-        <p><strong>关于生成内容</strong>：AI 输出仅供参考，请人工复核后再用于投递。</p>
-      </div>
-    </details>
+    <span class="notice-more">
+      <button type="button" class="notice-toggle" id="noticeToggle" aria-expanded="false" aria-controls="noticeMore">
+        展开说明
+      </button>
+    </span>
+    <div class="notice-more-body" id="noticeMore" hidden>
+      <p><strong>发送给谁</strong>：简历与 JD 正文会发送给你配置的 AI 服务做分析（DeepSeek 官网 / 硅基流动 / 你指定的其它平台），未做脱敏。</p>
+      <p><strong>默认存哪</strong>：不落盘，只在本次运行的内存里；关掉浏览器或退出程序就会清空。</p>
+      <p><strong>什么会留在本机</strong>：面试报告页勾选「保存到本机」后，问题与你的回答原文会存进本机文件，方便之后回看自己的回答；分数轨迹只记录分数和时间，不含正文。两份记录都可以随时一键清空。</p>
+      <p><strong>关于生成内容</strong>：AI 输出仅供参考，请人工复核后再用于投递。</p>
+    </div>
+    <script>
+      /* 「展开说明」用按钮 + 兄弟面板，而不是 <details>：
+         <details> 展开时整个元素占满一行，标题会被挤到第二行居中，
+         和横幅第一行断开。按钮留在第一行，面板作为兄弟节点占整行。 */
+      (function () {
+        var btn = document.getElementById('noticeToggle');
+        var panel = document.getElementById('noticeMore');
+        if (!btn || !panel) return;
+        btn.addEventListener('click', function () {
+          var open = panel.hidden;
+          panel.hidden = !open;
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          btn.textContent = open ? '收起' : '展开说明';
+        });
+      })();
+    </script>
     {% if has_api_key %}
     <span class="notice-actions"><a href="{{ url_for('api_key_reset') }}" class="notice-link">重置 API Key</a></span>
     {% endif %}
@@ -240,15 +258,40 @@
       // 模型越快，这段固定停顿越显得产品慢，因此砍半，打字速度（40ms/2 字）不动。
       var PAUSE = 600;
 
+      // 启动看门狗：POST /api/analyze 正常 0.1 秒就返回 task_id。
+      // 25 秒还没回来，多半是上一个重活（完整自检 / 流水线）还占着资源，
+      // 绝不能就这么让按钮停在"正在启动…"上——那看起来和死机一样。
+      var started = false;
+      var startupWatchdog = setTimeout(function () {
+        if (started) return;
+        btn.disabled = false;
+        btn.textContent = btn.dataset.origin;
+        var sink = panel.querySelector('[data-role="lines"]');
+        sink.innerHTML = '';
+        var stuck = document.createElement('div');
+        stuck.className = 'thinking-line error';
+        stuck.innerHTML =
+          '<strong>⚠️ 启动超时</strong> — 25 秒没有响应。' +
+          '可能上一个任务（完整自检 / 流水线）还在跑，等它结束再点一次；' +
+          '<a href="#" id="retrySamePage" style="color:inherit;text-decoration:underline">重新加载本页</a>';
+        sink.appendChild(stuck);
+        var link = stuck.querySelector('#retrySamePage');
+        if (link) link.addEventListener('click', function (e) { e.preventDefault(); location.reload(); });
+      }, 25000);
+
       var fdata = new FormData(form);
       fdata.append('action', action); // 与 data-action 一致，双保险
       fetch('/api/analyze', { method: 'POST', body: fdata })
         .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
         .then(function (res) {
+          started = true;
+          clearTimeout(startupWatchdog);
           if (!res.ok) throw new Error(res.d.error || '启动失败');
           return poll(res.d.task_id);
         })
         .catch(function (err) {
+          started = true;
+          clearTimeout(startupWatchdog);
           stopTimer();
           var linesSink = panel.querySelector('[data-role="lines"]');
           linesSink.innerHTML = '';
@@ -263,6 +306,28 @@
       function poll(taskId) {
         // 状态变量在 submit 回调共享作用域（见上），poll 只负责轮询 + 入队
         return new Promise(function (resolve, reject) {
+          // 轮询看门狗：90 秒内一个阶段都没推进，就明确告诉用户"卡住了"，
+          // 并给出口。无限转圈是用户最没法自救的状态。
+          var lastStep = -1;
+          var lastProgress = Date.now();
+          var stallTimer = setInterval(function () {
+            if (Date.now() - lastProgress < 90000) return;
+            clearInterval(stallTimer);
+            clearInterval(timer);
+            var sink = panel.querySelector('[data-role="lines"]');
+            var stuck = document.createElement('div');
+            stuck.className = 'thinking-line error';
+            stuck.innerHTML =
+              '<strong>⚠️ 好像卡住了</strong> — 90 秒没有任何进展。' +
+              '可能是模型服务太慢或断网，<a href="#" id="reloadNow" style="color:inherit;text-decoration:underline">重新加载本页再试</a>';
+            sink.appendChild(stuck);
+            var link = stuck.querySelector('#reloadNow');
+            if (link) link.addEventListener('click', function (e) { e.preventDefault(); location.reload(); });
+            btn.disabled = false;
+            btn.textContent = btn.dataset.origin;
+            stopTimer();
+          }, 5000);
+
           var timer = setInterval(function () {
             fetch('/api/analyze/' + taskId)
               .then(function (r) {
@@ -293,6 +358,7 @@
                 for (var s = seenStage + 1; s <= cur; s++) {
                   queue.push({ text: steps[s] });
                 }
+                if (cur > lastStep) { lastStep = cur; lastProgress = Date.now(); }
                 seenStage = Math.max(seenStage, cur);
                 updateProgress(cur, t.status === 'done');
                 // 完成：补入剩余阶段 + 结束哨兵；停止轮询，改由队列串行驱动播放
@@ -303,6 +369,7 @@
                   }
                   queue.push({ complete: true, url: t.result_url });
                   clearInterval(timer);
+                  clearInterval(stallTimer);
                   resolve();
                 }
                 processQueue();

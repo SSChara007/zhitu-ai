@@ -420,7 +420,44 @@ def on_500(e):
 
 @app.errorhandler(404)
 def on_404(e):
+    """404 也要给出路：开发者端有个容易记错的地址（/dev 而不是 /__dev）。"""
+    path = (request.path or "").lower()
+    if path.startswith(("/dev", "/__dev")):
+        return (
+            render_template(
+                "error.html",
+                msg=(
+                    "开发者端的地址是 /__dev（两个下划线）。"
+                    + ("" if config.DEV_MODE else "而且现在没有开启开发者端："
+                       "请用「职途AI-开发者控制台」快捷方式，或加 --dev 参数启动。")
+                ),
+                code=404,
+            ),
+            404,
+        )
     return render_template("error.html", msg="页面不存在", code=404), 404
+
+
+@app.route("/dev")
+@app.route("/dev/")
+@app.route("/dev/<path:rest>")
+def dev_alias(rest: str = ""):
+    """有人会手敲 /dev。给个重定向，别让人对着"页面不存在"发愣。"""
+    if not config.DEV_MODE:
+        return (
+            render_template(
+                "error.html",
+                msg=(
+                    "开发者端没有开启。请用「职途AI-开发者控制台」快捷方式启动，"
+                    "或在命令行加 --dev（演示再加 --demo）。"
+                ),
+                code=404,
+            ),
+            404,
+        )
+    target = "/__dev/" + rest if rest else "/__dev"
+    return redirect(target)
+
 
 
 def _pick_port(preferred: int = 5000) -> int:
@@ -625,4 +662,7 @@ if __name__ == "__main__":
     if not app.debug:
         _open_browser(port)
 
-    app.run(host="127.0.0.1", port=port, debug=app.debug)
+    # threaded=True 显式写出来：界面里有几个几十秒的重活（完整自检约 37 秒、
+    # 流水线约 4 秒），单线程会把期间所有请求堵住——用户看到的就是
+    # "正在启动 AI 分析…"一直不动。Flask 默认就是 True，这里固定它。
+    app.run(host="127.0.0.1", port=port, debug=app.debug, threaded=True)

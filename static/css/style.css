@@ -99,6 +99,14 @@ body {
   padding: 8px 16px;
   font-size: 13px;
   text-align: center;
+  /* flex：一行里放「圆点 + 标题 + 一句话 + 展开 + 重置」，
+     展开时把那块内容顶到下一整行。原来这里是纯文本流，
+     展开后的面板会被挤成半宽居中，旁边还飘着一个按钮。 */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
 }
 .notice-bar .notice-dot {
   display: inline-block; width: 8px; height: 8px; border-radius: 50%;
@@ -1911,23 +1919,24 @@ tr:hover td { background: rgba(255,255,255,.03); }
 }
 
 /* 合规横幅：一行结论 + 可展开的完整说明。
-   以前六件事挤在一行小字里，用户只会跳过；现在结论一行、细节在 <details> 里。 */
-.notice-summary { opacity: .9; }
-.notice-bar .notice-more { display: inline-block; margin-left: 4px; }
-.notice-bar .notice-more > summary {
-  cursor: pointer; list-style: none;
-  color: #fff; background: rgba(255, 255, 255, .14);
-  padding: 1px 8px; border-radius: 999px; font-size: 12px;
+   按钮留在第一行，面板作为兄弟节点独占整行（flex-basis:100%），
+   内容左对齐、限宽居中。 */
+.notice-bar .notice-dot { flex: 0 0 auto; margin: 0; }
+.notice-summary { opacity: .92; }
+.notice-bar .notice-more { flex: 0 0 auto; }
+.notice-toggle {
+  cursor: pointer; border: 0;
+  color: #fff; background: rgba(255, 255, 255, .16);
+  padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  font-family: inherit;
 }
-.notice-bar .notice-more > summary::-webkit-details-marker { display: none; }
-.notice-bar .notice-more[open] > summary { background: rgba(255, 255, 255, .24); }
-/* 展开时占满整行并左对齐：横幅本身是居中的 flex，body 继承居中会很难读。 */
-.notice-bar { flex-wrap: wrap; }
-.notice-bar .notice-more[open] { flex: 0 0 100%; order: 9; }
+.notice-toggle:hover { background: rgba(255, 255, 255, .26); }
+.notice-toggle[aria-expanded="true"] { background: rgba(255, 255, 255, .3); }
 .notice-more-body {
-  margin: 8px auto 10px; padding: 12px 16px; border-radius: 8px;
-  background: rgba(0, 0, 0, .28); color: #e2e8f0;
-  font-size: 12.5px; line-height: 1.75; max-width: 780px;
+  flex: 1 0 100%; order: 10;
+  margin: 6px auto 2px; padding: 12px 16px; border-radius: 8px;
+  background: rgba(0, 0, 0, .3); color: #e2e8f0;
+  font-size: 12.5px; line-height: 1.75; max-width: 900px;
   text-align: left;
 }
 .notice-more-body p { margin: 0 0 6px; }
