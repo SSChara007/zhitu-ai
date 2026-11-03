@@ -1976,3 +1976,21 @@ tr:hover td { background: rgba(255,255,255,.03); }
   border: 1px solid rgba(34, 211, 238, .35);
 }
 .footer-feedback:hover { border-color: rgba(34, 211, 238, .7); background: rgba(34, 211, 238, .10); }
+
+/* 首屏「今天该做什么」块里的反馈提示：比正文弱一档，但不藏。 */
+.opc-feedback-hint {
+  margin: 10px 0 14px; padding: 8px 14px; border-radius: 10px;
+  border: 1px solid rgba(250, 204, 21, .45); background: rgba(250, 204, 21, .08);
+  color: #fde68a; font-size: 13px;
+}
+.opc-feedback-hint a {
+  margin-left: 8px; color: var(--primary-dark, #67e8f9); text-decoration: none;
+  border-bottom: 1px dashed rgba(34, 211, 238, .5);
+}
+.opc-demo-first-feedback {
+  margin-top: 8px; font-size: 13px; color: #fde68a;
+}
+.opc-demo-first-feedback a {
+  margin-left: 6px; color: var(--primary-dark, #67e8f9); text-decoration: none;
+  border-bottom: 1px dashed rgba(34, 211, 238, .5);
+}

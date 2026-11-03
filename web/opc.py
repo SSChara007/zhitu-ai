@@ -1171,6 +1171,15 @@ def register(app, deps=None):
         # 演示模式首屏要回答"今天查出几条"：直接读最近一次工单的问题数。
         # 读不到就给 None，模板显示破折号，不编数字。
         preflight_issues = None
+        # 反馈池里没分析过的条目要能被看见：它不进工单（工单只收已判阻塞的），
+        # 但"有 3 条反馈等着分析"是每天该做的事。
+        feedback_pending = 0
+        try:
+            from store import feedback as feedback_store
+
+            feedback_pending = len(feedback_store.pending_analysis())
+        except Exception:  # noqa: BLE001
+            feedback_pending = 0
         try:
             run = _pipeline_daily()
             if run and isinstance(run.get("merged"), list):
@@ -1185,6 +1194,7 @@ def register(app, deps=None):
             ledger=ledger,
             ledger_limit=50,
             preflight_issues=preflight_issues,
+            feedback_pending=feedback_pending,
             entries=entries,
             dev_mode=config.DEV_MODE,
         )

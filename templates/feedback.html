@@ -4,8 +4,8 @@
 <div class="card" style="max-width:760px;margin:0 auto">
   <h2>反馈</h2>
   <p class="hint">
-    遇到问题，或者觉得哪里可以更好，都写在这里。**不需要留联系方式**，也不用贴简历或回答原文——
-    那些内容不会被接收。
+    遇到问题，或者觉得哪里可以更好，都写在这里。
+    <strong>不需要留联系方式</strong>，也不用贴简历或回答原文——那些内容不会被接收。
   </p>
 
   {% with messages = get_flashed_messages(with_categories=True) %}
@@ -50,6 +50,14 @@
       <td>
         {{ row.title }}
         {% if row.count and row.count > 1 %}<span class="hint">（出现 {{ row.count }} 次）</span>{% endif %}
+        {# 判定理由给提交人看：他提的问题被怎么理解，比一个状态更有信息量。 #}
+        {% if row.severity %}
+        <div class="fb-my-verdict">
+          已判定为「{{ row.severity }}」{% if row.reason %}· {{ row.reason }}{% endif %}
+        </div>
+        {% elif row.status != '待处理' %}
+        <div class="fb-my-verdict">还没做严重度判定；有结论会写在这里。</div>
+        {% endif %}
       </td>
       <td>{{ row.status }}</td>
       <td class="num">{{ (row.created_at or "")[5:16] }}</td>
@@ -71,5 +79,6 @@
   }
   .fb-kind:has(input:checked) { border-color: rgba(34,211,238,.6); background: rgba(34,211,238,.10); }
   .fb-label { display: block; margin: var(--space-3) 0 6px; font-weight: 700; font-size: 14px; }
+  .fb-my-verdict { margin-top: 4px; font-size: 12.5px; color: var(--text-muted); }
 </style>
 {% endblock %}

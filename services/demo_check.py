@@ -167,6 +167,39 @@ def check_workplan(deep: bool = False) -> dict:
     return _ok("workplan", "今日工单", f"最近一次（{when}）已生成")
 
 
+def check_feedback() -> dict:
+    """反馈池：有没有可以现场演示「分析反馈」的样本。
+
+    这一项是 warn 而不是 bad：没有样本只代表演示少一个亮点，
+    不影响产品本身能不能跑。真正要拦的是"有样本但分析必失败"
+    （没配 Key 时 api_key 那一项已经会报）。
+    """
+    try:
+        from store import feedback
+
+        pending = feedback.pending_analysis()
+        blocking = feedback.blocking_bugs()
+    except Exception as exc:  # noqa: BLE001
+        return _warn("feedback", "反馈池", f"读不出来：{type(exc).__name__}", "检查数据目录权限")
+
+    if pending:
+        return _ok(
+            "feedback", "反馈池",
+            f"待分析 {len(pending)} 条（可按「分析反馈」现场演示）；当前阻塞 {len(blocking)} 条",
+        )
+    if blocking:
+        return _warn(
+            "feedback", "反馈池",
+            f"有 {len(blocking)} 条阻塞反馈会进工单，但没有待分析的样本",
+            "想演示「分析反馈」的话，先在产品页提一条",
+        )
+    return _warn(
+        "feedback", "反馈池",
+        "池子是空的：演示「反馈 → 分析 → 进工单」这条链路会没东西可点",
+        "演示前在产品页页脚提一条 bug（比如「上传后按钮一直转圈」），到控制台按一次分析",
+    )
+
+
 CHECKS = (
     ("demo", check_demo_mode),
     ("api_key", check_api_key),
@@ -175,6 +208,7 @@ CHECKS = (
     ("kb", check_kb),
     ("dirs", check_dirs),
     ("port", check_port),
+    ("feedback", check_feedback),
 )
 
 
