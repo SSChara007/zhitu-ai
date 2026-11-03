@@ -11,21 +11,31 @@
 
 <div class="card">
   <h2>步骤 1 · 上传简历</h2>
-  <p class="hint">支持 PDF / Word（.docx）/ 纯文本（.txt）或直接粘贴文本（单个文件不超过 20MB）。文件仅在你的电脑本机解析、处理完立即删除不落盘；解析后的正文会发送给你配置的 AI 服务做分析，未做脱敏。扫描版图片 PDF 无法读文字，请直接粘贴文本。</p>
+  {# 先给"怎么用"，再把合规说明收进折叠：用户还没提问，不该先读四句免责。 #}
+  <p class="hint">支持 PDF / Word / txt，单个文件不超过 20MB。扫描版图片 PDF 读不出文字，请直接粘贴。
+    <details style="display:inline-block">
+      <summary style="cursor:pointer">文件会怎么处理？</summary>
+      <span class="hint">文件只在你自己的电脑上解析、处理完立即删除，不落盘；解析后的正文会发送给你配置的 AI 服务做分析，未做脱敏。</span>
+    </details>
+  </p>
 
   <form action="{{ url_for('resume_process') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="extract">
-    <label for="file">① 上传简历（PDF / Word .docx / txt）</label>
+    {# 上传和粘贴是二选一，不是两步：原来 ①/② 的编号加上一个很轻的"或："
+       会让人以为传完文件还要再粘一次。 #}
+    <label for="file">上传文件</label>
     <input type="file" id="file" name="file" accept=".pdf,.docx,.txt">
-    <div class="hint">或：</div>
-    <label for="resume_text">② 直接粘贴简历文本</label>
-    <textarea id="resume_text" name="resume_text" class="mono" placeholder="将简历内容粘贴到这里……"></textarea>
-    <div class="hint" style="margin:6px 0 0">
-      <button type="button" class="btn-link" id="fillSampleResume">🎲 填入示例简历（演示用）</button>
-    </div>
-    <button type="submit" class="btn">开始解析 →</button>
-  </form>
+    <div class="hint" style="margin:10px 0 4px">没有文件？直接把简历文字粘在下面，效果一样：</div>
+    <label for="resume_text" class="sr-only">或者直接粘贴简历文本</label>
+    <textarea id="resume_text" name="resume_text" class="mono" placeholder="把简历内容粘贴到这里……"></textarea>
 
-  <p class="hint" style="margin-top:16px">示例：可直接用记事本粘贴一份中文本科简历体验完整流程。</p>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px">
+      <button type="submit" class="btn success">解析并诊断 →</button>
+      <button type="button" class="btn secondary" id="fillSampleResume">没有简历？填一份示例试试</button>
+    </div>
+    <p class="hint" style="margin-top:10px">
+      示例只是让你先看看效果；正式使用时换成自己的真实简历即可。
+    </p>
+  </form>
 </div>
 
 <script>

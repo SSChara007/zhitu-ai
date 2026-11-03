@@ -21,16 +21,44 @@ WEAKNESS_MAX = 24     # 短板原文先按 24 字收敛，再受 TITLE_MAX 总�
 PLAN_MAX = 40         # 提升方向先按 40 字收敛，再受 TITLE_MAX 总长约束
 
 # 兜底动作：A 用于「有报告但没有明显问题」，B 用于「报告几乎为空」。
-_FALLBACK_A = {
-    "title": "再练一遍",
-    "detail": "这场面试没有明显短板题，换个岗位或换套题再跑一遍，保持手感。",
-    "anchor": "#qa-0",
-}
-_FALLBACK_B = {
-    "title": "先做一次简历诊断",
-    "detail": "还没有可对比的面试结果，先把简历诊断做完。",
-    "anchor": "/resume",
-}
+# 「没有明显短板」时的兜底：三张卡要互不相同。
+# 以前是同一张卡复制三遍，页面上并排三个"再练一遍"，看着像坏了。
+_FALLBACK_A_VARIANTS = (
+    {
+        "title": "再练一遍",
+        "detail": "这场面试没有明显短板题，换个岗位或换套题再跑一遍，保持手感。",
+        "anchor": "#qa-0",
+    },
+    {
+        "title": "换一套题再练",
+        "detail": "同样的简历、同样的岗位，换一批题目再答一次，看看发挥稳不稳。",
+        "anchor": "#qa-0",
+    },
+    {
+        "title": "把这场的回答逐题复盘",
+        "detail": "展开下面的逐题点评，把每题的高分示范对照自己的回答看一遍。",
+        "anchor": "#qa-0",
+    },
+)
+_FALLBACK_A = _FALLBACK_A_VARIANTS[0]
+_FALLBACK_B_VARIANTS = (
+    {
+        "title": "先做一次简历诊断",
+        "detail": "还没有可对比的面试结果，先把简历诊断做完。",
+        "anchor": "/resume",
+    },
+    {
+        "title": "把简历补完整再来面试",
+        "detail": "面试题是从简历生成的，简历越具体，题目越像真实面试。",
+        "anchor": "/resume",
+    },
+    {
+        "title": "做完诊断再回来练",
+        "detail": "诊断会指出简历里最该补的地方，补完再面试得分通常更高。",
+        "anchor": "/resume",
+    },
+)
+_FALLBACK_B = _FALLBACK_B_VARIANTS[0]
 
 
 _QID_RE = re.compile(r"\b[bpsqQ]\d{1,2}\b", re.IGNORECASE)
@@ -196,8 +224,43 @@ def derive(report: dict, questions: list[dict]) -> list[dict]:
     if len(actions) < 3:
         # 报告几乎为空 → 引导先去做简历诊断；否则用「再练一遍」补位。
         # 注意兜底只负责"补满 3 条"，绝不能插在真实动作前面。
-        filler = _FALLBACK_B if _almost_empty(report, per_question) else _FALLBACK_A
-        while len(actions) < 3:
-            actions.append(dict(filler))
+        if _almost_empty(report, per_question):
+            idx = 0
+            while len(actions) < 3:
+                actions.append(dict(_FALLBACK_B_VARIANTS[idx % len(_FALLBACK_B_VARIANTS)]))
+                idx += 1
+        else:
+            idx = 0
+            while len(actions) < 3:
+                actions.append(dict(_FALLBACK_A_VARIANTS[idx % len(_FALLBACK_A_VARIANTS)]))
+                idx += 1
 
-    return actions[:3]
+    # 去重后再截断：三张卡偶尔会推出两个同名条目（实测出现过两张"再练一遍"），
+    # 页面上一模一样的卡挨着放，看起来像页面坏了。
+    seen, uniq = set(), []
+    for a in actions:
+        title = _norm(a.get("title"))
+        if title and title in seen:
+            continue
+        if title:
+            seen.add(title)
+        uniq.append(a)
+    return uniq[:3]
+
+
+def _dedupe(cards: list) -> list:
+    """同一张行动卡不重复出现。
+
+    实测报告页会出现两张一模一样的"再练一遍"——用户看到会以为页面坏了。
+    按标题去重，保留第一次出现的那张（顺序本身是有规则的）。
+    """
+    seen = set()
+    out = []
+    for c in cards or []:
+        title = (c or {}).get("title") if isinstance(c, dict) else None
+        if title and title in seen:
+            continue
+        if title:
+            seen.add(title)
+        out.append(c)
+    return out

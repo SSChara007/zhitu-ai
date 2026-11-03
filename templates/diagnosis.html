@@ -19,6 +19,13 @@
   </div>
   <div class="score-bar"><i style="--sw: {{ diagnosis.score | score_pct }}%"></i></div>
 
+  {# 下一步放在分数下面：问题清单可能有十几条，把唯一的出口压在最底下，
+     用户看完分数和第一条就容易以为流程结束了。 #}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:var(--space-3) 0">
+    <a href="{{ url_for('jd_page') }}" class="btn success">下一步：粘贴岗位 JD →</a>
+    <a href="{{ url_for('resume_result') }}" class="btn secondary">回到上一步改简历</a>
+  </div>
+
   <h3>问题清单（{{ diagnosis.issues | length }} 条）</h3>
   <table>
     <tr>
@@ -39,9 +46,9 @@
 
   <p class="hint">以上内容由 AI 生成，仅供参考，请结合自身实际情况人工复核。</p>
 
+  {# 下一步已经在分数下面给过了，这里只留"换一份简历"，避免同一页两个一模一样的按钮。 #}
   <div class="btn-group">
-    <a href="{{ url_for('jd_page') }}" class="btn success">下一步：粘贴岗位 JD →</a>
-    <a href="{{ url_for('resume_page') }}" class="btn secondary">换一份简历</a>
+    <a href="{{ url_for('resume_page') }}" class="btn secondary">换一份简历（重新上传）</a>
   </div>
 </div>
 <div class="timing" {% if not elapsed %}hidden{% endif %}>本次诊断耗时 {{ elapsed }} 秒</div>

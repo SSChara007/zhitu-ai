@@ -11,11 +11,18 @@
   <h2>AI 已解析你的简历</h2>
   {# v3.0：简历较长被 AI 截断时，明示给用户（避免「静默截断、结果错而不自知」） #}
   {% if trunc_note %}<div class="notice-inline">{{ trunc_note }}</div>{% endif %}
-  <p class="hint">下面是 AI 抽取的结构化信息（耗时 {{ elapsed }} 秒）。每个字段都是可编辑输入框，直接改，改完点「保存并去诊断」。</p>
+  {# 耗时只在确实知道的时候才写：回溯进入时是 0，写出来就是假信息。 #}
+<p class="hint">下面是 AI 抽取的结构化信息{% if elapsed %}（耗时 {{ elapsed }} 秒）{% endif %}。每个字段都可以直接改，改完点最下面的「保存并去诊断」。</p>
 
   {# 接入异步思考流：data-async="true" → 全局引擎拦截 → 打字机进度显示（在按钮正上方）→ 跳转诊断页。
      action=diagnose 后端已有对应 async runner（保存并去诊断）。字段值经 FormData 一并提交。 #}
-  <form method="post" action="{{ url_for('resume_update') }}" data-async="true" data-action="diagnose">
+  {# 这页是一长串输入框，主操作在最底部、首屏完全看不到——新人会以为这页只能看。
+   顶部放同一个提交按钮：看一眼没问题就直接走，改过的人翻到底部再点。 #}
+<form method="post" action="{{ url_for('resume_update') }}" data-async="true" data-action="diagnose">
+  <div class="row-actions" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 var(--space-3)">
+    <button type="submit" class="btn success">看起来没问题，去诊断 →</button>
+    <span class="hint" style="margin:0">信息不对就先在下面改，改完再点</span>
+  </div>
     {% set b = structured.basic or {} %}
     <table class="edit-fields">
       <tr><th style="width:90px">姓名</th>

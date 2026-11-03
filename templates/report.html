@@ -49,7 +49,23 @@
     {% endfor %}
   </div>
 
+  {# 这三个是"看完报告要走哪"的出口：下载成果、继续优化、重练一遍。
+     以前它们和逐题点评一起收在折叠区里，用户做完最难的一步，
+     首屏只有"展开完整报告"，像走进了死胡同。 #}
+  <div class="btn-group report-dash-btn">
+    <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
+      <button type="submit" class="btn" data-loading="AI 正在重新出题（约 6 秒）…">我准备好了，再来一遍</button>
+    </form>
+    <a href="{{ url_for('report_download_docx') }}" class="btn">⬇️ 下载报告 (Word)</a>
+    <a href="{{ url_for('report_download_pdf') }}" class="btn">⬇️ 下载报告 (PDF)</a>
+    <form action="{{ url_for('resume_optimize') }}" method="get" data-async="true" data-action="optimize">
+      <button type="submit" class="btn success">下一步：优化简历 →</button>
+    </form>
+  </div>
+
   {% if viz_strip %}<div class="viz-card">{{ viz_strip | safe }}</div>{% endif %}
+
+
 
   {# 细节默认收起：逐题点评、四段分析、追问时间线、保存与下载都放在这里。
      viz_strip 是「哪题崩了」的视觉答案，属于结论层，留在折叠区外面。 #}
@@ -138,16 +154,6 @@
     </p>
   </div>
 
-  <div class="btn-group report-dash-btn">
-    <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
-      <button type="submit" class="btn" data-loading="AI 正在重新出题（约 6 秒）…">我准备好了，再来一遍</button>
-    </form>
-    <a href="{{ url_for('report_download_docx') }}" class="btn">⬇️ 下载报告 (Word)</a>
-    <a href="{{ url_for('report_download_pdf') }}" class="btn">⬇️ 下载报告 (PDF)</a>
-    <form action="{{ url_for('resume_optimize') }}" method="get" data-async="true" data-action="optimize">
-      <button type="submit" class="btn success">下一步：优化简历 →</button>
-    </form>
-  </div>
   </details>
 </div>
 <div class="timing" {% if not elapsed %}hidden{% endif %}>本次评估耗时 {{ elapsed }} 秒</div>

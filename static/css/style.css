@@ -1896,3 +1896,9 @@ tr:hover td { background: rgba(255,255,255,.03); }
   .container { overflow-x: hidden; }
   .card { padding: 16px 14px; }
 }
+
+/* 视觉隐藏但读屏仍可读到（用在"标签文字已由上下文表达"的场合）。 */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
