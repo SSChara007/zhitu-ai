@@ -136,11 +136,18 @@ def text_to_pdf(text: str, title: str = "文档") -> bytes:
 
 
 # ---------- 面试评估报告 → 结构化纯文本（供 docx/pdf 共用） ----------
-def report_to_text(report: dict) -> str:
-    """把评估报告 dict 转成适合排版/导出的纯文本。"""
+def report_to_text(report: dict, questions: list | None = None) -> str:
+    """把评估报告 dict 转成适合排版/导出的纯文本。
+
+    questions 传进来时，逐题段落用「题干」而不是内部题号——导出的文件是要拿给
+    用户（甚至面试官）看的，只写 q1/q2 等于没告诉读者这题问的是什么。
+    """
+    by_id = {}
+    for q in questions or []:
+        if isinstance(q, dict) and q.get("id"):
+            by_id[str(q.get("id"))] = str(q.get("q") or "")
+    # 标题交给 text_to_docx/title= 渲染，这里再写一遍会在导出文件里重复出现。
     lines = []
-    lines.append("职途AI · 模拟面试评估报告")
-    lines.append("=" * 30)
     lines.append(f"综合评分：{report.get('overall_score', '—')} / 100")
     lines.append("")
     summary = report.get("summary") or ""
@@ -151,7 +158,16 @@ def report_to_text(report: dict) -> str:
     for p in report.get("per_question") or []:
         if not isinstance(p, dict):
             continue
-        lines.append(f"◘ {p.get('id', '')}  {p.get('score', '—')} 分")
+        qid = str(p.get("id", ""))
+        stem = by_id.get(qid) or str(p.get("q") or "")
+        score = p.get("score")
+        score_txt = "—" if score is None or score == "" else score
+        if stem:
+            lines.append(f"◘ 第 {len([l for l in lines if l.startswith(chr(0x25D8))]) + 1} 题：{stem}")
+            lines.append(f"  得分：{score_txt} 分")
+        else:
+            # 找不到题干时退回题号，至少还能对回原文
+            lines.append(f"◘ {qid}  {score_txt} 分")
         if p.get("comment"):
             lines.append("  点评：" + str(p.get("comment")))
         for st in p.get("strengths") or []:

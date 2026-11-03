@@ -144,15 +144,36 @@ def _invalidate_caches() -> None:
         pass
 
 
+_LAST_ERROR: dict = {}
+
+
+class KBCorruptError(Exception):
+    """知识库文件存在但读不出来（JSON 坏了 / 编码坏了）。
+
+    单独一个类型是为了和"文件不存在"区分开：不存在可以当空库，
+    损坏绝不能当空库——那样下一次保存就会用空骨架覆盖掉用户的数据。
+    """
+
+
 def _load_full(spec: dict) -> dict:
-    """读整份 JSON；损坏/缺失时返回骨架（保留 data_key 空数组）。"""
+    """读整份 JSON。
+
+    文件不存在 → 返回骨架（首次使用，正常）。
+    文件存在但解析不了 → 抛 KBCorruptError（不能当空库，否则一次保存就毁掉原文件）。
+    """
+    path = _read_path(spec)
     try:
-        with open(_read_path(spec), "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict):
             data = {}
-    except Exception:
+    except FileNotFoundError:
         data = {}
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise KBCorruptError(
+            f"知识库文件损坏，读不出来：{os.path.basename(path)}。"
+            "请先在「知识库」页面用备份恢复，不要直接保存。"
+        ) from exc
     data.setdefault("version", "1.0")
     data.setdefault("description", spec.get("desc", ""))
     data.setdefault(spec["data_key"], [])
@@ -603,10 +624,24 @@ def validate_fields(spec: dict, payload: dict) -> tuple:
     return cleaned, errors
 
 
+def last_error() -> str:
+    """最近一次 list_items 的失败原因（''=正常）。
+
+    页面用它区分"库里就是空的"和"库读不出来"——两者都渲染成空列表，
+    但后者必须显示警示并禁止写入，否则用户会以为库被清空了。
+    """
+    return _LAST_ERROR.get("msg", "")
+
+
 def list_items(lib: str) -> list:
     """返回条目列表，附带 index 供上移/下移/编辑使用。"""
     spec = _lib_spec(lib)
-    data = _load_full(spec)
+    _LAST_ERROR.clear()
+    try:
+        data = _load_full(spec)
+    except KBCorruptError as exc:
+        _LAST_ERROR["msg"] = str(exc)
+        return []
     items = [dict(it) for it in data.get(spec["data_key"], [])]
     for i, it in enumerate(items):
         it["_idx"] = i
@@ -630,7 +665,10 @@ def add_item(lib: str, payload: dict, dry: bool = False) -> tuple:
     cleaned, errors = validate_fields(spec, p)
     if errors:
         return False, errors
-    data = _load_full(spec)
+    try:
+        data = _load_full(spec)
+    except KBCorruptError as exc:
+        return False, [str(exc)]
     arr = data.get(spec["data_key"])
     if arr is None:
         arr = data[spec["data_key"]] = []
@@ -653,7 +691,10 @@ def update_item(lib: str, idx: int, payload: dict, dry: bool = False) -> tuple:
     cleaned, errors = validate_fields(spec, payload)
     if errors:
         return False, errors
-    data = _load_full(spec)
+    try:
+        data = _load_full(spec)
+    except KBCorruptError as exc:
+        return False, [str(exc)]
     arr = data.get(spec["data_key"])
     if not isinstance(arr, list):
         return False, [
@@ -674,7 +715,10 @@ def update_item(lib: str, idx: int, payload: dict, dry: bool = False) -> tuple:
 
 def delete_item(lib: str, idx: int, dry: bool = False) -> tuple:
     spec = _lib_spec(lib)
-    data = _load_full(spec)
+    try:
+        data = _load_full(spec)
+    except KBCorruptError as exc:
+        return False, [str(exc)]
     arr = data.get(spec["data_key"])
     if not isinstance(arr, list):
         return False, [

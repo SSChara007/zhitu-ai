@@ -11,13 +11,13 @@
 
 <div class="card">
   <div class="score-box">
-    <div class="score-ring">{{ diagnosis.score }}</div>
+    <div class="score-ring">{{ diagnosis.score | score_text }}</div>
     <div>
       <h2>简历综合评分</h2>
       <p>{{ diagnosis.summary }}</p>
     </div>
   </div>
-  <div class="score-bar"><i style="--sw: {{ diagnosis.score }}%"></i></div>
+  <div class="score-bar"><i style="--sw: {{ diagnosis.score | score_pct }}%"></i></div>
 
   <h3>问题清单（{{ diagnosis.issues | length }} 条）</h3>
   <table>

@@ -14,7 +14,7 @@
 {% endwith %}
 
 <div class="card">
-  {% set sc = (report.overall_score or 0) | int %}
+  {% set sc = report.get('overall_score') | score_pct %}
   {% set ring = [sc * 3.6, 360] | min %}
   {% if sc >= 85 %}{% set vcls = 'v-good' %}{% set vtxt = '优秀' %}
   {% elif sc >= 60 %}{% set vcls = 'v-mid' %}{% set vtxt = '良好' %}

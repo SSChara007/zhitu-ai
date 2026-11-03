@@ -141,7 +141,13 @@ def register(app, deps=None):
             else:
                 _upload_failed("仅支持 .pdf / .docx / .txt 文件，请重新上传。")
         else:
-            raw = form.get("resume_text", "").strip() or data.get("resume_raw", "") or ""
+            # 既没有文件、也没粘贴文本：以前会回落去用会话里的旧 resume_raw，
+            # 用户点了「开始解析」却什么都没提供，结果拿到的是上一份简历，
+            # 任务还显示成功。同步路径在 web/resume.py 是直接拒绝的。
+            pasted = form.get("resume_text", "").strip()
+            if not pasted:
+                _upload_failed("请上传 PDF / Word / txt 文件或粘贴简历文本。")
+            raw = pasted
             if raw:
                 if len(raw) > MAX_RESUME_CHARS:
                     _upload_failed(
@@ -166,6 +172,10 @@ def register(app, deps=None):
         # 与同步上传一致：传 sid 才能在换了新简历时把该会话的旧缓存一起清掉；
         # 否则同 sid 的 extract/diagnose 缓存会继续返回上一份简历的结果。
         _invalidate_after_resume(data, sid=sid)
+        # 与同步上传一致：上一份简历的抽取结果必须清掉，否则新简历抽取失败时
+        # 结果页会优先显示 resume_plain —— 用户看到的是旧简历，却以为这次成功了。
+        data.pop("resume_plain", None)
+        data.pop("resume_origin", None)
         thinking.set_stage(task_id, 1)
         # 缓存命中时跳过真实抽取（同 sid 同简历二次进入直接复用）。
         # 命中分支没有 chat 调用，由这里补记一行 cache_hit；未命中由 llm.chat 记录。

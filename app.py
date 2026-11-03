@@ -20,6 +20,7 @@
 """
 
 import os
+from urllib.parse import urlparse
 import secrets
 import socket
 import threading
@@ -310,7 +311,87 @@ def inject_globals():
     }
 
 
+# ---------- 跨站防护 ----------
+# 这个应用跑在 127.0.0.1 上，没有登录、没有 CSRF token。浏览器里任何一个网页
+# 都可以向 localhost 提交表单——实测能改写保存的接口地址，之后用户的简历就会被
+# 发到那台服务器。这不是理论风险，是"打开一个恶意网页就中招"。
+#
+# 这里只做一件事：带 Origin/Referer 的写请求，必须来自本机。
+# 没有这两个头的请求（curl、测试、脚本）放行——它们不是浏览器发起的，
+# 而本次防护针对的恰恰是浏览器。
+_BROWSER_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.before_request
+def _reject_cross_site_write():
+    if request.method not in _BROWSER_METHODS:
+        return None
+    origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
+    if not origin:
+        return None
+    host = (urlparse(origin).hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return None
+    return (
+        render_template(
+            "error.html",
+            msg="这次请求来自别的网页，已拒绝。请直接在程序窗口里操作。",
+            code=403,
+        ),
+        403,
+    )
+
+
+# ---------- 模板过滤器 ----------
+# 模型偶尔会返回超出 0-100 的分数，或者干脆没给分数（实测见过 120 和空值）。
+# 直接塞进模板会变成"进度条 120%"（溢出容器）和"圆环里写着 None"。
+def _score_text(value) -> str:
+    try:
+        n = int(float(value))
+    except Exception:  # noqa: BLE001 —— 含 Jinja Undefined：缺失一律显示破折号
+        return "—"
+    return str(max(0, min(100, n)))
+
+
+def _score_pct(value) -> int:
+    try:
+        n = int(float(value))
+    except Exception:  # noqa: BLE001 —— 同上
+        return 0
+    return max(0, min(100, n))
+
+
+app.jinja_env.filters["score_text"] = _score_text
+app.jinja_env.filters["score_pct"] = _score_pct
+
+
 # ---------- 错误处理 ----------
+# Flask 3.1 默认把表单体上限压在 500KB（MAX_FORM_MEMORY_SIZE）。中文经 URL 编码后
+# 一个字约 9 字节，于是「粘贴 6 万字的简历」在进入路由之前就被框架挡下，
+# 用户看到的是英文页 "Request Entity Too Large"——一个没有出口的死胡同。
+# 产品自己本来有 50000 字的上限和中文提示，让那条先说话即可。
+app.config["MAX_FORM_MEMORY_SIZE"] = 8 * 1024 * 1024   # 8MB：远大于任何合法输入
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024    # 64MB：给文件上传留余量
+
+
+@app.errorhandler(413)
+def on_413(e):
+    """兜底：万一还是超了（例如上传了超大文件），也要说人话。"""
+    return (
+        render_template(
+            "error.html",
+            msg="这次提交的内容太大了。简历请精简到 5 万字以内，或直接上传文件。",
+            code=413,
+        ),
+        413,
+    )
+
+
+@app.errorhandler(405)
+def on_405(e):
+    return render_template("error.html", msg="这个页面不接受直接打开，请从首页重新进入。", code=405), 405
+
+
 @app.errorhandler(500)
 def on_500(e):
     return render_template("error.html", msg=str(e)), 500

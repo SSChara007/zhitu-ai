@@ -215,7 +215,7 @@ def register(app, deps=None):
         if not report:
             return _flash_redirect("请先生成面试评估报告。", "interview_result")
         try:
-            b = text_to_docx(report_to_text(report), title="职途AI · 模拟面试评估报告")
+            b = text_to_docx(report_to_text(report, data.get("questions")), title="职途AI · 模拟面试评估报告")
         except Exception as e:
             return _flash_redirect(f"Word 导出失败（{e}），请改用 txt 或 PDF 下载。", "interview_result")
         return download_bytes(b, "interview_report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
@@ -228,7 +228,7 @@ def register(app, deps=None):
         if not report:
             return _flash_redirect("请先生成面试评估报告。", "interview_result")
         try:
-            b = text_to_pdf(report_to_text(report), title="职途AI · 模拟面试评估报告")
+            b = text_to_pdf(report_to_text(report, data.get("questions")), title="职途AI · 模拟面试评估报告")
         except Exception as e:
             return _flash_redirect(f"PDF 导出失败（{e}），请改用 txt 或 Word 下载。", "interview_result")
         return download_bytes(b, "interview_report.pdf", "application/pdf")

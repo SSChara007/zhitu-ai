@@ -436,10 +436,19 @@ def register(app, deps=None):
     def _kb_user_page():
         """知识库可视化页（普通用户入口，非 OPC 版，支持增改删）。"""
         from services import kb_admin
+
+        # 先把每个库读一遍：读不出来的（JSON 损坏）要在页面上明确警告，
+        # 否则页面显示成一个空库，用户一点保存就把原文件覆盖了。
+        for meta in kb_admin.lib_meta():
+            try:
+                kb_admin.list_items(meta.get("key") or meta.get("lib") or "")
+            except Exception:  # noqa: BLE001 —— 单个库坏掉不能整页 500
+                pass
         return render_template(
             "kb_admin.html",
             kb=kb_admin.lib_meta(),
             kb_api_base="/kb/api",
+            kb_error=kb_admin.last_error(),
         )
 
     @app.route("/kb/api/<lib>/<action>", methods=["GET", "POST"])

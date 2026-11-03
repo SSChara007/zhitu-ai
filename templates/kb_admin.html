@@ -5,6 +5,15 @@
   <h2>📚 知识库管理 <span class="kb-sub">（求职知识库 · 就地写回 knowledge_base/*.json）</span></h2>
   <p class="hint">三库均在 <code>knowledge_base/</code> 下的 JSON 中维护；<code>kb.py</code> 每次读取磁盘，因此这里保存后立即生效，无需重启、无需改动检索代码。
   </p>
+  {% if kb_error %}
+  {# 读不出来和"库是空的"在界面上长得一模一样，必须显式区分：
+     否则用户以为库被清空，接着一保存就把原文件覆盖了。 #}
+  <div class="err-box" style="margin:var(--space-3) 0">
+    <strong>知识库文件读不出来，已暂停编辑。</strong><br>
+    {{ kb_error }}<br>
+    <span class="hint">请先用下方「备份」恢复一个可用版本，再继续编辑；不要直接保存。</span>
+  </div>
+  {% endif %}
   <p style="margin:0 0 var(--space-3)">
     <a class="btn secondary" href="{{ url_for('index') }}">← 返回首页</a>
   </p>

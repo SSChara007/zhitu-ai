@@ -12,13 +12,13 @@
 
 <div class="card">
   <div class="score-box">
-    <div class="score-ring">{{ match.score }}</div>
+    <div class="score-ring">{{ match.score | score_text }}</div>
     <div>
       <h2>匹配度：{{ match.rating }}</h2>
       <p>{{ match.score_reason }}</p>
     </div>
   </div>
-  <div class="score-bar"><i style="--sw: {{ match.score }}%"></i></div>
+  <div class="score-bar"><i style="--sw: {{ match.score | score_pct }}%"></i></div>
 
   {% if viz_health %}<div class="viz-card">{{ viz_health | safe }}</div>{% endif %}
 
