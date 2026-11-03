@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import os
 import subprocess
 import sys
 from datetime import date, datetime
@@ -82,6 +83,21 @@ def read_text(path: Path) -> str:
         return ""
 
 
+def _child_env() -> dict:
+    """给子进程的环境：把开发者端开关摘掉。
+
+    真实踩过的坑：从控制台点「完整自检」时，子进程继承了 ZT_DEV/ZT_DEMO，
+    于是测试套件在开发者端环境下又触发一次自检，递归跑到 300 秒超时，
+    最后报出一句"单元测试没有全过（0 条里失败 0 条）"——测试其实根本没跑起来。
+    """
+    env = dict(os.environ)
+    for key in ("ZT_DEV", "ZT_DEMO", "ZT_FAST_HEALTH"):
+        env.pop(key, None)
+    # 子进程跑测试时禁止再触发完整自检（防止任何形式的递归）
+    env["ZT_FAST_HEALTH"] = "1"
+    return env
+
+
 def _run(cmd: list[str], cwd: Path, timeout: int = 60) -> subprocess.CompletedProcess:
     """跑子进程并强制 UTF-8 解码。
 
@@ -96,6 +112,7 @@ def _run(cmd: list[str], cwd: Path, timeout: int = 60) -> subprocess.CompletedPr
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env=_child_env(),
     )
 
 
@@ -276,7 +293,13 @@ def run_unit_tests(root: Path, timeout: int = 300) -> dict:
 
     error = ""
     if not ok:
-        error = failed_match.group(0) if failed_match else combined[-400:]
+        if failed_match:
+            error = failed_match.group(0)
+        elif not ran:
+            # 一条都没跑：多半是子进程没起来/超时，不能报成"测试失败"
+            error = "测试没能跑起来（子进程未返回结果）；" + combined[-300:]
+        else:
+            error = combined[-400:]
 
     return {
         "ok": ok,
