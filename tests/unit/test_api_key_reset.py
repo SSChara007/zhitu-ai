@@ -37,7 +37,8 @@ class TestApiKeyResetsClient(unittest.TestCase):
         with mock.patch("config.save_api_key") as save, mock.patch(
             "config.reload_api_key"
         ), mock.patch("llm.reset_client") as reset:
-            r = self.client.post("/api_key", data={"api_key": "sk-new"})
+            with mock.patch("llm.chat", return_value="ok"):
+                r = self.client.post("/api_key", data={"api_key": "sk-new"})
 
         self.assertEqual(r.status_code, 302)
         save.assert_called_once_with("sk-new")

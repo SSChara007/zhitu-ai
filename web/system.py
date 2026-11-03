@@ -152,7 +152,7 @@ def register(app, deps=None):
 
     # ---------- api_key 配置（网页兜底） ----------
 
-    def _verify_saved_key() -> tuple[bool, str] | None:
+    def _verify_saved_key() -> tuple[bool, str, str] | None:
         """用刚保存的配置发一次极小请求，返回 (ok, 可读原因)；无法判定时返回 None。
 
         只发 max_tokens=8 的一次调用，最慢几秒；任何异常都收敛成一句话，
@@ -162,9 +162,9 @@ def register(app, deps=None):
             from llm import LLMError, chat
 
             chat("你是一个连通性检测助手。", "回复：ok", max_tokens=8, temperature=0)
-            return True, ""
+            return True, "", ""
         except LLMError as exc:
-            return False, str(exc)[:120]
+            return False, str(exc)[:120], str(getattr(exc, "kind", "") or "")
         except Exception:  # noqa: BLE001 —— 验证只是锦上添花，不能影响保存结果
             return None
 
@@ -204,13 +204,21 @@ def register(app, deps=None):
         verdict = _verify_saved_key()
         if verdict is None:
             return _flash_redirect("已保存并启用，开始使用。", "index", category="ok")
-        ok, message = verdict
+        ok, message, kind = verdict
         if ok:
             return _flash_redirect("已保存，连接正常，可以开始使用。", "index", category="ok")
+        if kind in ("auth", "no_key"):
+            # 服务商明确说这个 Key 无效：不要留在配置里。
+            # 留着的话用户会看到"开始"按钮，然后每一步都失败——比当场拒绝更难懂。
+            config.clear_api_key()
+            config.reload_api_key()
+            reset_client()
+            return _flash_redirect(
+                "这个 Key 没通过验证，没有保存：" + message, "index", category="error"
+            )
+        # 网络/超时这类不确定的失败：Key 留着，但说清"能不能用还不确定"。
         return _flash_redirect(
-            "Key 已保存，但这次没能连上：" + message,
-            "index",
-            category="error",
+            "Key 已保存，但这次没能连上：" + message, "index", category="error"
         )
 
     @app.route("/api_key/test", methods=["POST"])

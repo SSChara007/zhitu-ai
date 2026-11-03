@@ -128,9 +128,12 @@ class ApiKeyRouteCase(ConfigFileCase):
         self.client = self.app.test_client()
 
     def test_post_api_key_with_provider_persists_and_activates_it(self):
-        resp = self.client.post(
-            "/api_key", data={"api_key": "sk-ds", "provider": "deepseek"}
-        )
+        # 保存后会真的发一次连通性验证；这里 mock 掉，避免测试打真实网络。
+        # 另外验证失败（auth）时会主动丢弃 Key（见 api_key_route），所以必须是成功路径。
+        with mock.patch("llm.chat", return_value="ok"):
+            resp = self.client.post(
+                "/api_key", data={"api_key": "sk-ds", "provider": "deepseek"}
+            )
 
         self.assertEqual(resp.status_code, 302)
         cfg = config._load_local_config()
