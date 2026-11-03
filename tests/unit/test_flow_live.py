@@ -150,7 +150,7 @@ class TestFlowLiveData(unittest.TestCase):
         )
 
     def test_txt_upload_records_upload_action_without_content(self):
-        resp = self._upload_txt("张三 计算机 本科 求职意向：后端开发".encode("utf-8"))
+        resp = self._upload_txt("张三 计算机 本科 求职意向：后端开发；某大学；实习：后端；技能：Python".encode("utf-8"))
         self.assertEqual(resp.status_code, 302)
 
         rows = [row for row in runlog.load(limit=20) if row.get("action") == "upload"]

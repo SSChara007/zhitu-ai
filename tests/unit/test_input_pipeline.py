@@ -65,11 +65,11 @@ class TestParserErrorClassification(unittest.TestCase):
         self.assertEqual(clean_text("  a   b  "), "a   b")
 
     def test_txt_utf8(self):
-        self.assertIn("张三", extract_txt_text("张三 计算机 本科".encode("utf-8")))
+        self.assertIn("张三", extract_txt_text("张三 计算机 本科；某大学；实习：后端；技能：Python".encode("utf-8")))
 
     def test_txt_gb18030_fallback(self):
         """中文 Windows 记事本常把 .txt 存成 GBK/GB18030。"""
-        self.assertIn("张三", extract_txt_text("张三 计算机 本科".encode("gb18030")))
+        self.assertIn("张三", extract_txt_text("张三 计算机 本科；某大学；实习：后端；技能：Python".encode("gb18030")))
 
     def test_txt_undecodable_gives_human_hint(self):
         with self.assertRaises(ParseError) as ctx:
@@ -141,7 +141,7 @@ class TestSyncPathGuards(unittest.TestCase):
 
     def test_txt_upload_gb18030_accepted(self):
         self._new_sid_cookie()
-        text = "张三 计算机 本科 求职意向：后端开发"
+        text = "张三 计算机 本科 求职意向：后端开发；某大学；实习：后端；技能：Python"
         r = self.client.post(
             "/resume/process",
             data={"file": (io.BytesIO(text.encode("gb18030")), "resume.txt")},
@@ -235,7 +235,7 @@ class TestAsyncPathGuards(unittest.TestCase):
     def test_async_txt_enters_extraction(self):
         """.txt 在异步抽取链路同样要认，别只在同步分支加。"""
         self._new_sid_cookie()
-        text = "张三 计算机 本科 求职意向：后端开发"
+        text = "张三 计算机 本科 求职意向：后端开发；某大学；实习：后端；技能：Python"
         with mock.patch(
             "services.extract.extract_structured",
             return_value={"basic": {"name": "张三"}},

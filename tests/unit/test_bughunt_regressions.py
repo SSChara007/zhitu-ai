@@ -125,7 +125,8 @@ class UnchangedResumeKeepsResultsTest(_Base):
 
     def _kept(self, route, text):
         c, sid = self._client(self._data())
-        c.post(route, data={"resume_text": text}, follow_redirects=False)
+        with mock.patch("config.check_api_key", return_value=(True, "")):
+            c.post(route, data={"resume_text": text}, follow_redirects=False)
         import app as m
 
         data = m._SESSIONS[sid]["data"]

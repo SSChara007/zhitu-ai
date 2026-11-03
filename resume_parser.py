@@ -10,6 +10,8 @@ import re
 # ---------- 输入边界（路由层据此守卫，双路径同用） ----------
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 上传文件大小硬上限 20MB
 MAX_RESUME_CHARS = 50000             # 简历文本长度硬上限（超过直接拒绝并提示精简）
+MIN_RESUME_CHARS = 20                # 简历文本长度下限：几个字多半是没粘全
+MIN_JD_CHARS = 20                    # JD 同理；过短的 JD 匹配出来也没意义
 MAX_JD_CHARS = 50000                 # JD 粘贴长度硬上限（与简历一致）
 SERVICE_INPUT_LIMIT = 20000          # 服务侧 LLM 输入截断点：单正文型任务（extract/diagnose）；超过则向用户明示截取提示
 RESUME_JOINT_LIMIT = 15000           # 联查型任务（匹配/面试题/优化）的简历截断点

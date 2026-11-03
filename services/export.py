@@ -10,6 +10,22 @@
 """
 import io
 import os
+import re
+
+# XML 1.0 不允许的控制字符（保留 \n\t）。python-docx 遇到 NUL 直接抛 ValueError，
+# reportlab 也会把无法映射的码位写成 NUL；导出前统一清掉，用户至少能拿到文件。
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+# PDF 里几个常用装饰符号在宋体中没有字形（导出报告会用到 ◘ ✓ ✗），
+# 换成同义且可显示的字符，避免每次都触发“省略了 N 个字符”的说明。
+_PDF_FALLBACKS = {"◘": "•", "✓": "√", "✗": "×"}
+
+
+def _clean_text(text: str) -> str:
+    """清洗导出文本：去掉 XML 非法控制字符，统一换行；只保留 \\n\\t。"""
+    normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    return _CONTROL_RE.sub("", normalized)
+
 
 # ---------- 中文字体解析（reportlab PDF 必需；找不到就回退，中文可能乱码但不会崩） ----------
 _font_name = None
@@ -46,6 +62,49 @@ def _register_cjk_font():
     return _font_name, False
 
 
+def _font_char_supported(font_name: str):
+    """返回一个判断「当前 PDF 字体能否画出该字符」的函数。
+
+    TTFont 的 face.charToGlyph 是 reportlab 解析出的码位 → 字形表。
+    拿不到字形表时（例如 Helvetica 兜底）只放行 ASCII，至少不会把
+    未知码位原样写进 PDF 变成 NUL。
+    """
+    try:
+        from reportlab.pdfbase import pdfmetrics
+
+        face = pdfmetrics.getFont(font_name).face
+        cmap = getattr(face, "charToGlyph", None)
+        if isinstance(cmap, dict):
+            return lambda ch: ord(ch) in cmap
+    except Exception:
+        pass
+    return lambda ch: 0x20 <= ord(ch) <= 0x7E
+
+
+def _filter_unrenderable(text: str, font_name: str) -> tuple[str, int]:
+    """去掉当前字体画不出的字符，返回 (过滤后文本, 省略字符数)。
+
+    常见装饰符号先做同义替换（宋体有这些字形），其余无法显示的字符
+    直接省略并计数——缺少字形时 reportlab 会写出 NUL，比省略更糟。
+    """
+    supported = _font_char_supported(font_name)
+    out = []
+    omitted = 0
+    for ch in text:
+        if ch in ("\n", "\t"):
+            out.append(ch)
+            continue
+        fallback = _PDF_FALLBACKS.get(ch)
+        if fallback and supported(fallback):
+            out.append(fallback)
+            continue
+        if supported(ch):
+            out.append(ch)
+        else:
+            omitted += 1
+    return "".join(out), omitted
+
+
 # ---------- 纯文本 → 段落列表（按空行分词块，供 docx/pdf 排布） ----------
 def _split_blocks(text: str):
     blocks = []
@@ -60,13 +119,25 @@ def _split_blocks(text: str):
 
 # ---------- Word（.docx）输出 ----------
 def text_to_docx(text: str, title: str = "文档") -> bytes:
-    """将纯文本（含换行）导出为 .docx 字节。"""
+    """将纯文本（含换行）导出为 .docx 字节。
+
+    控制字符（\\x00、\\x0b、\\x1f…）会让 python-docx 的 XML 序列化直接失败，
+    所以正文和标题都先清洗；\\n\\t 保留，排版不受影响。
+    """
     from docx import Document
     from docx.shared import Pt
 
+    clean_title = _clean_text(title)
     doc = Document()
-    doc.add_heading(title, level=1)
-    for line in (text or "").split("\n"):
+    # 默认属性会暴露“python-docx”：作者/标题换成产品名与报告标题。
+    props = doc.core_properties
+    props.title = clean_title
+    props.author = "职途AI"
+    props.last_modified_by = "职途AI"
+    props.subject = clean_title
+    props.comments = ""
+    doc.add_heading(clean_title, level=1)
+    for line in _clean_text(text).split("\n"):
         s = line.rstrip()
         if not s.strip():
             doc.add_paragraph("")
@@ -81,18 +152,25 @@ def text_to_docx(text: str, title: str = "文档") -> bytes:
 
 # ---------- PDF 输出 ----------
 def text_to_pdf(text: str, title: str = "文档") -> bytes:
-    """将纯文本导出为 PDF 字节（reportlab + CJK 字体）。"""
+    """将纯文本导出为 PDF 字节（reportlab + CJK 字体）。
+
+    当前字体没有字形的字符（emoji、阿拉伯文等）会在 reportlab 里变成 NUL，
+    这里提前过滤，并在文末用一行说明省略了多少个——用户至少知道内容不完整，
+    而不是拿到一份缺字却毫无提示的文件。
+    """
     from reportlab.lib import pagesizes
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import cm
     from reportlab.platypus import (
-        KeepTogether,
         Paragraph,
         SimpleDocTemplate,
         Spacer,
     )
 
     font_name, _ok = _register_cjk_font()
+    clean_title, omitted = _filter_unrenderable(_clean_text(title), font_name)
+    body_text, body_omitted = _filter_unrenderable(_clean_text(text), font_name)
+    omitted += body_omitted
 
     body = ParagraphStyle(
         name="body",
@@ -119,10 +197,14 @@ def text_to_pdf(text: str, title: str = "文档") -> bytes:
         bottomMargin=1.8 * cm,
         leftMargin=2 * cm,
         rightMargin=2 * cm,
-        title=title,
+        title=clean_title,
+        author="职途AI",
+        creator="职途AI",
+        producer="职途AI",
+        subject=clean_title,
     )
-    story = [Paragraph(title, head), Spacer(1, 6)]
-    for line in (text or "").split("\n"):
+    story = [Paragraph(clean_title, head), Spacer(1, 6)]
+    for line in body_text.split("\n"):
         s = line.rstrip()
         if not s.strip():
             story.append(Spacer(1, 8))
@@ -130,6 +212,9 @@ def text_to_pdf(text: str, title: str = "文档") -> bytes:
             # 转义 & 等 XML 特殊字符，避免 reportlab 段落解析报错
             safe = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             story.append(Paragraph(safe, body))
+    if omitted:
+        story.append(Spacer(1, 10))
+        story.append(Paragraph(f"（导出时省略了 {omitted} 个无法显示的字符）", body))
     doc.build(story)
     buf.seek(0)
     return buf.read()

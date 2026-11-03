@@ -42,6 +42,19 @@ def job_title_from_jd(jd, limit: int = 40) -> str:
     return ""
 
 
+def kb_empty_html() -> str:
+    """题库为空提示的可点击版本（同步 flash 与异步思考流共用）。
+
+    普通用户看到磁盘路径没有意义；这里只把「知识库」四个字变成 /kb 链接，
+    其余文案仍取自 services.interview.KB_EMPTY_MESSAGE，避免两处漂移。
+    """
+    from services.interview import KB_EMPTY_MESSAGE
+
+    return KB_EMPTY_MESSAGE.replace(
+        "「知识库」页面", '<a href="/kb">「知识库」页面</a>'
+    )
+
+
 def safe_append_trail(kind: str, score, job_title: str = "", **extra) -> None:
     """成功后追加一个分数点；任何异常都吞掉，绝不影响主流程。
 

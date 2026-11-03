@@ -10,10 +10,34 @@ import time
 
 from flask import redirect, render_template, request, session as flask_session, url_for
 
+import config
+from resume_parser import MAX_UPLOAD_BYTES
 from services import runlog
 from services.export import text_to_docx, text_to_pdf
 from services.session_keys import invalidate
 from web.common import download_bytes, unpack_deps
+
+# multipart 的边界/字段头会额外占几百字节。Content-Length 超出上限 + 这点余量
+# 才拒绝，避免「文件正好 20MB、请求体 20MB+300B」被误杀。
+_MULTIPART_OVERHEAD = 1024 * 1024
+
+
+def _too_large_message() -> str:
+    mb = MAX_UPLOAD_BYTES // 1024 // 1024
+    return f"文件超过大小上限（{mb}MB），请压缩后重试或直接粘贴文本。"
+
+
+def _read_upload_limited(stream, limit: int) -> bytes:
+    """最多读 limit+1 字节：足够判断超限，又不会把大文件整个读进内存。"""
+    chunks = []
+    remaining = limit + 1
+    while remaining > 0:
+        chunk = stream.read(remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
 
 
 def _record_upload(started: float, *, ok: bool, source: str, error_kind: str = "") -> None:
@@ -56,11 +80,26 @@ def register(app, deps=None):
         data = _get_session()
         _cleanup_expired()
 
+        # 没配 Key 的话，下一步抽取必然失败。先在这里说清楚，
+        # 别让用户辛辛苦苦把文件传上来、点了「开始解析」才发现什么都做不了。
+        ok, hint = config.check_api_key()
+        if not ok:
+            return _flash_redirect(hint, "index", category="error", setup=1)
+
         # 上传解析不调模型，账本里原本没有任何痕迹，产品链路页的上传节点
         # 永远是 0。这里从请求开始计时，成功/失败各记一行（见 _record_upload）。
         started = time.time()
         upload_source = ""
         raw_text = ""
+
+        # 超大请求体先按 Content-Length 拒绝：不进入 multipart 解析，更不会
+        # f.read() 把 1GB 文件整个读进内存。留 1MB 给 multipart 边界/字段头。
+        if (
+            request.content_length is not None
+            and request.content_length > MAX_UPLOAD_BYTES + _MULTIPART_OVERHEAD
+        ):
+            _record_upload(started, ok=False, source="文件解析", error_kind="parse")
+            return _flash_redirect(_too_large_message(), "resume_page")
 
         # 1) 处理上传的文件（PDF / Word .docx / 纯文本 .txt）：内存字节解析，零临时文件落盘
         #    （v3.0 输入管线加固：不再写临时路径 —— 规避路径含特殊字符/中文/权限的
@@ -77,25 +116,26 @@ def register(app, deps=None):
                 return _flash_redirect("仅支持 .pdf / .docx / .txt 文件，请重新上传。", "resume_page")
             try:
                 from resume_parser import (
-                    MAX_UPLOAD_BYTES,
                     ParseError,
                     extract_docx_text,
                     extract_pdf_text,
                     extract_txt_text,
                 )
-                # 客户端可能伪造超长内容，先落字节再判大小（不依赖 Content-Length）。
+                # 客户端可能伪造 Content-Length（甚至用 chunked 不报长度），所以
+                # 仍要读：但最多读上限 + 1 字节，判断出超限就停，不读完整文件。
+                declared = getattr(f, "content_length", None)
+                if declared is not None and declared > MAX_UPLOAD_BYTES:
+                    _record_upload(started, ok=False, source=upload_source, error_kind="parse")
+                    return _flash_redirect(_too_large_message(), "resume_page")
                 # 注意用独立变量 raw_bytes，勿复用会话字典 data（否则后续 data["resume_raw"]
                 # / data.pop(...) 会在 bytes 上操作 → 'bytes' object does not support item assignment 500）。
-                raw_bytes = f.read()
+                raw_bytes = _read_upload_limited(f.stream, MAX_UPLOAD_BYTES)
                 if not raw_bytes:
                     _record_upload(started, ok=False, source=upload_source, error_kind="parse")
                     return _flash_redirect("上传的文件为空，请重新上传。", "resume_page")
                 if len(raw_bytes) > MAX_UPLOAD_BYTES:
                     _record_upload(started, ok=False, source=upload_source, error_kind="parse")
-                    return _flash_redirect(
-                        f"文件超过大小上限（{MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。",
-                        "resume_page",
-                    )
+                    return _flash_redirect(_too_large_message(), "resume_page")
                 if is_pdf:
                     raw_text = extract_pdf_text(raw_bytes)
                 elif is_docx:
@@ -129,8 +169,15 @@ def register(app, deps=None):
             return _flash_redirect("未能从文件中提取到文本，请换用粘贴方式。", "resume_page")
         # 文本长度守卫（v3.0）：超过硬上限拒绝（避免撑爆服务内存/LLM 上下文）；
         # 未超过但超过服务侧截断点时，把「截取提示」存会话，由解析结果页明示给用户。
-        from resume_parser import MAX_RESUME_CHARS, trunc_note
+        from resume_parser import MAX_RESUME_CHARS, MIN_RESUME_CHARS, trunc_note
 
+        if len(raw_text) < MIN_RESUME_CHARS:
+            _record_upload(started, ok=False, source=upload_source, error_kind="parse")
+            return _flash_redirect(
+                f"这份简历只有 {len(raw_text)} 个字，可能是没粘贴完整。"
+                f"至少要 {MIN_RESUME_CHARS} 个字，AI 才有东西可分析。",
+                "resume_page",
+            )
         if len(raw_text) > MAX_RESUME_CHARS:
             _record_upload(started, ok=False, source=upload_source, error_kind="parse")
             return _flash_redirect(

@@ -125,7 +125,7 @@ class TestNewResumeClearsInterviewReport(unittest.TestCase):
         self, _diagnose, _match, _questions, _followup, _evaluate
     ):
         # 1) 上传简历（同步入口；只存正文，不调模型）
-        r = self.client.post("/resume/process", data={"resume_text": "张三 计算机 本科"})
+        r = self.client.post("/resume/process", data={"resume_text": "张三 计算机 本科；某大学；实习：后端开发；技能：Python"})
         self.assertEqual(r.status_code, 302)
         self.assertIn("/resume/extract", r.headers.get("Location", ""))
 
@@ -147,7 +147,7 @@ class TestNewResumeClearsInterviewReport(unittest.TestCase):
         data["train"] = {"q1": [{"role": "user", "text": "这题怎么答？"}]}
 
         # 4) 换一份新简历：旧报告/访谈态/训练全部作废
-        r = self.client.post("/resume/process", data={"resume_text": "李四 软件工程 硕士"})
+        r = self.client.post("/resume/process", data={"resume_text": "李四 软件工程 硕士；某大学；实习：算法岗；技能：Python"})
         self.assertEqual(r.status_code, 302)
 
         data = self._data()

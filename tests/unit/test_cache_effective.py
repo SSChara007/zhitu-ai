@@ -289,7 +289,7 @@ class TestCleanupAndInvalidate(CacheTestBase):
         self._data()["diagnosis"] = {"score": 60}
         cache_util.put(self.sid, "k", 1)
 
-        resp = self.client.post("/resume/process", data={"resume_text": "王五 新简历"})
+        resp = self.client.post("/resume/process", data={"resume_text": "王五 新简历" + "；某大学 计算机；实习：后端开发；技能：Python"})
 
         self.assertEqual(resp.status_code, 302)
         self.assertNotIn(self.sid, cache_util._CACHE)

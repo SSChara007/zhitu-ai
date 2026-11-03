@@ -7,6 +7,7 @@
 
 import time
 
+import config
 from flask import redirect, render_template, request, session as flask_session, url_for
 
 from services import cache_util, runlog
@@ -68,6 +69,9 @@ def register(app, deps=None):
     def jd_match():
         """JD 岗位匹配分析。"""
         data = _get_session()
+        ok, hint = config.check_api_key()
+        if not ok:
+            return _flash_redirect(hint, "index", category="error", setup=1)
         plain = data.get("resume_plain") or data.get("resume_raw", "")
         if not plain.strip():
             return _flash_redirect("请先上传简历。", "resume_page")

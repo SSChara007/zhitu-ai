@@ -82,12 +82,13 @@ class EmptyUploadRejectedTest(_Base):
         import io
 
         c, sid = self._client({"resume_plain": "旧简历", "resume_raw": "旧简历"})
-        r = c.post(
-            "/resume/process",
-            data={"file": (io.BytesIO(b""), "cv.txt")},
-            content_type="multipart/form-data",
-            follow_redirects=True,
-        )
+        with mock.patch("config.check_api_key", return_value=(True, "")):
+            r = c.post(
+                "/resume/process",
+                data={"file": (io.BytesIO(b""), "cv.txt")},
+                content_type="multipart/form-data",
+                follow_redirects=True,
+            )
         import app as m
 
         self.assertIn("文件为空", r.get_data(as_text=True))
@@ -102,7 +103,10 @@ class StaleExtractionClearedTest(_Base):
             "structured": {"basic": {"name": "旧名字"}},
             "resume_origin": "build",
         })
-        c.post("/resume/process", data={"resume_text": "新简历正文"}, follow_redirects=False)
+        with mock.patch("config.check_api_key", return_value=(True, "")):
+            c.post("/resume/process",
+                   data={"resume_text": "新简历正文；某大学 计算机；实习：后端；技能：Python"},
+                   follow_redirects=False)
         import app as m
 
         data = m._SESSIONS[sid]["data"]

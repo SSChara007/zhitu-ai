@@ -59,6 +59,14 @@ def _get_client():
     return _client
 
 
+def _saved_key_exists() -> bool:
+    """本机是否已经保存过一把 Key（决定 401 文案要不要提"重置"）。"""
+    try:
+        return bool(config.SILICONFLOW_API_KEY)
+    except Exception:  # noqa: BLE001 —— 只是选文案，不能因此报错
+        return False
+
+
 def _provider_hint(provider: str | None = None, base_url: str | None = None) -> str:
     """报错文案里该说哪家服务商（避免在 DeepSeek 环境里让人去查硅基流动）。
 
@@ -98,7 +106,10 @@ def _normalize_error(
     if "401" in msg or ("invalid" in msg and "key" in msg) or (m and ("incorrect" in msg or "invalid" in msg)):
         return LLMError(
             f"{_provider_hint(provider, base_url)} 说这个 Key 无效。"
-            "先检查有没有复制完整；如果 Key 是另一家的，换一个再试。",
+            "先检查有没有复制完整；如果 Key 是另一家的，换一个再试。"
+            # 只有本机已经保存过 Key 时才提"重置"：没有保存过时用户面前就是
+            # 输入框，让他去点重置反而指错方向（这个坑踩过一次）。
+            + ("（右上角「重置 API Key」可以换成新的）" if _saved_key_exists() else ""),
             kind="auth",
         )
     if "402" in msg or "insufficient" in msg or "quota" in msg or "余额" in msg or "credit" in msg.lower():

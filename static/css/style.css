@@ -1877,3 +1877,22 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .custom-field { display: flex; flex-direction: column; gap: 5px; }
 .custom-field > span { font-size: 12.5px; color: var(--color-hint); }
 .custom-field input { width: 100%; box-sizing: border-box; }
+
+
+/* 窄窗口（学生宿舍的小笔记本、演示时把窗口拖窄、或者用平板看）：
+   步骤条和表格原来是硬撑开的，整页会横向溢出、右边被切掉，
+   连隐私提示都读不全。这里不重做布局，只让它们各自横向滚动——
+   页面本身不再溢出。 */
+@media (max-width: 760px) {
+  /* .steps 是 flex 且每项 min-width:90px，5 步硬算 450px+，比视口还宽；
+     它会把整个 .container 撑开，于是整页被切。这里允许它自己滚，
+     并把 score-box 的 240px 下限解除。 */
+  .steps { overflow-x: auto; padding-bottom: 4px; min-width: 0; }
+  .score-box { flex-wrap: wrap; }
+  .score-box .desc { min-width: 0; }
+  .steps::-webkit-scrollbar { height: 6px; }
+  .notice-bar { font-size: 12px; line-height: 1.5; }
+  .container table { display: block; overflow-x: auto; white-space: nowrap; }
+  .container { overflow-x: hidden; }
+  .card { padding: 16px 14px; }
+}

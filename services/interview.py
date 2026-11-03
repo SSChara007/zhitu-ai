@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
 """模拟面试：生成针对性面试问题 + 用户回答后进行结构化评估。"""
 import re
+from collections import defaultdict
 
 from llm import chat, chat_stream, extract_json, LLMError
 from services.schema import as_int, as_list_of_dict, as_list_of_str
 
 # 结构错的统一提示：路由只捕获 LLMError，靠它把用户送回上一步而不是 500。
 BAD_SHAPE = "AI 返回的内容格式不对，请重试一次"
+
+# 题库为空不是技术故障，是用户可以去知识库页补数据的状态；提示里不能出现
+# 磁盘路径，路由层会把它渲染成带 /kb 链接的版本。detail 用来和普通模型错误区分。
+KB_EMPTY_MESSAGE = "题库是空的，去「知识库」页面加几道题，或从备份恢复。"
+KB_EMPTY_DETAIL = "kb_empty"
 
 # ---------- 面试对话状态机（v3.1：AI 自适应追问，快速 1 轮 / 深度最多 5 轮） ----------
 # 会话级字段 data["followup_mode"]：deep（默认）或 fast。
@@ -48,10 +54,32 @@ def init_state(questions: list[dict]) -> dict:
 
 
 def material_for_eval(questions: list[dict], state: dict) -> list[dict]:
-    """从访谈对话状态构造 evaluate_answers 需要的 answers 列表（含多轮 turns）。"""
+    """从访谈对话状态构造 evaluate_answers 需要的 answers 列表（含多轮 turns）。
+
+    exchanges 由 init_state 按题目顺序生成，正常会话与 questions 一一同序。
+    先按位置取，再退回按 id 找：题库有重复 id 时，纯按 id 会让两道题都拿到
+    第一题的对话，第二题的回答还没送进评估就已经被换掉了。
+    """
+    exchanges = list(state.get("exchanges") or [])
+    used: set[int] = set()
     answers = []
-    for q in questions:
-        ex = next((x for x in state.get("exchanges", []) if x.get("qid") == q.get("id")), None)
+    for i, q in enumerate(questions):
+        qid = q.get("id")
+        idx = None
+        if i < len(exchanges) and i not in used and exchanges[i].get("qid") == qid:
+            idx = i
+        else:
+            idx = next(
+                (
+                    j
+                    for j, x in enumerate(exchanges)
+                    if j not in used and x.get("qid") == qid
+                ),
+                None,
+            )
+        if idx is not None:
+            used.add(idx)
+        ex = exchanges[idx] if idx is not None else None
         if ex and ex.get("turns"):
             answers.append({"question": q.get("q", ""), "turns": ex["turns"]})
         else:
@@ -92,7 +120,7 @@ def generate_questions(resume_text: str, jd: str, collect: dict | None = None) -
     questions = question_bank.generate(resume_text, jd, n=6, collect=collect)
     # 题库文件损坏时上面只能返回空列表；在这里挡住，避免「零道题」流进面试流程。
     if not questions:
-        raise LLMError("面试题库不可用，请检查 knowledge_base/seed_interview_questions.json。", kind="error")
+        raise LLMError(KB_EMPTY_MESSAGE, kind="error", detail=KB_EMPTY_DETAIL)
     return questions
 
 
@@ -422,36 +450,48 @@ def evaluate_answers(
     # 关键是要**按 id 对齐**——提示词要求每条回传 "id": "q1"，但模型不保证顺序；
     # 只按位置对齐会把分数挂到别的题上，报告里看不出来，但结论全错。
     n = len(questions)
-    by_id = {}
+    # 题目 id → 下标列表。通常每个 id 只有一个下标；题库被手工改出重复 id 时
+    # 这里会有多个。评估结果必须按“同 id 组的出现顺序”逐个落位，不能像以前
+    # 那样 by_id 只留最后一个下标——否则第一题的答案/分数会挂到第二题上。
+    indices_by_id: dict[str, list[int]] = defaultdict(list)
     for i, q in enumerate(questions):
         if isinstance(q, dict) and q.get("id"):
-            by_id[str(q.get("id"))] = i
+            indices_by_id[str(q.get("id"))].append(i)
+    # 点评里把 b1/p2 换成人话时只需要一个代表下标；重复 id 取第一题。
+    by_id = {qid: indexes[0] for qid, indexes in indices_by_id.items()}
+    duplicate_cursor = {qid: 0 for qid in indices_by_id}
     ordered: list = [None] * n
     leftover = []
     aligned_by_id = 0
     unknown_id_dropped = 0
     duplicate_id = 0
-    seen_ids: set[str] = set()
     for item in per_raw:
         raw_id = str(item.get("id") or "").strip()
         if raw_id:
-            # 同一个 id 第二次出现就当重复丢弃（保留第一条），无论它是不是真 id。
-            if raw_id in seen_ids:
-                duplicate_id += 1
+            indexes = indices_by_id.get(raw_id)
+            if not indexes:
+                # 带了 id 但不在本题列表里（模型编的）→ 直接丢弃。
+                # 若让它进入"按位置补位"队列，就会把分数挂到某道真实题目上。
+                unknown_id_dropped += 1
                 continue
-            seen_ids.add(raw_id)
-            if raw_id in by_id:
-                idx = by_id[raw_id]
+            if len(indexes) == 1:
+                idx = indexes[0]
                 if ordered[idx] is None:
                     ordered[idx] = item
                     aligned_by_id += 1
                 else:
-                    # 题目列表本身有重复 id 才会走到这里；同一位置只放一条。
+                    # 同一个 id 第二次出现就当重复丢弃（保留第一条）。
                     duplicate_id += 1
             else:
-                # 带了 id 但不在本题列表里（模型编的）→ 直接丢弃。
-                # 若让它进入"按位置补位"队列，就会把分数挂到某道真实题目上。
-                unknown_id_dropped += 1
+                # 题库本身有重复 id：题面里的题号相同，模型无法区分，只能按
+                # 回传顺序在同一 id 的题目间依次分配；超出部分按重复丢弃。
+                pos = duplicate_cursor[raw_id]
+                if pos < len(indexes):
+                    ordered[indexes[pos]] = item
+                    duplicate_cursor[raw_id] = pos + 1
+                    aligned_by_id += 1
+                else:
+                    duplicate_id += 1
             continue
         leftover.append(item)   # 完全没带 id：只能退回按位置填
     positional = 0

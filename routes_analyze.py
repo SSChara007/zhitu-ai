@@ -22,7 +22,7 @@ from flask import (
 
 from services import runlog
 from services.session_keys import invalidate
-from web.common import job_title_from_jd, safe_append_trail
+from web.common import job_title_from_jd, kb_empty_html, safe_append_trail
 
 
 def register(app, deps=None):
@@ -159,6 +159,13 @@ def register(app, deps=None):
         if len(raw) > MAX_RESUME_CHARS:
             _upload_failed(
                 f"简历文本过长（{len(raw)} 字，上限 {MAX_RESUME_CHARS} 字）。请精简后重试。"
+            )
+        from resume_parser import MIN_RESUME_CHARS
+
+        if len(raw.strip()) < MIN_RESUME_CHARS:
+            _upload_failed(
+                f"这份简历只有 {len(raw.strip())} 个字，可能是没粘贴完整。"
+                f"至少要 {MIN_RESUME_CHARS} 个字，AI 才有东西可分析。"
             )
         data["resume_raw"] = raw
         data["trunc_note"] = trunc_note(len(raw))
@@ -304,7 +311,7 @@ def register(app, deps=None):
         import thinking
         from llm import LLMError
         from services import cache_util, qaudit
-        from services.interview import generate_questions, init_state
+        from services.interview import KB_EMPTY_DETAIL, generate_questions, init_state
 
         data = _session_data(sid)
         plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
@@ -321,12 +328,19 @@ def register(app, deps=None):
         else:
             calculate = lambda: generate_questions(plain, jd, collect=collect)
         # 缓存命中时跳过真实生成（同简历+同 JD 二次生成直接复用）
-        with runlog.action("questions"):
-            data["questions"], _cachedQ = cache_util.cached(
-                sid, "questions", (plain, jd), calculate,
-            )
-            if _cachedQ:
-                runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
+        try:
+            with runlog.action("questions"):
+                data["questions"], _cachedQ = cache_util.cached(
+                    sid, "questions", (plain, jd), calculate,
+                )
+                if _cachedQ:
+                    runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
+        except LLMError as e:
+            # 异步思考流用 innerHTML 展示 message：这里换成带 /kb 链接的版本，
+            # 与同步路由的 flash 保持同一句话。
+            if getattr(e, "detail", "") == KB_EMPTY_DETAIL:
+                raise LLMError(kb_empty_html(), kind="error") from e
+            raise
         if _cachedQ:
             thinking.mark_cached(task_id)
         elif collect is not None:

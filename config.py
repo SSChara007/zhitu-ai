@@ -458,10 +458,12 @@ def check_api_key() -> tuple[bool, str]:
         # 文案统一取自 provider_info()：首页引导卡片和这里说的必须是同一家服务商，
         # 否则用户会照着提示去申请另一家的 Key（填进来必然 401）。
         info = provider_info()
+        # 说清"回哪去填"，而不是甩一串控制台说明：用户此刻在功能页里，
+        # 第一反应是"我要点哪里"，不是"这家服务商的注册流程是什么"。
         hint = (
-            "尚未配置 AI 服务 API Key。\n"
-            f"请先打开{info['name']}（{info['console_url']}）："
-            f"{info['signup_hint']}，然后点击『设置 API Key』填写。"
+            "还没有配置 AI 服务，所以这一步做不了。\n"
+            f"回到首页粘贴一把 API Key 就能用（DeepSeek 官网、硅基流动都行，自动识别）。\n"
+            f"没有 Key 的话，{info['name']} 可以免费申请：{info['console_url']}"
         )
         return False, hint
     return True, ""

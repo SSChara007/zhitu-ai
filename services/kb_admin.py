@@ -13,11 +13,13 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import time
 import uuid
 
 import config
 import kb
+from store.jsonfile import _replace_with_retry
 
 # 三个库的 schema 定义：data 数组键名 + 条目内可编辑字段 + 必填字段 + 类型校验。
 # 字段类型 'list' 表示由前端字符串拆分而来（按中英文逗号/顿号/换行切片）。
@@ -181,7 +183,13 @@ def _load_full(spec: dict) -> dict:
 
 
 def _write_all(spec: dict, data: dict, dry: bool = False) -> None:
-    """把整份 JSON 写回磁盘。调用方必须先做过整库校验（见 _commit）。"""
+    """把整份 JSON 原子写回磁盘。调用方必须先做过整库校验（见 _commit）。
+
+    直接 open(..., "w") 会在截断原文件的瞬间留下「半个 JSON」：进程被杀、
+    磁盘写满或 json.dump 中途异常，用户下次打开知识库就是损坏状态。
+    与 store/jsonfile.py 同一套做法：同目录唯一临时文件写完整，再 os.replace
+    原子替换；失败时删掉临时文件，正式文件一个字节都不动。
+    """
     if dry:
         return
     path = _path(spec)
@@ -189,9 +197,20 @@ def _write_all(spec: dict, data: dict, dry: bool = False) -> None:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=f".{os.path.basename(path)}.", suffix=".tmp", dir=parent or "."
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        _replace_with_retry(tmp_path, path)
+    except Exception:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 # ---------- 整库校验 ----------

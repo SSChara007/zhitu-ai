@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import app as app_module  # noqa: E402
 from services import cache_util  # noqa: E402
 
+_PAD = "；某大学 计算机；实习：某公司后端；技能：Python / Flask"
 _OLD_RESUME = "【基本信息】\n姓名：旧名字\n学校：旧学校\n\n【技能】\nPython"
 _DIAGNOSIS = {"score": 77, "summary": "基于新简历的诊断", "issues": []}
 _MATCH = {
@@ -232,7 +233,7 @@ class TestAsyncExtractCacheInvalidation(AsyncFormParityBase):
         ), mock.patch("services.extract.format_plain", return_value="新简历正文"):
             r = self.client.post(
                 "/api/analyze",
-                data={"action": "extract", "resume_text": "新名字 新学校 新经历"},
+                data={"action": "extract", "resume_text": "新名字 新学校 新经历" + _PAD},
             )
             st = self._poll(r.get_json()["task_id"])
 
@@ -314,7 +315,8 @@ class TestSyncPathsStillWork(AsyncFormParityBase):
 
     def test_sync_jd_match_still_parses_pdf(self):
         pdf = _make_pdf("Data analyst intern", "Requirements: SQL, Excel")
-        with mock.patch("services.matching.match_jd", return_value=dict(_MATCH)):
+        with mock.patch("config.check_api_key", return_value=(True, "")), \
+                mock.patch("services.matching.match_jd", return_value=dict(_MATCH)):
             r = self.client.post(
                 "/jd/match",
                 data={"file": (io.BytesIO(pdf), "jd.pdf")},

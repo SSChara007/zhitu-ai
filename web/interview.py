@@ -11,7 +11,9 @@ followup_answer,skip_followup,mode,next,submit,answer_stream}、
 
 import time
 
-from flask import jsonify, redirect, render_template, request, session as flask_session, url_for
+import config
+from flask import flash, jsonify, redirect, render_template, request, session as flask_session, url_for
+from markupsafe import Markup
 
 from services import cache_util, qaudit, runlog
 from services.interview import FOLLOWUP_LIMITS, init_state
@@ -28,6 +30,7 @@ from services.report_actions import derive as derive_report_actions
 from services.viz import followup_timeline, score_strip
 from web.common import (
     job_title_from_jd,
+    kb_empty_html,
     safe_append_trail,
     sse,
     stream_response,
@@ -49,6 +52,9 @@ def register(app, deps=None):
     def interview_start():
         """生成面试问题。"""
         data = _get_session()
+        ok, hint = config.check_api_key()
+        if not ok:
+            return _flash_redirect(hint, "index", category="error", setup=1)
         plain = data.get("resume_plain") or data.get("resume_raw", "")
         jd = data.get("jd", "")
         if not plain.strip():
@@ -57,7 +63,7 @@ def register(app, deps=None):
             return _flash_redirect("请先粘贴岗位 JD。", "jd_page")
 
         from llm import LLMError
-        from services.interview import generate_questions, init_state
+        from services.interview import KB_EMPTY_DETAIL, generate_questions, init_state
 
         # 同简历 + 同 JD 再次生成必须命中缓存：题目是判定型结果，
         # 重新出题既慢又没有意义，还会把用户已答的内容清掉。
@@ -77,6 +83,10 @@ def register(app, deps=None):
                 if _hit:
                     runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
         except LLMError as e:
+            # 题库为空是用户可自行修复的状态：给可点的 /kb 链接，而不是磁盘路径。
+            if getattr(e, "detail", "") == KB_EMPTY_DETAIL:
+                flash(Markup(kb_empty_html()), "error")
+                return redirect(url_for("jd_page"))
             return _flash_redirect(str(e), "jd_page")
         # 缓存命中时根本没调 generate，collect 还是空 dict，不能记成一次出题。
         # 采集/写盘异常一律吞掉：质量统计不能把已经生成好的题目打回上一步。
