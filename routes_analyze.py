@@ -289,7 +289,7 @@ def register(app, deps=None):
                 "请精简 JD 内容后重试，或将最核心的职责/要求写在前面。",
                 kind="error",
             )
-        data["trunc_note"] = trunc_note(len(jd))
+        data["trunc_note"] = trunc_note(len(jd), kind="jd")
         thinking.set_stage(task_id, 1)
         # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
         jd_changed = (data.get("jd") or "").strip() != jd.strip()

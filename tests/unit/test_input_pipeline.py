@@ -58,8 +58,15 @@ class TestParserErrorClassification(unittest.TestCase):
         self.assertEqual(ctx.exception.kind, "encrypted", ctx.exception.kind)
 
     def test_trunc_note_threshold(self):
-        self.assertEqual(trunc_note(SERVICE_INPUT_LIMIT), "")
+        # 短文本不提示
+        self.assertEqual(trunc_note(12000), "")
+        # 超过联查阈值（15000）就该说：匹配/优化只读前半段
+        self.assertIn("15000", trunc_note(16000))
+        # 超过服务侧上限（20000）换成截取提示
         self.assertIn("截取", trunc_note(SERVICE_INPUT_LIMIT + 1))
+        # JD 有自己更低的阈值（8000）
+        self.assertIn("8000", trunc_note(9000, kind="jd"))
+        self.assertEqual(trunc_note(7000, kind="jd"), "")
 
     def test_clean_text_still_works(self):
         self.assertEqual(clean_text("  a   b  "), "a   b")

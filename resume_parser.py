@@ -27,12 +27,27 @@ class ParseError(Exception):
         self.kind = kind
 
 
-def trunc_note(text_len: int) -> str:
-    """超过服务侧 LLM 截断点时，生成对用户可见的「截取提示」；未超过返回空串。"""
+def trunc_note(text_len: int, kind: str = "resume") -> str:
+    """超过截断点时生成对用户可见的「截取提示」；未超过返回空串。
+
+    以前只有超过 20000 字才提示，但匹配/出题/优化实际在 15000 字（简历）
+    和 8000 字（JD）就截断了：15000-20000 之间这段，用户以为全文都被看到，
+    尾部其实已经被丢掉，且没有任何提示。kind 用来区分是简历还是 JD。
+    """
     if text_len > SERVICE_INPUT_LIMIT:
         return (
             f"提示：内容较长（{text_len} 字），AI 分析时将自动截取前 "
             f"{SERVICE_INPUT_LIMIT} 字。请把最核心的信息写在前面；如需完整分析请精简内容。"
+        )
+    if kind == "jd" and text_len > JD_JOINT_LIMIT:
+        return (
+            f"提示：JD 较长（{text_len} 字），岗位匹配与出题只读前 {JD_JOINT_LIMIT} 字。"
+            "请把最关键的职责与要求写在前面。"
+        )
+    if kind != "jd" and text_len > RESUME_JOINT_LIMIT:
+        return (
+            f"提示：简历较长（{text_len} 字），岗位匹配与优化只读前 {RESUME_JOINT_LIMIT} 字；"
+            "出题读前 1600 字。请把最想被问到的经历放在前面。"
         )
     return ""
 

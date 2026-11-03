@@ -29,7 +29,7 @@
     {# 进度 + 提前结束。答过至少一题就能出报告（后端 interview_submit 支持），
        但以前页面上没有入口：答到第 3 题想走，唯一的出口是答完全部或关掉页面。 #}
     <div class="q-progress" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      <span>第 {{ idx + 1 }} / {{ total }} 题</span>
+      <span>第 {{ idx + 1 }} / {{ total }} 题{% if total - idx > 1 %} · 还剩 {{ total - idx - 1 }} 题{% endif %}</span>
       {% if answered_count and answered_count > 0 %}
       <form action="{{ url_for('interview_submit') }}" method="post" style="margin:0">
         <button type="submit" class="btn-link" data-loading="AI 正在评估已答的题目（约 10 秒）…">
@@ -96,7 +96,8 @@
         <label for="answer">你的回答</label>
         <textarea id="answer" name="answer" class="mono" style="min-height:110px" placeholder="用 STAR 结构作答：情境 → 任务 → 行动 → 结果……"></textarea>
         <div class="qa-actions">
-          <button type="submit" class="btn" id="submitAnswer">提交回答</button>
+          <button type="submit" class="btn" id="submitAnswer"
+                  data-loading="面试官正在判断要不要追问（约 3-8 秒）…">提交回答</button>
           <button type="submit" class="btn secondary" name="skip" value="1">这题先跳过 →</button>
         </div>
       </form>
@@ -125,7 +126,7 @@
     item.className = 'chat-item interviewer typing-bubble';
     item.innerHTML = '<div class="chat-bubble"><span class="thinking-idle">' +
       '<span class="pulse-dot"></span><span class="pulse-dot"></span><span class="pulse-dot"></span>' +
-      '<span class="pulse-txt">面试官正在输入…</span></span></div>';
+      '<span class="pulse-txt">面试官正在组织下一句（通常 3-8 秒）…</span></span></div>';
     log.appendChild(item);
     log.scrollTop = log.scrollHeight;
   }

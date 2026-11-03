@@ -103,7 +103,7 @@ def register(app, deps=None):
                 "jd_page",
             )
         # 超过 LLM 截断点给用户明示「截取前 N 字」，由匹配结果页展示。
-        data["trunc_note"] = trunc_note(len(jd))
+        data["trunc_note"] = trunc_note(len(jd), kind="jd")
 
         from llm import LLMError
         from services.matching import match_jd
