@@ -183,8 +183,11 @@
     var i = 0;
     bubble.textContent = '';
     var t = setInterval(function () {
-      if (i <= text.length) { bubble.textContent = text.slice(0, i); i += 2; }
-      else { clearInterval(t); onDone(); }
+      // 每帧 2 个字符，但收尾必须画完整句：旧写法先画后加，
+      // 奇数长度的句子会永远差最后一个字。
+      i = Math.min(i + 2, text.length);
+      bubble.textContent = text.slice(0, i);
+      if (i >= text.length) { clearInterval(t); onDone(); }
     }, 40);
   }
   /* 追加一个气泡容器；打字机往里写，支持多段换行。 */

@@ -488,9 +488,13 @@
         if (text.length <= 4) { line.textContent = text; onDone(); return; }
         var i = 0;
         line.textContent = '';
+        // 每帧推进 2 个字符，但必须保证「收尾时一定画出完整句子」：
+        // 旧写法是 if (i <= text.length) 先画后加，奇数长度的句子会永远差最后一个字
+        // （"…分析中…" 这类正好是奇数的提示就特别明显）。
         var typeTimer = setInterval(function () {
-          if (i <= text.length) { line.textContent = text.slice(0, i); i += 2; }
-          else { clearInterval(typeTimer); onDone(); }
+          i = Math.min(i + 2, text.length);
+          line.textContent = text.slice(0, i);
+          if (i >= text.length) { clearInterval(typeTimer); onDone(); }
         }, 40);
       }
     });
