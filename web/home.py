@@ -14,11 +14,11 @@ from web.common import unpack_deps
 def register(app, deps=None):
     """注册首页相关路由。app 为已构造的 Flask 实例。
 
-    deps: 与其它 web 模块同一份依赖字典。这三个路由不直接读写会话
-          （/progress 的步骤状态由 app.py 的 context_processor 注入），
-          因此不取任何会话依赖；仍统一经 unpack_deps 入口校验。
+    deps: 与其它 web 模块同一份依赖字典。/progress 的步骤状态由 app.py 的
+          context_processor 注入，但"五步是否全做完"要读会话产物，因此这里取
+          _get_session。
     """
-    unpack_deps(deps)
+    _get_session = unpack_deps(deps, "_get_session")._get_session
 
     # ---------- 首页 ----------
 
@@ -85,5 +85,11 @@ def register(app, deps=None):
                 "btn": "去简历优化", "endpoint": "resume_optimize"},
         }
         # 针对步骤 2：必须已有简历；步骤 3/4：需要简历（+JD）。模板用 next_target 判断。
-        return render_template("progress.html", guides=guides)
+        # all_done：五步都完成时，页面底部给"下载成果 / 换岗位"的出口。
+        # 判定看会话里四份产物是否齐全（简历上传 = 第 1 步，由 step_states 负责）。
+        data = _get_session()
+        all_done = all(
+            data.get(k) for k in ("diagnosis", "match", "report", "optimized")
+        )
+        return render_template("progress.html", guides=guides, all_done=all_done)
 
