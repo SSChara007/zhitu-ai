@@ -22,9 +22,11 @@ import config  # noqa: E402
 class EndpointBindingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        # 配置文件的路径由 USERPROFILE 决定（不是 ZT_DATA_DIR），必须改这一层，
-        # 否则测试会写到真实用户目录里、污染本机配置。
+        # 配置路径现在跟着 ZT_DATA_DIR 走（一个变量管住所有落盘），
+        # 测试用它隔离，绝不碰真实用户目录。
+        self._old_data = os.environ.get("ZT_DATA_DIR")
         self._old_home = os.environ.get("USERPROFILE")
+        os.environ["ZT_DATA_DIR"] = self.tmp.name
         os.environ["USERPROFILE"] = self.tmp.name
 
     def tearDown(self):
@@ -32,16 +34,19 @@ class EndpointBindingTest(unittest.TestCase):
             os.environ.pop("USERPROFILE", None)
         else:
             os.environ["USERPROFILE"] = self._old_home
+        if getattr(self, "_old_data", None) is None:
+            os.environ.pop("ZT_DATA_DIR", None)
+        else:
+            os.environ["ZT_DATA_DIR"] = self._old_data
         self.tmp.cleanup()
 
     def _write(self, cfg):
-        path = Path(self.tmp.name) / ".zhitu_ai" / "config.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path = Path(self.tmp.name) / "config.json"
         path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
 
     def test_saving_a_key_writes_matching_endpoint(self):
         config.save_api_key("sk-test", "deepseek")
-        cfg = json.loads((Path(self.tmp.name) / ".zhitu_ai" / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((Path(self.tmp.name) / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["provider"], "deepseek")
         self.assertEqual(cfg["base_url"], config.PROVIDER_DEFAULTS["deepseek"]["base_url"])
         self.assertEqual(cfg["model"], config.PROVIDER_DEFAULTS["deepseek"]["model"])
@@ -49,7 +54,7 @@ class EndpointBindingTest(unittest.TestCase):
     def test_switching_provider_switches_endpoint_back(self):
         config.save_api_key("sk-test", "deepseek")
         config.save_api_key("sk-test", "siliconflow")
-        cfg = json.loads((Path(self.tmp.name) / ".zhitu_ai" / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((Path(self.tmp.name) / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["base_url"], config.PROVIDER_DEFAULTS["siliconflow"]["base_url"])
         self.assertEqual(cfg["model"], config.PROVIDER_DEFAULTS["siliconflow"]["model"])
 

@@ -35,7 +35,16 @@ DEV_MODE = _env_flag("ZT_DEV") or "--dev" in sys.argv[1:] or DEMO_MODE
 
 
 def _config_file() -> str:
-    r"""用户配置目录：%USERPROFILE%\.zhitu_ai\config.json（仅本机，可手动删除）。"""
+    r"""用户配置目录：%USERPROFILE%\.zhitu_ai\config.json（仅本机，可手动删除）。
+
+    ZT_DATA_DIR 一旦设置，配置也跟着走：一个环境变量管住"这台机器上的所有落盘"，
+    才不会出现"数据在临时目录、配置却写进了真实用户目录"这种半隔离——
+    真实发生过：一次模拟把别人的 API Key 清掉了。
+    """
+    override = os.environ.get("ZT_DATA_DIR")
+    if override:
+        os.makedirs(override, exist_ok=True)
+        return os.path.join(override, "config.json")
     home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
     d = os.path.join(home, ".zhitu_ai")
     os.makedirs(d, exist_ok=True)

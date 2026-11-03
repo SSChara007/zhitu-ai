@@ -20,20 +20,26 @@ import config  # noqa: E402
 class ResetIntentTest(unittest.TestCase):
     def setUp(self):
         self._old_home = os.environ.get("USERPROFILE")
+        self._old_data = os.environ.get("ZT_DATA_DIR")
         self.tmp = tempfile.mkdtemp(prefix="zhitu_reset_")
         os.environ["USERPROFILE"] = self.tmp
+        os.environ["ZT_DATA_DIR"] = self.tmp
 
     def tearDown(self):
         if self._old_home is None:
             os.environ.pop("USERPROFILE", None)
         else:
             os.environ["USERPROFILE"] = self._old_home
+        if self._old_data is None:
+            os.environ.pop("ZT_DATA_DIR", None)
+        else:
+            os.environ["ZT_DATA_DIR"] = self._old_data
         import shutil
 
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _cfg_path(self) -> Path:
-        return Path(self.tmp) / ".zhitu_ai" / "config.json"
+        return Path(self.tmp) / "config.json"
 
     def test_reset_suppresses_env_key(self):
         """重置后：即使机器上还有 DEEPSEEK_API_KEY，也不能算"已配置"。"""
@@ -60,7 +66,6 @@ class ResetIntentTest(unittest.TestCase):
     def test_legacy_config_without_source_still_prefers_env(self):
         """老配置（没有 api_key_source 标记）保持原优先级，避免行为突变。"""
         path = self._cfg_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"provider": "deepseek", "api_key": "sk-old"}), encoding="utf-8")
         resolved = config.resolve_provider({"DEEPSEEK_API_KEY": "sk-env"}, config._load_local_config())
         self.assertEqual(resolved["key"], "sk-env")
