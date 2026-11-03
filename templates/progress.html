@@ -23,13 +23,18 @@
       <div class="pt-body">
         <div class="pt-title">{{ s.label }}
           {% if s.done %}<span class="pt-state done">已完成</span>{% else %}<span class="pt-state">待完成</span>{% endif %}
+          {# 分数/进度：这是他唯一能看出"我比刚来时好了多少"的地方。 #}
+          {% if s.detail %}<span class="pt-detail">{{ s.detail }}</span>{% endif %}
         </div>
         <div class="pt-desc">{{ g.desc }}</div>
         <div class="pt-actions">
           {% if s.done %}
             <a class="btn-link" href="{{ url_for(s.link) }}">回看结果 →</a>
           {% else %}
-            <a class="btn" href="{{ url_for(g.endpoint) }}" style="font-size:12px;padding:6px 14px">{{ g.btn }} →</a>
+            {# 已经答过题的面试：写"继续"而不是"去"，否则用户会以为点进去要重头开始。 #}
+            <a class="btn" href="{{ url_for(g.endpoint) }}" style="font-size:12px;padding:6px 14px">
+              {% if s.num == 4 and s.detail %}继续模拟面试 →{% else %}{{ g.btn }} →{% endif %}
+            </a>
           {% endif %}
         </div>
       </div>

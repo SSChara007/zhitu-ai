@@ -1902,3 +1902,10 @@ tr:hover td { background: rgba(255,255,255,.03); }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
+
+/* 进度时间线上的分数/进度小标签：弱化但不能看不见。 */
+.pt-detail {
+  margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; color: var(--primary-dark, #67e8f9);
+  background: rgba(34, 211, 238, .12); border: 1px solid rgba(34, 211, 238, .3);
+}

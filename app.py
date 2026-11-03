@@ -254,8 +254,29 @@ def inject_globals():
     }
     # 构造 5 个 step 项；state 由模板的 steps_bar(current) 在渲染时根据 current 判定，
     # 这里只提供 done 布尔 + link，供宏区分可点击(<a>)与不可点击(<span title=提示>)。
+    # 每步做的怎么样：用户唯一能感知"我变好了"的证据，就是这几个数字。
+    # 只显示已有的，缺的不编造。
+    detail = {}
+    _diag = data.get("diagnosis") or {}
+    if isinstance(_diag, dict) and _diag.get("score") is not None:
+        detail[2] = f"{_diag.get('score')} 分"
+    _match = data.get("match") or {}
+    if isinstance(_match, dict) and _match.get("score") is not None:
+        detail[3] = f"匹配 {_match.get('score')}"
+    _report = data.get("report") or {}
+    if isinstance(_report, dict) and _report.get("overall_score") is not None:
+        detail[4] = f"{_report.get('overall_score')} 分"
+    # 第 4 步没做完但已经答过题：把"去模拟面试"换成"继续（第 N/M 题）"
+    _state = data.get("interview_state") or {}
+    _ex = _state.get("exchanges") or [] if isinstance(_state, dict) else []
+    if _ex and not done[4]:
+        _answered = sum(1 for e in _ex if (e.get("turns") or []) and (e.get("answer") or "").strip())
+        if _answered:
+            detail[4] = f"已答 {_answered}/{len(_ex)} 题"
+
     step_states = [
-        {"num": i, "label": labels[i], "link": link[i], "done": done[i]}
+        {"num": i, "label": labels[i], "link": link[i], "done": done[i],
+         "detail": detail.get(i, "")}
         for i in range(1, 6)
     ]
     # 复盘入口是否显示：读一次本机 history.json（≤20 条，很小），只用来决定
