@@ -58,7 +58,12 @@ def guess_provider_by_key(key: str) -> str:
     return ""
 
 
-def save_api_key(key: str, provider: str | None = None) -> None:
+def save_api_key(
+    key: str,
+    provider: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
+) -> bool:
     """保存 API Key 到本机配置文件（仅存本机，不写入源码/云端）。
 
     provider 可选：网页表单会同时提交「Key 是哪家申请的」。为什么必须一起存：
@@ -66,10 +71,32 @@ def save_api_key(key: str, provider: str | None = None) -> None:
     DeepSeek 官网 Key 会被发到硅基流动，表现为「Key 明明有效却 401」。
     provider 不传（None/空串）时保持原值不动，兼容旧的单参数调用。
     非法 provider 忽略并保留原值——宁可不改，也不要把配置写成无法解析的值。
+
+    base_url/model 只对 provider="custom" 有意义：其它平台的官方端点由
+    PROVIDER_DEFAULTS 决定，传进来也不采信（避免调用方把请求串到别家）。
+    custom 缺地址/模型或地址不是 http(s) 时返回 False 且不写盘——先校验再动
+    config，保证一次失败的保存不会把用户原来能用的配置改坏。
+
+    返回 True 表示已写入（或保持原服务商并写入 Key）；False 表示没有写入。
     """
     key = (key or "").strip()
     if not key:
-        return
+        return False
+
+    provider = (provider or "").strip().lower()
+    custom_base = (base_url or "").strip()
+    custom_model = (model or "").strip()
+    if provider == "custom":
+        # custom 没有可回退的官方端点：缺一个字段，保存了也发不出请求。
+        # 在这里直接拒绝而不是"存一半"，否则首页会显示已配置、每次调用才失败。
+        if not custom_base or not custom_model:
+            return False
+        # 只接受带协议的地址：用户常把域名当 URL 填，缺协议时 openai SDK
+        # 会给出难以理解的报错，不如保存前就说清楚。
+        scheme = custom_base.lower()
+        if not (scheme.startswith("http://") or scheme.startswith("https://")):
+            return False
+
     cfg = {}
     try:
         with open(_config_file(), "r", encoding="utf-8") as f:
@@ -82,9 +109,14 @@ def save_api_key(key: str, provider: str | None = None) -> None:
     cfg["api_key_source"] = "ui"
     # 用户重新填了 Key：之前那次「重置」的意图作废，环境变量回落恢复。
     cfg.pop("api_key_reset", None)
-    provider = (provider or "").strip().lower()
     if provider:
-        if provider in PROVIDER_DEFAULTS:
+        if provider == "custom":
+            cfg["provider"] = "custom"
+            # custom 的地址/模型就是用户这次填的那一份；必须和 Key 一起写，
+            # 否则 resolve_provider 无法判断"这把 Key 该发到哪里"。
+            cfg["base_url"] = custom_base
+            cfg["model"] = custom_model
+        elif provider in PROVIDER_DEFAULTS:
             cfg["provider"] = provider
             # 端点必须跟着服务商一起换。只写 provider 的话，配置里会留着上一家的
             # base_url，而 resolve_provider 让 cfg.base_url 优先——结果就是
@@ -94,6 +126,7 @@ def save_api_key(key: str, provider: str | None = None) -> None:
         # else: 非法值忽略，cfg["provider"] 保持原值（可能本来就没有）
     with open(_config_file(), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
+    return True
 
 
 def clear_api_key() -> bool:
@@ -124,9 +157,10 @@ def clear_api_key() -> bool:
 
 
 # ---------- 服务商配置 ----------
-# 两种接法都支持（都是 OpenAI 兼容接口）：
+# 三种接法都支持（都是 OpenAI 兼容接口）：
 #   siliconflow —— 硅基流动（默认；免费额度好拿）
 #   deepseek    —— DeepSeek 官网（api.deepseek.com）
+#   custom      —— 任意 OpenAI 兼容平台（地址/模型由用户提供，见 CUSTOM_PRESETS）
 # 选择顺序：环境变量 / 本机 config.json 里的 provider → 再看有没有 DEEPSEEK_API_KEY
 # 没写 provider 但只有 DEEPSEEK_API_KEY 时，按 deepseek 走（用户装了官网 Key 就该用官网）。
 PROVIDER_DEFAULTS = {
@@ -140,7 +174,29 @@ PROVIDER_DEFAULTS = {
         # flash 是非推理模型，实测单步 5-10s；v4-pro 更强但更慢，交互流程不要用。
         "model": "deepseek-flash",
     },
+    # 任意 OpenAI 兼容平台。地址/模型没有默认值，必须由用户在设置页填写：
+    # Key 都是 sk- 开头，无法从字符串判断属于哪家；而"把 Key 依次发给多家
+    # 探测"等于泄露密钥，所以这里只接受用户明确给出的端点，绝不猜。
+    "custom": {
+        "base_url": "",  # 必须由用户提供
+        "model": "",
+        "name": "其它平台（OpenAI 兼容）",
+        "console_url": "",
+        "signup_hint": "填服务商给的接口地址与模型名",
+    },
 }
+
+# 界面上的「一键填好」预设：只给前端用，不写进 config。
+# 之所以不塞进 PROVIDER_DEFAULTS：这些不是"内置服务商"（不会出现在主页
+# 引导文案里，也不需要单独的环境变量），只是帮用户省掉记 URL/模型名。
+CUSTOM_PRESETS = [
+    {"key": "moonshot", "name": "Kimi（月之暗面）", "base_url": "https://api.moonshot.cn/v1", "model": "moonshot-v1-8k"},
+    {"key": "zhipu",    "name": "智谱 GLM",         "base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-4-flash"},
+    {"key": "dashscope","name": "通义千问",          "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus"},
+    {"key": "openai",   "name": "OpenAI",           "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+    {"key": "ollama",   "name": "本地 Ollama",       "base_url": "http://127.0.0.1:11434/v1", "model": "llama3.1"},
+    {"key": "custom",   "name": "其它（自己填地址）", "base_url": "", "model": ""},
+]
 
 
 def _load_local_config() -> dict:
@@ -192,6 +248,11 @@ def resolve_provider(env: dict, cfg: dict) -> dict:
     if ui_saved:
         # 用户在界面上明确填的 Key：这是最新意图，压过环境变量。
         key = cfg_key
+    elif provider == "custom":
+        # 自定义平台没有自己的环境变量，只认配置里和它一起保存的 Key。
+        # 绝不能回落到 SILICONFLOW_API_KEY / DEEPSEEK_API_KEY：那两个是内置
+        # 服务商的凭据，套到这个端点等于把 A 家的 Key 发给 B 家。
+        key = cfg_key
     elif sf_env:
         key = sf_env
     elif provider == "deepseek":
@@ -201,15 +262,34 @@ def resolve_provider(env: dict, cfg: dict) -> dict:
         key = cfg_key or ds_key
 
     defaults = PROVIDER_DEFAULTS[provider]
+    cfg_provider = (cfg.get("provider") or "").strip().lower()
+    cfg_base_raw = (cfg.get("base_url") or "").strip()
+    cfg_model_raw = (cfg.get("model") or "").strip()
+
+    if provider == "custom":
+        # 只有配置里明确保存过 provider=custom，base_url/model 才是「用户给这个
+        # 平台填的」。env 把 provider 拨到 custom、配置却还是内置服务商时，
+        # 那一对端点属于别家——按未配置处理，绝不拿它冒充 custom 的地址。
+        if cfg_provider != "custom":
+            return {"provider": provider, "key": "", "base_url": "", "model": ""}
+        # custom 的地址/模型只能来自用户保存的那一份。env 里的 SILICONFLOW_*
+        # 属于内置服务商，不能拿来覆盖，否则「选了 Kimi 却发到硅基流动」。
+        base_url = cfg_base_raw
+        model = cfg_model_raw
+        if not (base_url and model):
+            # 地址或模型缺失时视为未配置：否则会拿空 base_url 建客户端，
+            # 用户看到的是一个 SDK 内部异常，而不是「请填写地址」的提示。
+            key = ""
+        return {"provider": provider, "key": key, "base_url": base_url, "model": model}
+
     # 配置里的 base_url/model 只有在「它确实属于当前服务商」时才采信。
     # 否则沿用旧配置会把请求发到另一家（历史上就是靠这条串味的）。
     # 配置里的端点什么时候采信：
     #   · provider 与当前一致 → 采信（正常路径）
     #   · 没有 provider，但地址不是"另一家的官方端点" → 采信（自定义代理/自建网关仍可用）
     #   · 没有 provider，且地址正是另一家的官方端点 → 忽略（否则 Key 会被发到那一家）
-    cfg_provider = (cfg.get("provider") or "").strip().lower()
-    cfg_base_raw = (cfg.get("base_url") or "").strip()
-    cfg_model_raw = (cfg.get("model") or "").strip()
+    # custom 在上面单独返回，不受这条规则影响：它的地址本来就不属于任何一家
+    # 官方端点，正是这条规则想保护、而非想误伤的"别家"。
     points_at_other_vendor = any(
         other != provider and defaults_other["base_url"] == cfg_base_raw
         for other, defaults_other in PROVIDER_DEFAULTS.items()
@@ -248,6 +328,14 @@ _PROVIDER_DISPLAY = {
         "name": "硅基流动",
         "console_url": "https://cloud.siliconflow.cn/account/ak",
         "signup_hint": "登录后在「API 密钥」里新建一个",
+    },
+    "custom": {
+        "key": "custom",
+        "name": "其它平台（OpenAI 兼容）",
+        # custom 没有统一控制台：不同平台的申请入口不同，这里留空，
+        # 首页引导卡片会跳过它，由用户按所选平台自己去申请。
+        "console_url": "",
+        "signup_hint": "填服务商给的接口地址与模型名",
     },
 }
 
@@ -302,6 +390,14 @@ def reload_api_key() -> str:
 def check_api_key() -> tuple[bool, str]:
     """检查 API Key 是否已配置。返回 (是否可用, 提示信息)。"""
     if not SILICONFLOW_API_KEY:
+        if PROVIDER == "custom":
+            # custom 没有统一控制台地址，不能套用下面的模板（console_url 为空，
+            # 会生成「请打开其它平台（）」这种没法照做的提示）。
+            return False, (
+                "尚未配置 AI 服务 API Key。\n"
+                "你选择的是「其它平台（OpenAI 兼容）」：请在设置里填写接口地址和模型名"
+                "（也可以先点 Kimi / 智谱 / 通义 等预设自动填好），再粘贴该平台申请的 Key。"
+            )
         # 文案统一取自 provider_info()：首页引导卡片和这里说的必须是同一家服务商，
         # 否则用户会照着提示去申请另一家的 Key（填进来必然 401）。
         info = provider_info()

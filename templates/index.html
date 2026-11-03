@@ -53,32 +53,67 @@
       免费申请一个（约 2 分钟），把那串 sk- 开头的字符贴进来就行。
     </p>
 
-    <form action="{{ url_for('api_key_route') }}" method="post" style="display:flex;gap:10px;flex-wrap:wrap">
+    {# 默认路径（没 Key 的首屏）：只有这一个输入框。#}
+    {# 「其它平台」的地址/模型字段全部放进下面的 setup 区，默认不渲染，#}
+    {# 保证大多数只想粘贴 DeepSeek/硅基流动 Key 的人不多看一个字段。 #}
+    <form class="form" action="{{ url_for('api_key_route') }}" method="post" style="display:flex;gap:10px;flex-wrap:wrap">
       <input type="text" name="api_key" placeholder="sk-..." autocomplete="off"
              style="flex:1 1 320px;min-width:280px">
       <button type="submit" class="btn success" style="flex:0 0 auto">开始使用 →</button>
     </form>
 
     <p class="hint" style="margin:10px 0 0;font-size:.9em">
-      不用选服务商，粘进去会自动识别来源。
+      不用选平台，粘进去会自动识别；用其它平台（Kimi / 智谱 / 通义 …）<a href="{{ url_for('index', setup=1) }}">点这里</a>
     </p>
 
-    <details style="margin-top:14px">
+    {% if setup %}
+    {# 高级区只在 ?setup=1 时出现：主路径不变复杂，换平台的人点上面的「点这里」。#}
+    <details style="margin-top:14px" open>
       <summary class="hint" style="cursor:pointer">已经有一个 Key？想先试试再保存 / 想手动指定来源</summary>
       <form action="{{ url_for('api_key_route') }}" method="post" style="margin-top:10px">
-        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px">
-          {% for p in provider_options %}
-          <label style="display:flex;gap:6px;align-items:center;cursor:pointer">
-            <input type="radio" name="provider" value="{{ p.key }}" {% if p.key == provider.key %}checked{% endif %}>
-            <span>{{ p.name }}</span>
-          </label>
-          {% endfor %}
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <label for="providerSelect">平台：</label>
+          <select name="provider" id="providerSelect" style="min-width:220px">
+            {% for p in provider_choices %}
+            <option value="{{ p.key }}" {% if p.key == provider.key %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
         </div>
+
+        {# 只有选中 custom 才需要地址/模型；用 JS 切换，服务端不依赖可见性。 #}
+        <div id="customFields" style="margin-bottom:10px" {% if provider.key != 'custom' %}hidden{% endif %}>
+          <p class="hint" style="margin:0 0 8px">
+            选一个平台会自动填好地址和模型名，你只需要粘贴 Key
+          </p>
+          {# 预设按钮只做「填表」，不提交、不探测：Key 永远不会被依次发给多家服务商。 #}
+          {% set preset_labels = {'moonshot': 'Kimi', 'zhipu': '智谱', 'dashscope': '通义', 'openai': 'OpenAI', 'ollama': '本地 Ollama'} %}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+            {% for preset in custom_presets if preset.key != 'custom' %}
+            <button type="button" class="btn secondary preset-btn"
+                    data-base-url="{{ preset.base_url }}" data-model="{{ preset.model }}"
+                    style="padding:4px 10px;font-size:.9em">{{ preset_labels.get(preset.key, preset.name) }}</button>
+            {% endfor %}
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <label style="display:flex;gap:6px;align-items:center;flex:1 1 260px">
+              <span style="white-space:nowrap">接口地址</span>
+              <input type="text" id="baseUrlInput" name="base_url" placeholder="https://api.moonshot.cn/v1"
+                     autocomplete="off" style="flex:1;min-width:180px">
+            </label>
+            <label style="display:flex;gap:6px;align-items:center;flex:1 1 200px">
+              <span style="white-space:nowrap">模型名</span>
+              <input type="text" id="modelInput" name="model" placeholder="moonshot-v1-8k"
+                     autocomplete="off" style="flex:1;min-width:140px">
+            </label>
+          </div>
+        </div>
+
         <input type="text" name="api_key" placeholder="sk-..." autocomplete="off" style="max-width:420px">
         <button type="submit" class="btn secondary">保存</button>
         <button type="submit" class="btn secondary" formaction="{{ url_for('api_key_test') }}">先测一下</button>
       </form>
     </details>
+    {% endif %}
   </div>
 
 {% endif %}
@@ -134,6 +169,36 @@
 </div>
 
 
+
+<script>
+/* 设置区：选中「其它平台」才展开地址/模型；预设按钮只填表，不发请求。
+   默认首屏没有这些元素（setup 区未渲染），所以入口先判空。 */
+(function () {
+  var select = document.getElementById('providerSelect');
+  var box = document.getElementById('customFields');
+  if (!select || !box) return;
+
+  function sync() {
+    box.hidden = select.value !== 'custom';
+  }
+  select.addEventListener('change', sync);
+  sync();
+
+  var baseInput = document.getElementById('baseUrlInput');
+  var modelInput = document.getElementById('modelInput');
+  Array.prototype.forEach.call(box.querySelectorAll('.preset-btn'), function (btn) {
+    btn.addEventListener('click', function () {
+      // 只把平台公开的地址/模型填进输入框；Key 仍由用户手动粘贴，
+      // 这里绝不读取、也不向任何服务商发送 Key。
+      if (baseInput) baseInput.value = btn.getAttribute('data-base-url') || '';
+      if (modelInput) modelInput.value = btn.getAttribute('data-model') || '';
+      select.value = 'custom';
+      sync();
+      if (baseInput) baseInput.focus();
+    });
+  });
+})();
+</script>
 
 <script>
 /* 头条轮播：垂直交叉淡入 7 条技巧，今日条排首；悬停暂停；点击各自跳功能页。

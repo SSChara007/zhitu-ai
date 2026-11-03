@@ -32,6 +32,10 @@ def register(app, deps=None):
             "index.html",
             can_start=has_key and not force_setup,
             has_api_key=has_key,
+            # 模板据此决定是否渲染「手动指定来源 / 其它平台」的高级区。
+            # 默认首屏只有主输入框，避免把选平台、填 URL 的复杂度摊给
+            # 只想粘贴 DeepSeek/硅基流动 Key 的大多数用户。
+            setup=force_setup,
         )
 
     @app.route("/health")

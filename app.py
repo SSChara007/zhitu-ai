@@ -279,6 +279,16 @@ def inject_globals():
             config.provider_info("siliconflow"),
             config.provider_info("deepseek"),
         ],
+        # 设置页下拉：两家内置 + 任意 OpenAI 兼容平台。与 provider_options
+        # 分开是因为首页引导卡片只该推荐有统一控制台的内置服务商；
+        # custom 的 console_url 为空，混进去会渲染出空链接。
+        "provider_choices": [
+            config.provider_info("siliconflow"),
+            config.provider_info("deepseek"),
+            config.provider_info("custom"),
+        ],
+        # 预设只给界面「一键填地址/模型」用，不落盘；见 config.CUSTOM_PRESETS。
+        "custom_presets": config.CUSTOM_PRESETS,
         # 端口从 app.config 读而非模块全局 app_port：pyinstaller/双模块路径下
         # 全局变量可能被 `__main__` 与 `app` 两份各自持有，config 是 Flask 实例
         # 自带的、路由注册到哪个实例就一致；_pick_port 在 __main__ 分支写入。

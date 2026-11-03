@@ -49,11 +49,23 @@ def _get_client():
 
 
 def _provider_hint() -> str:
-    """报错文案里该说哪家服务商（避免在 DeepSeek 环境里让人去查硅基流动）。"""
+    """报错文案里该说哪家服务商（避免在 DeepSeek 环境里让人去查硅基流动）。
+
+    custom 没有统一展示名（可能是 Kimi/智谱/自建网关），用接口主机名代替：
+    用户看到 "api.moonshot.cn 说这个 Key 无效" 才知道刚才连的是哪一家。
+    """
     try:
         import config
 
-        return "DeepSeek 官网" if getattr(config, "PROVIDER", "") == "deepseek" else "硅基流动"
+        provider = getattr(config, "PROVIDER", "")
+        if provider == "deepseek":
+            return "DeepSeek 官网"
+        if provider == "custom":
+            from urllib.parse import urlsplit
+
+            host = urlsplit(getattr(config, "SILICONFLOW_BASE_URL", "") or "").netloc
+            return host or "自定义平台"
+        return "硅基流动"
     except Exception:
         return "AI 服务"
 
@@ -71,7 +83,13 @@ def _normalize_error(e: Exception) -> LLMError:
     if "402" in msg or "insufficient" in msg or "quota" in msg or "余额" in msg or "credit" in msg.lower():
         return LLMError(f"{_provider_hint()} 账户余额不足或额度已用完，请充值后重试。", kind="quota")
     if "404" in msg and ("model" in msg or "Model" in msg):
-        return LLMError("请求的模型名称不可用，请检查 config 中的 MODEL_NAME。", kind="error")
+        # custom 的模型名是用户手填的，不该让他去翻 config 里的变量名。
+        target = (
+            "接口地址或模型名"
+            if getattr(config, "PROVIDER", "") == "custom"
+            else "config 中的 MODEL_NAME"
+        )
+        return LLMError(f"请求的模型名称不可用，请检查{target}。", kind="error")
     if "timeout" in msg.lower() or "timed out" in msg.lower():
         return LLMError("AI 响应超时，请稍后重试。", kind="timeout")
     if any(k in msg.lower() for k in ["network", "connection", "dns", "ssl", "proxy", "getaddrinfo"]):

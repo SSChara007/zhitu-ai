@@ -24,6 +24,29 @@ _PROBE_TIMEOUT_SECONDS = 15
 _PROBE_MAX_TOKENS = 8
 
 
+def _sentence(text: str) -> str:
+    """给一句提示补句号；已经以标点结尾就不再补，避免拼出「。。」。"""
+    value = (text or "").strip()
+    return value if value.endswith(("。", "！", "？")) else value + "。"
+
+
+def _endpoint_label(url: str) -> str:
+    """把用户填的接口地址缩成一句可读标签（给 custom 的成功/失败提示用）。
+
+    只取主机名：完整 URL 可能很长，提示里用户只需要认出「是这一家」；
+    从地址串里也能看出 Kimi(api.moonshot.cn) / 智谱 等平台，而 custom 的
+    展示名统一是「其它平台」，单靠它无法告诉用户刚才连的是谁。
+    """
+    from urllib.parse import urlsplit
+
+    value = (url or "").strip()
+    try:
+        host = urlsplit(value).netloc
+    except Exception:
+        host = ""
+    return host or value or "自定义地址"
+
+
 def _connection_error_text(err) -> str:
     """把 LLMError 收敛成一句用户能照着处理的失败原因。
 
@@ -45,9 +68,16 @@ def _connection_error_text(err) -> str:
     return f"连接失败：{raw}" if raw else "连接失败：未知错误，请稍后重试。"
 
 
-def _probe_connection(tested_key: str, provider: str) -> tuple[bool, str]:
+def _probe_connection(
+    tested_key: str,
+    provider: str,
+    base_url: str | None = None,
+    model: str | None = None,
+) -> tuple[bool, str]:
     """用指定 Key/服务商发一次极小的真实请求，返回 (是否成功, 可读文案)。
 
+    base_url/model 只对 provider="custom" 生效：这两项由用户在设置页填写，
+    不能拿内置服务商的默认端点去测（否则等于把 Key 发到别家）。
     为什么放在后台线程并 join 超时：llm.chat 自带重试与退避，网络半死时一次
     调用可能远超单次超时；页面必须按时返回，不能把「先测一下」变成永远转圈。
     临时覆盖 config 模块级配置只在本函数生命周期内有效，结束（含超时后的
@@ -70,9 +100,19 @@ def _probe_connection(tested_key: str, provider: str) -> tuple[bool, str]:
     if provider not in config.PROVIDER_DEFAULTS:
         provider = saved_provider if saved_provider in config.PROVIDER_DEFAULTS else "siliconflow"
 
+    base_url = (base_url or "").strip()
+    model = (model or "").strip()
+    if provider == "custom":
+        # 只测用户这次填的地址/模型。两者都空时（例如不带表单的 /api_key/test）
+        # 才回落到当前已保存的 custom 配置；只填一半则直接拒绝，避免拿半套
+        # 配置去发请求、再返回一个看不出原因的 404。
+        if not base_url and not model and provider == saved_provider:
+            base_url, model = saved[1], saved[2]
+        if not (base_url and model):
+            return False, "填了接口地址和模型名才能用。"
     # 同一家服务商沿用当前生效的 base_url/model（尊重环境变量里的自定义端点）；
     # 换了一家才用该服务商的默认值，否则会把 DeepSeek Key 发到硅基流动地址。
-    if provider == saved_provider:
+    elif provider == saved_provider:
         base_url, model = saved[1], saved[2]
     else:
         base_url = config.PROVIDER_DEFAULTS[provider]["base_url"]
@@ -120,15 +160,26 @@ def _probe_connection(tested_key: str, provider: str) -> tuple[bool, str]:
     worker = threading.Thread(target=_work, name="api-key-probe", daemon=True)
     worker.start()
     worker.join(_PROBE_TIMEOUT_SECONDS)
+    custom_note = (
+        f"（接口 {_endpoint_label(base_url)}，模型 {model}；是不是地址或模型名填错了？）"
+        if provider == "custom"
+        else ""
+    )
     if worker.is_alive():
         return (
             False,
-            f"连接超时：{_PROBE_TIMEOUT_SECONDS} 秒内没有收到响应，请检查网络或稍后再试。",
+            f"连接超时：{_PROBE_TIMEOUT_SECONDS} 秒内没有收到响应，请检查网络或稍后再试。"
+            + custom_note,
         )
     if result.get("ok"):
+        if provider == "custom":
+            # custom 的展示名统一是「其它平台」，带上主机名用户才认得出刚连的是
+            # Kimi(api.moonshot.cn) 还是别的平台；保存后的成功提示同理。
+            return True, f"连接正常：{_endpoint_label(base_url)}（{model}）已可用。"
         name = config.provider_info(provider)["name"]
         return True, f"连接正常：{name}（{model}）已可用。"
-    return False, result.get("text") or "连接失败：未知错误，请稍后重试。"
+    text = result.get("text") or "连接失败：未知错误，请稍后重试。"
+    return False, text + custom_note
 
 
 def register(app, deps=None):
@@ -180,6 +231,8 @@ def register(app, deps=None):
         """
         key = request.form.get("api_key", "").strip()
         provider = (request.form.get("provider") or "").strip().lower()
+        base_url = (request.form.get("base_url") or "").strip()
+        model = (request.form.get("model") or "").strip()
         if not key:
             return _flash_redirect("API Key 不能为空。", "index")
         # 把「Key 是哪家申请的」和 Key 一起存：只存 Key 的话 resolve_provider
@@ -188,7 +241,22 @@ def register(app, deps=None):
         if not provider:
             # 没有显式选择（新界面只给一个输入框）：按 Key 的形状自动认。
             provider = config.guess_provider_by_key(key)
-        if provider:
+        if provider == "custom":
+            # custom 只有地址/模型齐了才能发出请求；少了任何一个都不该写盘，
+            # 否则首页会显示「已配置」，用户点开始后才发现根本连不上。
+            if not (base_url and model):
+                return _flash_redirect(
+                    "填了接口地址和模型名才能用。", "index", setup=1
+                )
+            saved = config.save_api_key(key, provider, base_url=base_url, model=model)
+            if not saved:
+                # save_api_key 在写盘前做校验，失败时原配置保持不变。
+                return _flash_redirect(
+                    "接口地址要以 http:// 或 https:// 开头，模型名也不能为空。",
+                    "index",
+                    setup=1,
+                )
+        elif provider:
             config.save_api_key(key, provider)
         else:
             config.save_api_key(key)
@@ -203,9 +271,23 @@ def register(app, deps=None):
         # 不用等用户点了「开始解析」才报 401。超时上限很短，不拖住页面。
         verdict = _verify_saved_key()
         if verdict is None:
+            if provider == "custom":
+                return _flash_redirect(
+                    f"已保存并启用：{_endpoint_label(base_url)}（{model}）。",
+                    "index",
+                    category="ok",
+                )
             return _flash_redirect("已保存并启用，开始使用。", "index", category="ok")
         ok, message, kind = verdict
         if ok:
+            if provider == "custom":
+                # 成功提示带上主机名（Kimi 是 api.moonshot.cn）：用户刚选的预设
+                # 到底连没连对，一眼能认出来，不用去翻 config.json。
+                return _flash_redirect(
+                    f"已保存，连接正常：{_endpoint_label(base_url)}（{model}）可以开始使用。",
+                    "index",
+                    category="ok",
+                )
             return _flash_redirect("已保存，连接正常，可以开始使用。", "index", category="ok")
         if kind in ("auth", "no_key"):
             # 服务商明确说这个 Key 无效：不要留在配置里。
@@ -213,10 +295,28 @@ def register(app, deps=None):
             config.clear_api_key()
             config.reload_api_key()
             reset_client()
+            if provider == "custom":
+                return _flash_redirect(
+                    f"这个 Key 没通过 {_endpoint_label(base_url)} 的验证，没有保存："
+                    f"{_sentence(message)}是不是地址或模型名填错了？",
+                    "index",
+                    category="error",
+                )
             return _flash_redirect(
                 "这个 Key 没通过验证，没有保存：" + message, "index", category="error"
             )
         # 网络/超时这类不确定的失败：Key 留着，但说清"能不能用还不确定"。
+        if provider == "custom":
+            # 地址不存在/模型名写错经常表现为 404 或连接异常，和"网络不好"很像；
+            # 明确提示先怀疑这两项，用户才知道该改哪里。
+            return _flash_redirect(
+                "Key 已保存，但这次没能连上："
+                + _sentence(message)
+                + f"（接口 {_endpoint_label(base_url)}，模型 {model}；"
+                "是不是地址或模型名填错了？）",
+                "index",
+                category="error",
+            )
         return _flash_redirect(
             "Key 已保存，但这次没能连上：" + message, "index", category="error"
         )
@@ -231,13 +331,18 @@ def register(app, deps=None):
         # 表单值优先，允许「粘贴 Key → 先测 → 再保存」；单独 POST（不带表单）
         # 也能工作，此时读取当前生效配置。
         tested_key = request.form.get("api_key", "").strip() or config.SILICONFLOW_API_KEY
+        base_url = (request.form.get("base_url") or "").strip()
+        model = (request.form.get("model") or "").strip()
         fallback = config.PROVIDER if config.PROVIDER in config.PROVIDER_DEFAULTS else "siliconflow"
         provider = (request.form.get("provider") or "").strip().lower() or fallback
         if provider not in config.PROVIDER_DEFAULTS:
             provider = fallback
-        ok, message = _probe_connection(tested_key, provider)
+        ok, message = _probe_connection(tested_key, provider, base_url, model)
+        # custom 测失败时要让用户回到能改地址/模型的那一屏，否则提示完
+        # 「地址填错了」却把表单收起来，用户无处可改。
+        extra = {"setup": 1} if provider == "custom" else {}
         return _flash_redirect(
-            message, "index", category="ok" if ok else "error"
+            message, "index", category="ok" if ok else "error", **extra
         )
 
     @app.route("/api_key/reset")

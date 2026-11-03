@@ -38,33 +38,35 @@ class TestProviderInfo(unittest.TestCase):
 class TestIndexKeyGuide(unittest.TestCase):
     """首页引导卡片：同一份模板，换服务商就该换文案与链接。"""
 
-    def _home_html(self, provider):
+    def _home_html(self, provider, setup=False):
         # 同时把 Key 清空，否则页面走 can_start 分支、不渲染引导卡片。
         # 两个 patch 都限定在请求期间，退出即还原（不污染其它测试）。
+        # 服务商下拉只出现在 ?setup=1 的高级区（默认首屏保持一个输入框），
+        # 所以断言「默认选中项」时要打开 setup。
         with mock.patch.object(config, "PROVIDER", provider), mock.patch.object(
             config, "SILICONFLOW_API_KEY", ""
         ):
             with app_module.app.test_client() as client:
-                resp = client.get("/")
+                resp = client.get("/?setup=1" if setup else "/")
                 self.assertEqual(resp.status_code, 200)
                 return resp.get_data(as_text=True)
 
     def test_deepseek_home_guides_to_deepseek(self):
-        html = self._home_html("deepseek")
+        html = self._home_html("deepseek", setup=True)
         self.assertIn("DeepSeek 官网", html)
         self.assertIn("https://platform.deepseek.com/api_keys", html)
-        # 当前生效的是 DeepSeek 时，表单默认选中它
-        self.assertIn('value="deepseek" checked', html)
         # 精确断言旧的写死引导语已消失（页面别处出现「硅基流动」不在此列）
         self.assertNotIn("硅基流动的 API Key", html)
+        # 当前生效的是 DeepSeek 时，下拉默认选中它
+        self.assertIn('value="deepseek" selected', html)
 
     def test_siliconflow_home_guides_to_siliconflow(self):
-        html = self._home_html("siliconflow")
+        html = self._home_html("siliconflow", setup=True)
         self.assertIn("硅基流动", html)
         self.assertIn("https://cloud.siliconflow.cn/account/ak", html)
-        # 表单现在提供两家单选，另一家的名字一定会出现；这里锁的是「当前引导
-        # 卡片仍指向硅基流动」，以及硅基流动单选项处于选中状态。
-        self.assertIn('value="siliconflow" checked', html)
+        # 设置页下拉现在提供两家内置 + 其它平台；这里锁的是「当前引导卡片
+        # 仍指向硅基流动」，以及硅基流动选项处于选中状态。
+        self.assertIn('value="siliconflow" selected', html)
 
 
 class TestCheckApiKeyCopy(unittest.TestCase):
