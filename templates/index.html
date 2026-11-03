@@ -25,10 +25,10 @@
      没配 Key 时只藏「上传简历」（必然失败）；另外两条不需要任何前置条件。 #}
   <div class="hero-cta">
     {% if can_start %}
-    <a href="{{ url_for('resume_page') }}" class="cta-primary">开始：上传我的简历 →</a>
-    <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">手头还没简历，让 AI 陪我搭一份</a>
+    <a href="{{ url_for('resume_page') }}" class="cta-primary">有简历：上传，开始诊断 →</a>
+    <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">没简历：问答生成一份</a>
     {% endif %}
-    <a href="{{ url_for('train_home') }}" class="cta-ghost">先练一道题 →</a>
+    <a href="{{ url_for('train_home') }}" class="cta-ghost">都不是：直接练一道面试题 →</a>
   </div>
   {% if can_start %}
   <p class="hero-cta-note">

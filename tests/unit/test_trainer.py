@@ -110,10 +110,10 @@ class TrainWebTest(unittest.TestCase):
         self.assertIn("随机来一题", html)
 
     def test_home_cta_is_reachable_without_prerequisites(self):
-        """首页「先练一道题」是活链接：直接点进训练场，不会被弹回去补简历/JD。"""
+        """首页「直接练一道面试题」是活链接：点进训练场，不会被弹回去补简历/JD。"""
         r = self.client.get("/")
         html = r.get_data(as_text=True)
-        self.assertIn("先练一道题", html)
+        self.assertIn("直接练一道面试题", html)
         self.assertIn('href="/train"', html)
 
     # 2. 随机开题
