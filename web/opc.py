@@ -1072,6 +1072,25 @@ def register(app, deps=None):
             pass
         return facts
 
+    @app.route("/__dev/precheck")
+    def dev_precheck():
+        """开演自检：上场前 30 秒过一遍，红了就别上台。
+
+        ?verify=0 跳过真实模型调用（只想看配置时用），默认会发一次 8 token 请求——
+        "Key 配了"和"Key 能用"是两件事，现场卡住的是后者。
+        """
+        from services import demo_check
+
+        verify = request.args.get("verify") != "0"
+        result = demo_check.run_all(verify_key=verify)
+        return render_template(
+            "opc_precheck.html",
+            title="开演自检",
+            dev_mode=config.DEV_MODE,
+            result=result,
+            verified=verify,
+        )
+
     @app.route("/__dev/demo")
     def dev_demo_script():
         """演示脚本：四步时间线，内容写死在模板里。

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{# 控制台整页切 calm 背景，和其余开发者页一致。 #}
+{% block scene_mode %}calm{% endblock %}
+{% block title %}开演自检{% endblock %}
+{% block content %}
+<style>
+  .pc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+  .pc-head h2 { margin: 0; }
+  .pc-verdict {
+    margin: var(--space-3) 0 var(--space-4); padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md); font-size: var(--fs-md); font-weight: 700;
+  }
+  .pc-verdict.ok { background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.5); color: #6ee7b7; }
+  .pc-verdict.warn { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.5); color: #fcd34d; }
+  .pc-verdict.bad { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.5); color: #fca5a5; }
+  .pc-list { display: grid; gap: var(--space-2); }
+  .pc-item {
+    display: grid; grid-template-columns: 54px 110px 1fr; gap: var(--space-3);
+    align-items: baseline; padding: 10px 12px;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03);
+  }
+  .pc-item .lv { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; }
+  .pc-item.ok .lv { color: #6ee7b7; }
+  .pc-item.warn .lv { color: #fcd34d; }
+  .pc-item.bad .lv { color: #fca5a5; }
+  .pc-item .lbl { font-weight: 700; }
+  .pc-item .det { color: var(--text-muted); font-size: var(--fs-sm); }
+  .pc-item .hint { margin-top: 4px; color: #fcd34d; font-size: var(--fs-xs); }
+</style>
+
+<div class="card">
+  <div class="pc-head">
+    <div>
+      <h2>开演自检</h2>
+      <p class="hint" style="margin:6px 0 0">上场前过一遍。红了就别上台；黄了看一眼再决定。</p>
+    </div>
+    <div class="btn-group" style="margin:0">
+      <a class="btn" href="{{ url_for('dev_precheck') }}">重新检查（含模型连通）</a>
+      <a class="btn secondary" href="{{ url_for('dev_precheck', verify='0') }}">只查配置（不调模型）</a>
+      <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
+    </div>
+  </div>
+
+  <div class="pc-verdict {{ 'bad' if result.bad else ('warn' if result.warn else 'ok') }}">
+    {{ result.verdict }}
+  </div>
+
+  <div class="pc-list">
+    {% for i in result['items'] %}
+    <div class="pc-item {{ i.level }}">
+      <span class="lv">{{ {'ok': '正常', 'warn': '注意', 'bad': '必须修'}[i.level] }}</span>
+      <span class="lbl">{{ i.label }}</span>
+      <div>
+        <div class="det">{{ i.detail }}</div>
+        {% if i.hint %}<div class="hint">{{ i.hint }}</div>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <p class="hint" style="margin-top:var(--space-4)">
+    {% if verified %}
+    本次检查包含一次真实模型调用（约 1 秒）。它证明的是"现在能通"，不是"永远能通"——余额、限流都可能在上台时变化。
+    {% else %}
+    这次只查了配置，没有调模型：Key 存在 ≠ Key 可用，正式开演前建议点一次「重新检查（含模型连通）」。
+    {% endif %}
+  </p>
+</div>
+{% endblock %}

@@ -60,6 +60,12 @@
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
 
+  {# 上场前先过一遍自检：现场最容易出事的不是讲稿，是 Key 失效/快照缺失/端口不对。 #}
+  <div class="demo-reader" style="border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.08);color:#fca5a5">
+    上台前先点一次
+    <a href="{{ url_for('dev_precheck') }}" style="color:#fff;text-decoration:underline">开演自检</a>
+    ——Key 能不能通、快照在不在、端口对不对，30 秒查完。全绿再开始。
+  </div>
   <div class="demo-reader">
     全程约 2 分钟，不需要联网。按顺序点按钮；每一步只有一句要说的话，照着念即可。
   </div>
