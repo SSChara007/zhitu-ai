@@ -78,7 +78,13 @@
     </tbody>
   </table>
   {% else %}
-  <div class="tasks-empty">现在没有进行中的任务。发起一次诊断或面试，这里会显示它走到哪一步。</div>
+  <div class="tasks-empty">
+    现在没有进行中的任务。发起一次诊断或面试，这里会显示它走到哪一步。
+    <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap">
+      <a class="btn secondary" href="{{ url_for('resume_page') }}">去发起一次诊断</a>
+      <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">先看产品链路 →</a>
+    </div>
+  </div>
   {% endif %}
 </div>
 {% endblock %}

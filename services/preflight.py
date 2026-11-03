@@ -81,7 +81,10 @@ def cache_status(available: bool, calls: int, hits: int) -> dict:
     calls = max(0, int(calls or 0))
     hits = max(0, int(hits or 0))
     if hits > 0:
-        return _status("cache", "缓存", GREEN, f"今日命中 {hits} 次")
+        # 只报"N 次命中"看不出好坏：命中只可能发生在重复请求上，
+        # 给个比例，读的人才知道这是常态还是偶然（1 次 / 9 次 = 11%）。
+        rate = round(hits * 100.0 / calls) if calls else 0
+        return _status("cache", "缓存", GREEN, f"今日命中 {hits}/{calls} 次（{rate}%）")
     if calls == 0:
         return _status("cache", "缓存", AMBER, "今日还没有模型调用")
     return _status("cache", "缓存", AMBER, f"今日 {calls} 次调用尚未命中")

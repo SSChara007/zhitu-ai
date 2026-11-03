@@ -1040,6 +1040,113 @@ def _current_kb_items(kb_key: str, current: dict) -> list[dict]:
     return rows
 
 
+def _entry_facts(rows: list[dict], stats: dict) -> dict:
+    """入口卡要显示的实时数字。取不到就留空，绝不给假数。"""
+    facts: dict[str, str] = {}
+    today = time.strftime("%Y-%m-%d")
+
+    # 流水线：本进程跑过没有、上次什么时候
+    try:
+        st = pipeline_run.status()
+        if st.get("running"):
+            facts["pipeline"] = "正在跑…"
+        elif st.get("finished_at"):
+            facts["pipeline"] = f"上次 {str(st['finished_at'])[11:16]}"
+        else:
+            facts["pipeline"] = "今天还没跑"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 行业动态：几条
+    try:
+        intel = _current_intel()
+        items = (intel or {}).get("items") or []
+        facts["intel"] = f"{len(items)} 条" if items else "还没有抓取"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 任务看板：进行中几个
+    try:
+        tasks = _task_rows(limit=50)
+        running = sum(1 for x in tasks if x.get("running"))
+        facts["tasks"] = f"进行中 {running} 个" if running else "现在没有任务"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 工单：今天几条
+    try:
+        run = _pipeline_daily()
+        if run and isinstance(run.get("merged"), list):
+            n = len(run["merged"])
+            facts["daily"] = f"今天 {n} 条" if n else "今天 0 条"
+            when = str(run.get("generated_at") or "")[11:16]
+            if when:
+                facts["daily"] = f"{facts['daily']} · {when}"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 报告：今天几份 / 共几份
+    try:
+        listing = _list_reports()
+        daily = listing.get("daily") or []
+        today_n = sum(1 for r in daily if r.get("date") == today)
+        facts["reports"] = (
+            f"今天 {today_n} 份" if today_n else f"共 {len(daily)} 份（今天还没生成）"
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 产品链路：今天一共走了几步（有调用记录的节点数）
+    try:
+        overview = _flow_overview()
+        steps = overview.get("steps") or overview.get("nodes") or []
+        if isinstance(steps, list):
+            active = sum(
+                1 for s in steps
+                if isinstance(s, dict) and int(s.get("calls") or 0) > 0
+            )
+            facts["flow"] = f"今天走过 {active}/{len(steps)} 步" if active else "今天还没人用"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 知识库：三个库一共多少条
+    try:
+        from services import kb_admin
+
+        total = 0
+        for key in kb_admin.LIBS:
+            try:
+                total += len(kb_admin.list_items(key))
+            except Exception:  # noqa: BLE001
+                continue
+        if total:
+            facts["kb"] = f"共 {total} 条"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 出题质量：最近出题次数
+    try:
+        from services import qaudit
+
+        agg = qaudit.aggregate()
+        runs = agg.get("recent_runs") or 0
+        facts["quality"] = f"最近 {runs} 次出题" if runs else "还没有出题记录"
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 试点：几个人在用
+    try:
+        from services import pilot
+
+        summary = pilot.summary()
+        sources = (summary.get("sources") or {}).get("total") or 0
+        events = (summary.get("events") or {}).get("total") or 0
+        facts["pilot"] = f"{sources} 个来源 · {events} 条事件" if events else "还没有数据"
+    except Exception:  # noqa: BLE001
+        pass
+
+    return facts
+
 def register(app, deps=None):
     """注册 /__dev 总览页与试点数据页。deps 仍经 unpack_deps 校验。"""
     unpack_deps(deps)
@@ -1054,6 +1161,9 @@ def register(app, deps=None):
         # 动作名（diagnose/match…）是给程序看的，页面要给人看：这里补中文标签。
         for _row in ledger:
             _row["label"] = runlog.action_label(_row.get("action"))
+        # 入口卡的小标签：以前十张都写"已可用"，等于没写。
+        # 这里给每个入口一个真实的数字，取不到的留空（模板会隐藏那一行）。
+        entries = _entry_facts(rows, stats)
         # 演示模式首屏要回答"今天查出几条"：直接读最近一次工单的问题数。
         # 读不到就给 None，模板显示破折号，不编数字。
         preflight_issues = None
@@ -1071,6 +1181,7 @@ def register(app, deps=None):
             ledger=ledger,
             ledger_limit=50,
             preflight_issues=preflight_issues,
+            entries=entries,
             dev_mode=config.DEV_MODE,
         )
 
