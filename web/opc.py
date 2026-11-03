@@ -1174,6 +1174,7 @@ def register(app, deps=None):
         # 反馈池里没分析过的条目要能被看见：它不进工单（工单只收已判阻塞的），
         # 但"有 3 条反馈等着分析"是每天该做的事。
         feedback_pending = 0
+        feedback_blocking = 0
         try:
             from store import feedback as feedback_store
 
@@ -1183,7 +1184,13 @@ def register(app, deps=None):
         try:
             run = _pipeline_daily()
             if run and isinstance(run.get("merged"), list):
-                preflight_issues = len(run["merged"])
+                # 工单里现在混了两类东西：系统自查出来的 + 用户报的阻塞问题。
+                # 首屏只写一个总数会让观众以为"这些全是它自己查出来的"，
+                # 所以分开数，页面上分开说。
+                merged = run["merged"]
+                from_user = [x for x in merged if "用户报的阻塞问题" in (x.get("title") or "")]
+                preflight_issues = len(merged) - len(from_user)
+                feedback_blocking = len(from_user)
         except Exception:  # noqa: BLE001 —— 首屏数字取不到不能把总览打挂
             preflight_issues = None
         return render_template(
@@ -1195,6 +1202,7 @@ def register(app, deps=None):
             ledger_limit=50,
             preflight_issues=preflight_issues,
             feedback_pending=feedback_pending,
+            feedback_blocking=feedback_blocking,
             entries=entries,
             dev_mode=config.DEV_MODE,
         )

@@ -60,7 +60,7 @@ IDLE_HEADLINES = {
 RUNNING_DETAILS = {
     "collect": "正在抓取信息源…",
     "filter": "正在打分与摘要…",
-    "selfcheck": "正在跑四个检查器…",
+    "selfcheck": "正在跑五个检查器…",
     "ticket": "正在生成工单…",
 }
 

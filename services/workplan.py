@@ -134,7 +134,7 @@ def summarize_results(results: dict) -> dict:
             parts.append(f"出错 {len(failed)} 个")
         if skipped:
             parts.append(f"未判定 {len(skipped)} 项")
-        detail = " · ".join(parts) or "四个检查器正常"
+        detail = " · ".join(parts) or "五个检查器正常"
 
     if not valid:
         level = "idle"
@@ -155,7 +155,7 @@ def summarize_results(results: dict) -> dict:
         "detail": detail,
         # headline 永远不带「无问题」：问题数为 0 也可能是「没判定」，
         # 是否真的没问题要看 detail 里的未判定/出错计数。
-        "headline": f"四个检查器 · 问题 {problems} 条",
+        "headline": f"五个检查器 · 问题 {problems} 条",
     }
 
 
@@ -181,7 +181,7 @@ def run_all(
     """并行跑全部检查器，返回 {generated_at, results, merged, intel}。
 
     include_health=True 时额外跑一次「仓库健康」：单元测试、版本一致性、敏感信息、
-    产物泄漏、TODO、工作区。它比那四个检查器慢得多（跑测试要好几秒），所以默认不开，
+    产物泄漏、TODO、工作区。它比那五个检查器慢得多（跑测试要好几秒），所以默认不开，
     由控制台的「完整自检」按钮按需触发——既不能让每次启动都等 7 秒，
     也不能让人看着四个绿勾就以为测试跑过了。
 
@@ -410,7 +410,7 @@ def render_markdown(run: dict) -> str:
         "",
         "本工单由 `services/workplan.py` 并行运行四个只读检查器生成："
         "`docs_stale` / `slow_calls` / `privacy_wording` / `data_shape`；"
-        "这四个检查器零网络、零模型调用。",
+        "这五个检查器零网络、零模型调用（用户反馈那项只读本地 JSON）。",
         "行业动态一节由开发者端单独抓取（公开求职/职场 RSS + 一次摘要模型调用），"
         "只作参考，不产生代码改动。CLI 入口是 `python tools/workplan.py`。",
         "",

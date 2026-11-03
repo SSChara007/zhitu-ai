@@ -405,7 +405,7 @@ PIPE_EMPTY_NODES = {
     },
     "selfcheck": {
         "number": "③", "label": "自查", "level": "idle",
-        "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
+        "headline": "今天还没跑过", "lines": [], "note": "五个检查器都还没跑",
     },
     "ticket": {
         "number": "④", "label": "工单", "level": "idle",

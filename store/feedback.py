@@ -143,6 +143,8 @@ def create(
         "severity": "",
         "reason": "",
         "analyzed_at": "",
+        # 建议用 reviewed_at，不复用 analyzed_at（见 pending_ideas 的注释）。
+        "reviewed_at": "",
     }
     jsonfile.write_json_atomic(_path(item["id"]), item)
     _enforce_cap()
@@ -153,7 +155,7 @@ def update(item_id: str, **fields) -> dict | None:
     item = get(item_id)
     if not item:
         return None
-    allowed = {"status", "severity", "reason", "analyzed_at", "detail", "title"}
+    allowed = {"status", "severity", "reason", "analyzed_at", "reviewed_at", "detail", "title"}
     for key, value in fields.items():
         if key in allowed and value is not None:
             item[key] = value
@@ -168,7 +170,13 @@ def set_status(item_id: str, status: str) -> dict | None:
 
 
 def mark_analyzed(item_id: str, severity: str, reason: str) -> dict | None:
-    severity = severity if severity in SEVERITIES else SEVERITY_NORMAL
+    """写回一次判定。severity 非法就**拒绝**（返回 None），不降级成「一般」。
+
+    降级等于把"模型说了句看不懂的话"记成"判定为一般"，这条再也不会被重新分析，
+    而页面上看起来像已经处理过了——和"空数据给结论"是同一类错误。
+    """
+    if severity not in SEVERITIES:
+        return None
     return update(
         item_id,
         severity=severity,
@@ -177,12 +185,38 @@ def mark_analyzed(item_id: str, severity: str, reason: str) -> dict | None:
     )
 
 
-def pending_analysis(kind: str | None = None) -> list[dict]:
-    """还没被分析过的记录（分析动作的输入）。"""
+def pending_bugs() -> list[dict]:
+    """还没判过严重度的 bug。"""
     return [
-        row for row in list_items(kind)
+        row for row in list_items(KIND_BUG)
         if not row.get("analyzed_at") and row.get("status") in (STATUS_TODO, STATUS_CONFIRMED)
     ]
+
+
+def pending_ideas() -> list[dict]:
+    """还没评估过的建议。
+
+    建议不复用 bug 的 severity/analyzed_at——它没有"严重度"这个概念，
+    复用会让界面出现"建议：已判定为阻塞"这种荒谬文案。
+    """
+    return [
+        row for row in list_items(KIND_IDEA)
+        if not row.get("reviewed_at") and row.get("status") in (STATUS_TODO, STATUS_CONFIRMED)
+    ]
+
+
+def pending_analysis(kind: str | None = None) -> list[dict]:
+    """待分析总量（bug + 建议各自口径）。"""
+    if kind == KIND_BUG:
+        return pending_bugs()
+    if kind == KIND_IDEA:
+        return pending_ideas()
+    return pending_bugs() + pending_ideas()
+
+
+def mark_reviewed(item_id: str) -> dict | None:
+    """给建议打「已评估」标记；没有这个标记，建议会永远留在待分析里。"""
+    return update(item_id, reviewed_at=time.strftime("%Y-%m-%d %H:%M:%S"))
 
 
 def blocking_bugs() -> list[dict]:
@@ -199,8 +233,10 @@ def _enforce_cap() -> None:
     rows = list_items()
     if len(rows) <= MAX_ITEMS:
         return
+    # rows 按时间倒序，已结案里"最老"的在尾部：取 done[-excess:] 才是淘汰旧的。
     done = [r for r in rows if r.get("status") in (STATUS_FIXED, STATUS_WONTFIX, STATUS_DUPLICATE)]
-    for row in done[: max(0, len(rows) - MAX_ITEMS)]:
+    excess = max(0, len(rows) - MAX_ITEMS)
+    for row in done[-excess:] if excess else []:
         try:
             os.remove(_path(row["id"]))
         except OSError:

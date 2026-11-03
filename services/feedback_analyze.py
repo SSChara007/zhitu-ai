@@ -65,19 +65,38 @@ def classify_bugs(items: list[dict]) -> dict:
             _system_for_classify(),
             "以下是待判定记录：\n" + json.dumps(payload, ensure_ascii=False),
             temperature=0,
+            json_mode=True,
+            max_tokens=1200,
         )
         data = _extract_json(raw)
     except Exception as exc:  # noqa: BLE001 —— 分析失败不该让页面 500
         return {"ok": False, "judged": 0, "error": str(exc)[:160]}
 
+    # 顶层必须是对象、items 必须是列表：模型偶尔返回数组或半截 JSON。
+    # 这里不校验的话，下面 .get() 会抛 AttributeError（页面 500），
+    # 或者干脆静默"成功 0 条"——后者更坏，看起来像已经分析过了。
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return {"ok": False, "judged": 0,
+                "error": "模型返回的格式不认识（不是 {items:[…]}），本次按失败处理"}
+
     judged = 0
-    for entry in (data or {}).get("items") or []:
-        item_id = str(entry.get("id") or "")
-        severity = str(entry.get("severity") or "")
-        if not item_id:
+    batch_ids = {row["id"] for row in payload}
+    for entry in data["items"]:
+        if not isinstance(entry, dict):
             continue
-        feedback.mark_analyzed(item_id, severity, str(entry.get("reason") or ""))
-        judged += 1
+        item_id = str(entry.get("id") or "")
+        # 只认本批送进去的 ID：模型有时会编一个不存在的编号。
+        if item_id not in batch_ids:
+            continue
+        saved = feedback.mark_analyzed(
+            item_id, str(entry.get("severity") or ""), str(entry.get("reason") or "")
+        )
+        if saved:            # 非法 severity 会被 mark_analyzed 拒绝，不能算数
+            judged += 1
+
+    if not judged:
+        return {"ok": False, "judged": 0,
+                "error": "模型没有给出任何可用的判定（%d 条送去，0 条落盘）" % len(payload)}
     return {"ok": True, "judged": judged, "error": ""}
 
 
@@ -109,10 +128,20 @@ def review_ideas(items: list[dict]) -> dict:
             _system_for_ideas(),
             "待评估的建议：\n" + json.dumps(payload, ensure_ascii=False),
             temperature=0.3,
+            # 12 条建议的 Markdown 很容易超过默认预算被截断，而截断时会静默写半截。
+            max_tokens=3000,
         )
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "markdown": "", "error": str(exc)[:160]}
-    return {"ok": True, "markdown": text or "", "error": ""}
+
+    text = (text or "").strip()
+    if len(text) < 40:
+        return {"ok": False, "markdown": "", "error": "模型返回的内容太短，无法作为报告"}
+
+    # 只有真的写出了报告，才把建议标成「已评估」——否则待分析数会莫名其妙清零。
+    for row in payload:
+        feedback.mark_reviewed(row["id"])
+    return {"ok": True, "markdown": text, "error": ""}
 
 
 def _render_report(bugs, ideas, classify, review, when: str) -> str:
@@ -152,8 +181,8 @@ def _render_report(bugs, ideas, classify, review, when: str) -> str:
 def run() -> dict:
     """执行一次完整分析：分诊 bug + 评估建议 + 写报告。"""
     when = time.strftime("%Y-%m-%d %H:%M:%S")
-    bugs = feedback.pending_analysis(feedback.KIND_BUG)[:BATCH]
-    ideas = feedback.pending_analysis(feedback.KIND_IDEA)[:BATCH]
+    bugs = feedback.pending_bugs()[:BATCH]
+    ideas = feedback.pending_ideas()[:BATCH]
 
     if not bugs and not ideas:
         return {"ok": True, "skipped": True, "judged": 0, "report": "", "error": ""}

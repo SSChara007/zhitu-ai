@@ -136,7 +136,7 @@ class PipelineTestCase(unittest.TestCase):
 
 class TestPipelinePage(PipelineTestCase):
     def test_four_nodes_and_parallel_reading_are_rendered(self):
-        web.opc.warm_daily()  # 模拟 dev 启动时先跑过四个检查器
+        web.opc.warm_daily()  # 模拟 dev 启动时先跑过五个检查器
         html = self._page()
         root = self._svg(html)
         texts = self._svg_texts(root)
@@ -200,7 +200,7 @@ class TestPipelinePage(PipelineTestCase):
         # 真有工单缓存（跑的是四个只读检查器，不联网）。
         web.opc.warm_daily()
         texts = self._svg_texts(self._svg(self._page()))
-        self.assertIn("四个检查器 · 问题", texts)
+        self.assertIn("五个检查器 · 问题", texts)
         self.assertIn("未含单元测试", texts)
         self.assertIn("行动", texts)
         self.assertIn("最后生成", texts)

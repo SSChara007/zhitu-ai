@@ -136,7 +136,14 @@ def check_workplan(deep: bool = False) -> dict:
     try:
         from store import paths as store_paths
 
-        files = sorted(glob.glob(os.path.join(store_paths.reports_dir(), "workplan_*.md")))
+        reports = store_paths.reports_dir()
+        # 演示模式写的是 demo_workplan_*.md（和真实工单隔离），只认 workplan_* 会漏掉；
+        # 而且历史文件也在同目录，必须按「今天」过滤，否则昨天那份会让自检误判为已就绪。
+        today = time.strftime("%Y%m%d")
+        files = sorted(
+            glob.glob(os.path.join(reports, "workplan_%s*.md" % today))
+            + glob.glob(os.path.join(reports, "demo_workplan_%s*.md" % today))
+        )
     except Exception as e:  # noqa: BLE001
         return _warn("workplan", "今日工单", f"读不到报告目录：{str(e)[:80]}",
                      "到 /__dev/daily 点一次「立即重跑」")

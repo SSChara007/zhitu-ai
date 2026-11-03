@@ -18,15 +18,11 @@ PRIORITY = "P0"   # 用户走不下去的问题，优先于任何文档/数据�
 
 
 def run(root: Path) -> list[dict]:
-    try:
-        from store import feedback
-    except Exception:  # noqa: BLE001 —— 检查器不能因为导入失败拖垮整轮自查
-        return []
+    # 读不出来必须**抛**，不能返回 []：返回空列表会被 _execute 记成"检查通过"，
+    # 工单上就变成"没有用户阻塞问题"——这是 P0 检查器的静默漏报。
+    from store import feedback
 
-    try:
-        rows = feedback.blocking_bugs()
-    except Exception:  # noqa: BLE001
-        return []
+    rows = feedback.blocking_bugs()
 
     items = []
     for row in rows[:10]:

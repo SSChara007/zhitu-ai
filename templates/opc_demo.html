@@ -90,7 +90,7 @@
       <div class="demo-step-title">我把它修掉，再跑一次 → 归零</div>
       <div class="demo-say">“它只负责发现问题，修还是我的事。改掉那个数字，重跑——现在是 0 条。”</div>
       <div class="demo-say" style="color:var(--color-hint)">
-        现场操作：把 README.zh-CN.md 里写的测试规模改成当次实际值
+        现场操作：把 <strong>README.md 和 README.zh-CN.md</strong> 里写的测试规模都改成当次实际值（两个都要改，只改一个还剩一条）
         {% if facts and facts.files and facts.cases %}
         （这台机器现在是 {{ facts.files }} 个文件 / {{ facts.cases }} 条用例，页面现算的）。
         {% else %}
