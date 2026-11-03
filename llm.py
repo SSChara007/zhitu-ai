@@ -25,9 +25,25 @@ _client = None
 _client_version = None
 
 
+def _openai_client(api_key: str, base_url: str, timeout):
+    """按显式参数构造一个客户端（不进全局缓存）。
+
+    探测连接需要「这一次的 Key/地址/模型」，不能借用进程级缓存客户端；单独构造
+    也避免探测期间影响其它请求正在使用的全局客户端。
+    """
+    try:
+        from openai import OpenAI, __version__
+
+        global _client_version
+        _client_version = __version__
+        return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+    except Exception as e:
+        raise LLMError(f"初始化 AI 客户端失败：{e}", kind="error")
+
+
 def _get_client():
     """惰性创建 OpenAI 客户端，兼容不同 SDK 版本。"""
-    global _client, _client_version
+    global _client
     if _client is not None:
         return _client
 
@@ -35,60 +51,65 @@ def _get_client():
     if not ok:
         raise LLMError(msg, kind="no_key")
 
-    try:
-        from openai import OpenAI, __version__
-        _client_version = __version__
-        _client = OpenAI(
-            api_key=config.SILICONFLOW_API_KEY,
-            base_url=config.SILICONFLOW_BASE_URL,
-            timeout=config.LLM_TIMEOUT_SECONDS,
-        )
-        return _client
-    except Exception as e:
-        raise LLMError(f"初始化 AI 客户端失败：{e}", kind="error")
+    _client = _openai_client(
+        config.SILICONFLOW_API_KEY,
+        config.SILICONFLOW_BASE_URL,
+        config.LLM_TIMEOUT_SECONDS,
+    )
+    return _client
 
 
-def _provider_hint() -> str:
+def _provider_hint(provider: str | None = None, base_url: str | None = None) -> str:
     """报错文案里该说哪家服务商（避免在 DeepSeek 环境里让人去查硅基流动）。
 
+    provider/base_url 显式传入时以它们为准：连接探测可能在「别的服务商」上失败，
+    文案必须说对用户刚填的那一家，而不是当前保存的配置。
     custom 没有统一展示名（可能是 Kimi/智谱/自建网关），用接口主机名代替：
     用户看到 "api.moonshot.cn 说这个 Key 无效" 才知道刚才连的是哪一家。
     """
     try:
-        import config
-
-        provider = getattr(config, "PROVIDER", "")
+        provider = (provider or getattr(config, "PROVIDER", "") or "").strip().lower()
         if provider == "deepseek":
             return "DeepSeek 官网"
         if provider == "custom":
             from urllib.parse import urlsplit
 
-            host = urlsplit(getattr(config, "SILICONFLOW_BASE_URL", "") or "").netloc
+            url = base_url if base_url is not None else getattr(config, "SILICONFLOW_BASE_URL", "")
+            host = urlsplit(url or "").netloc
             return host or "自定义平台"
         return "硅基流动"
     except Exception:
         return "AI 服务"
 
 
-def _normalize_error(e: Exception) -> LLMError:
-    """把 SDK 抛出的异常归一化为可读中文提示。"""
+def _normalize_error(
+    e: Exception,
+    *,
+    provider: str | None = None,
+    base_url: str | None = None,
+) -> LLMError:
+    """把 SDK 抛出的异常归一化为可读中文提示。
+
+    provider/base_url 只影响文案里的服务商/主机名；不传时沿用全局配置
+    （普通调用行为完全不变）。
+    """
     msg = str(e)
     m = re.search(r"key", msg, re.I)
     if "401" in msg or ("invalid" in msg and "key" in msg) or (m and ("incorrect" in msg or "invalid" in msg)):
         return LLMError(
-            f"{_provider_hint()} 说这个 Key 无效。"
+            f"{_provider_hint(provider, base_url)} 说这个 Key 无效。"
             "先检查有没有复制完整；如果 Key 是另一家的，换一个再试。",
             kind="auth",
         )
     if "402" in msg or "insufficient" in msg or "quota" in msg or "余额" in msg or "credit" in msg.lower():
-        return LLMError(f"{_provider_hint()} 账户余额不足或额度已用完，请充值后重试。", kind="quota")
+        return LLMError(
+            f"{_provider_hint(provider, base_url)} 账户余额不足或额度已用完，请充值后重试。",
+            kind="quota",
+        )
     if "404" in msg and ("model" in msg or "Model" in msg):
         # custom 的模型名是用户手填的，不该让他去翻 config 里的变量名。
-        target = (
-            "接口地址或模型名"
-            if getattr(config, "PROVIDER", "") == "custom"
-            else "config 中的 MODEL_NAME"
-        )
+        effective_provider = provider or getattr(config, "PROVIDER", "")
+        target = "接口地址或模型名" if effective_provider == "custom" else "config 中的 MODEL_NAME"
         return LLMError(f"请求的模型名称不可用，请检查{target}。", kind="error")
     if "timeout" in msg.lower() or "timed out" in msg.lower():
         return LLMError("AI 响应超时，请稍后重试。", kind="timeout")
@@ -125,6 +146,7 @@ def chat(
     json_mode: bool = False,
     max_tokens: int = 1024,
     temperature: float = 0.4,
+    override: dict | None = None,
 ) -> str:
     """统一的 LLM 调用入口。
 
@@ -134,22 +156,48 @@ def chat(
         json_mode: 是否强制 JSON 输出
         max_tokens: 输出上限
         temperature: 采样温度（诊断/评估类低一些更稳定）
+        override: 可选的「只用于这一次调用」的参数（api_key / base_url / model /
+            timeout / retries / provider）。连接探测走这条路径，不再改写模块级
+            config——否则探测窗口内别的请求会误用探测用的 Key，探测结束时还会
+            把用户刚保存的新 Key 恢复成旧值。不传时行为与以前完全一致。
 
     Returns:
         模型生成的文本。json_mode=True 时可能返回包在 ```json 代码块中的文本，
         由调用方自行解析剥离。
 
     运行账本：调用方用 `with runlog.action("diagnose"):` 包住，这里就能拿到动作名；
-    一次调用只记一行（含预算翻倍重试的次数），不改函数签名。
+    一次调用只记一行（含预算翻倍重试的次数）。
     """
     started = time.perf_counter()
     action_name = runlog.current_action() or "llm"
     retries = 0
     try:
-        client = _get_client()
+        if override:
+            # 每次探测单独构造客户端；不调用 reset_client()，全局缓存客户端
+            # 与其它线程正在进行的调用不受影响。
+            api_key = str(override.get("api_key") or "")
+            if not api_key:
+                ok, msg = config.check_api_key()
+                raise LLMError(msg or "尚未配置 AI 服务 API Key。", kind="no_key")
+            base_url = str(override.get("base_url") or config.SILICONFLOW_BASE_URL or "")
+            model_name = str(override.get("model") or config.MODEL_NAME or "")
+            timeout = override.get("timeout")
+            if timeout is None:
+                timeout = config.LLM_TIMEOUT_SECONDS
+            retry_budget = override.get("retries")
+            retry_budget = config.LLM_MAX_RETRIES if retry_budget is None else retry_budget
+            retry_budget = max(1, int(retry_budget))
+            client = _openai_client(api_key, base_url, timeout)
+        else:
+            client = _get_client()
+            model_name = config.MODEL_NAME
+            retry_budget = config.LLM_MAX_RETRIES
+
+        override_provider = (override or {}).get("provider")
+        override_base_url = (override or {}).get("base_url")
 
         kwargs = dict(
-            model=config.MODEL_NAME,
+            model=model_name,
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -161,7 +209,7 @@ def chat(
             kwargs["response_format"] = {"type": "json_object"}
 
         last_err = None
-        for attempt in range(config.LLM_MAX_RETRIES):
+        for attempt in range(retry_budget):
             try:
                 resp = client.chat.completions.create(**kwargs)
                 text = _parse_content(resp.choices[0].message)
@@ -206,10 +254,14 @@ def chat(
                 last_err = e
                 # 401 类鉴权错误不重试，直接抛出
                 if "401" in str(e):
-                    raise _normalize_error(e)
-                if attempt < config.LLM_MAX_RETRIES - 1:
+                    raise _normalize_error(
+                        e, provider=override_provider, base_url=override_base_url
+                    )
+                if attempt < retry_budget - 1:
                     time.sleep(1.5 * (attempt + 1))
-        raise _normalize_error(last_err)
+        raise _normalize_error(
+            last_err, provider=override_provider, base_url=override_base_url
+        )
     except LLMError as e:
         # 失败也记一行：error_kind 从 LLMError 的 kind/detail 与文案收敛，
         # 账本只留分类，不留模型返回的正文。

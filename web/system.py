@@ -80,22 +80,20 @@ def _probe_connection(
     不能拿内置服务商的默认端点去测（否则等于把 Key 发到别家）。
     为什么放在后台线程并 join 超时：llm.chat 自带重试与退避，网络半死时一次
     调用可能远超单次超时；页面必须按时返回，不能把「先测一下」变成永远转圈。
-    临时覆盖 config 模块级配置只在本函数生命周期内有效，结束（含超时后的
-    后台线程收尾）会恢复，绝不写盘——「测一下」不等于「保存」。
+
+    关键约束：探测是**只读**操作，绝不能改写 config 的模块级配置。这里把
+    「这一次的 Key/地址/模型/超时/重试」通过 llm.chat(override=...) 显式传入，
+    全局配置和全局客户端在探测期间、探测结束后都保持原样——否则窗口内别的
+    请求会误用探测用配置，探测结束时还会把用户刚保存的新 Key 恢复成旧值。
     """
     import threading
 
-    from llm import LLMError, chat, reset_client
+    from llm import LLMError, chat
 
-    saved = (
-        config.SILICONFLOW_API_KEY,
-        config.SILICONFLOW_BASE_URL,
-        config.MODEL_NAME,
-        config.PROVIDER,
-        config.LLM_TIMEOUT_SECONDS,
-        config.LLM_MAX_RETRIES,
-    )
-    saved_provider = saved[3]
+    # 只读取当前生效值用于「沿用同一份配置」的判断，不写回。
+    saved_base_url = config.SILICONFLOW_BASE_URL
+    saved_model = config.MODEL_NAME
+    saved_provider = config.PROVIDER
     provider = (provider or "").strip().lower()
     if provider not in config.PROVIDER_DEFAULTS:
         provider = saved_provider if saved_provider in config.PROVIDER_DEFAULTS else "siliconflow"
@@ -107,26 +105,29 @@ def _probe_connection(
         # 才回落到当前已保存的 custom 配置；只填一半则直接拒绝，避免拿半套
         # 配置去发请求、再返回一个看不出原因的 404。
         if not base_url and not model and provider == saved_provider:
-            base_url, model = saved[1], saved[2]
+            base_url, model = saved_base_url, saved_model
         if not (base_url and model):
             return False, "填了接口地址和模型名才能用。"
     # 同一家服务商沿用当前生效的 base_url/model（尊重环境变量里的自定义端点）；
     # 换了一家才用该服务商的默认值，否则会把 DeepSeek Key 发到硅基流动地址。
     elif provider == saved_provider:
-        base_url, model = saved[1], saved[2]
+        base_url, model = saved_base_url, saved_model
     else:
         base_url = config.PROVIDER_DEFAULTS[provider]["base_url"]
         model = config.PROVIDER_DEFAULTS[provider]["model"]
 
-    config.SILICONFLOW_API_KEY = tested_key
-    config.SILICONFLOW_BASE_URL = base_url
-    config.MODEL_NAME = model
-    config.PROVIDER = provider
     # 本次最多等一次 15s；重试交给「再点一次」，不在页面里叠加重试。
-    config.LLM_TIMEOUT_SECONDS = min(saved[4] or _PROBE_TIMEOUT_SECONDS, _PROBE_TIMEOUT_SECONDS)
-    config.LLM_MAX_RETRIES = 1
-    # 旧客户端是按旧 Key/60s 超时创建的，不重置的话临时配置根本不会生效。
-    reset_client()
+    override = {
+        "api_key": tested_key,
+        "base_url": base_url,
+        "model": model,
+        "provider": provider,
+        "timeout": min(
+            config.LLM_TIMEOUT_SECONDS or _PROBE_TIMEOUT_SECONDS,
+            _PROBE_TIMEOUT_SECONDS,
+        ),
+        "retries": 1,
+    }
 
     result = {}
 
@@ -137,6 +138,7 @@ def _probe_connection(
                 "你好，请回复：连接正常。",
                 max_tokens=_PROBE_MAX_TOKENS,
                 temperature=0,
+                override=override,
             )
             result["ok"] = True
             result["reply"] = (reply or "").strip()
@@ -146,16 +148,6 @@ def _probe_connection(
         except Exception as e:  # noqa: BLE001 —— 测试按钮绝不能把页面打成 500
             result["ok"] = False
             result["text"] = f"连接失败：{type(e).__name__}: {e}"
-        finally:
-            (
-                config.SILICONFLOW_API_KEY,
-                config.SILICONFLOW_BASE_URL,
-                config.MODEL_NAME,
-                config.PROVIDER,
-                config.LLM_TIMEOUT_SECONDS,
-                config.LLM_MAX_RETRIES,
-            ) = saved
-            reset_client()
 
     worker = threading.Thread(target=_work, name="api-key-probe", daemon=True)
     worker.start()
@@ -198,6 +190,14 @@ def register(app, deps=None):
         sid = flask_session.get("sid")
         if sid:
             _SESSIONS.pop(sid, None)
+            # 缓存按 sid 存：会话没了、缓存还在就是孤儿，长跑进程里会一直涨。
+            # TTL 清理（app.py 的 _cleanup_expired）已经这么做，这里保持一致。
+            try:
+                from services import cache_util
+
+                cache_util.drop_sid(sid)
+            except Exception:  # noqa: BLE001 —— 清缓存失败不能挡住"重新开始"
+                pass
             flask_session.pop("sid", None)
         return redirect(url_for("index"))
 

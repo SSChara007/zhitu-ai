@@ -112,13 +112,42 @@ def _lib_spec(lib: str) -> dict:
 
 
 def _path(spec: dict) -> str:
-    return config.resource_path("knowledge_base") + os.sep + spec["filename"]
+    """写入路径：打包环境写持久目录，源码运行写仓库（行为不变）。"""
+    return config.knowledge_base_write_path(spec["filename"])
+
+
+def _read_path(spec: dict) -> str:
+    """读取路径：打包后用户编辑过的文件优先，没编辑过则用内置文件兜底。"""
+    return config.knowledge_base_read_path(spec["filename"])
+
+
+def _invalidate_caches() -> None:
+    """知识库写盘后清掉进程内缓存。
+
+    原先 trainer 的题库缓存、question_bank 的关键词缓存都是「首次读盘后永久
+    有效」，/kb 保存成功页面却仍返回旧题。这里统一失效，并清空会话级 LLM
+    判定缓存——它的键里没有知识库版本，不清就会继续命中旧题目。
+    清理失败不影响已经写好的文件（保存本身才是用户意图）。
+    """
+    try:
+        from services import question_bank, trainer
+
+        trainer.invalidate_cache()
+        question_bank.invalidate_cache()
+    except Exception:  # noqa: BLE001 —— 缓存失效是旁路
+        pass
+    try:
+        from services import cache_util
+
+        cache_util.clear_all()
+    except Exception:  # noqa: BLE001 —— 缓存失效是旁路
+        pass
 
 
 def _load_full(spec: dict) -> dict:
     """读整份 JSON；损坏/缺失时返回骨架（保留 data_key 空数组）。"""
     try:
-        with open(_path(spec), "r", encoding="utf-8") as f:
+        with open(_read_path(spec), "r", encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict):
             data = {}
@@ -134,7 +163,12 @@ def _write_all(spec: dict, data: dict, dry: bool = False) -> None:
     """把整份 JSON 写回磁盘。调用方必须先做过整库校验（见 _commit）。"""
     if dry:
         return
-    with open(_path(spec), "w", encoding="utf-8") as f:
+    path = _path(spec)
+    # 打包环境第一次编辑时持久目录还不存在；先建目录再写。
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
@@ -230,7 +264,7 @@ def validate_library(lib: str) -> tuple[bool, list[str]]:
     「第 3 条：字段 score 应为字符串，实际是数字」。
     """
     spec = _lib_spec(lib)
-    path = _path(spec)
+    path = _read_path(spec)
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -253,7 +287,7 @@ def read_library(lib: str) -> dict:
     显示 0 条但写回却多出字段——看起来没变，实际变了。
     """
     spec = _lib_spec(lib)
-    with open(_path(spec), "r", encoding="utf-8") as f:
+    with open(_read_path(spec), "r", encoding="utf-8") as f:
         data = json.load(f)
     if not isinstance(data, dict):
         raise ValueError("顶层必须是 JSON 对象")
@@ -325,7 +359,8 @@ def backup(lib: str) -> str | None:
         spec = _lib_spec(lib)
     except ValueError:
         return None
-    source = _path(spec)
+    # 备份「当前生效」的文件：打包后可能还是内置版本，恢复时才有东西可回滚。
+    source = _read_path(spec)
     if not os.path.isfile(source):
         return None
     try:
@@ -445,6 +480,9 @@ def restore(lib: str, name: str) -> tuple[bool, str]:
         return False, "备份校验失败，已拒绝恢复：" + "；".join(errors)
 
     target = _path(spec)
+    parent = os.path.dirname(target)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     temp = target + ".restore.tmp"
     try:
         shutil.copyfile(source, temp)
@@ -455,6 +493,7 @@ def restore(lib: str, name: str) -> tuple[bool, str]:
         except OSError:
             pass
         return False, f"恢复失败：{type(exc).__name__}: {exc}"
+    _invalidate_caches()
     return True, f"已恢复 {spec['filename']}（来源备份：{name}）"
 
 
@@ -470,6 +509,8 @@ def _commit(lib: str, spec: dict, data: dict, dry: bool) -> str:
         _write_all(spec, data)
     except Exception as exc:  # noqa: BLE001 —— 写盘失败要可读，不能 500
         return f"写盘失败：{type(exc).__name__}: {exc}"
+    # 写盘成功才失效缓存；校验失败/写失败时磁盘没变，缓存也不该被无谓清空。
+    _invalidate_caches()
     _prune_backups(lib)
     return ""
 

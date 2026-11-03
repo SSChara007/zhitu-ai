@@ -44,5 +44,5 @@
     <a href="{{ url_for('resume_page') }}" class="btn secondary">换一份简历</a>
   </div>
 </div>
-<div class="timing">本次诊断耗时 {{ elapsed }} 秒</div>
+<div class="timing" {% if not elapsed %}hidden{% endif %}>本次诊断耗时 {{ elapsed }} 秒</div>
 {% endblock %}

@@ -63,8 +63,8 @@ REWRITE_PROMPT = """你是资深面试官。下面给出若干「题库骨架」
 
 
 def _bank_path() -> str:
-    """题库文件位置：兼容 PyInstaller 打包后的资源目录。"""
-    return os.path.join(config.resource_path("knowledge_base"), BANK_FILE)
+    """题库文件位置：源码读仓库，打包后用户目录优先、内置兜底。"""
+    return config.knowledge_base_read_path(BANK_FILE)
 
 
 def _text(value) -> str:
@@ -301,6 +301,16 @@ def _parse_questions(raw) -> dict:
 _PLACEHOLDER_RE = re.compile(r"\{[a-zA-Z_]+\}")
 _KEYWORD_FILE = "seed_jd_keywords.json"
 _KEYWORD_CACHE: list[str] | None = None
+
+
+def invalidate_cache() -> None:
+    """清空岗位关键词内存缓存；知识库写盘后由 kb_admin 调用。
+
+    关键词表只在首次使用时读盘并永久缓存，编辑 seed_jd_keywords.json 后
+    也必须能立刻生效。
+    """
+    global _KEYWORD_CACHE
+    _KEYWORD_CACHE = None
 
 
 def _all_jd_keywords() -> list[str]:

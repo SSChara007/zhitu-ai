@@ -13,7 +13,7 @@ import os
 import time
 import uuid
 
-from store.jsonfile import read_json, write_json_atomic
+from store.jsonfile import file_lock, read_json, write_json_atomic
 from store.paths import history_path
 
 # 本地只保留最近 20 条：再多就丢最旧的，避免文件无限增长。
@@ -77,28 +77,38 @@ def _write_all(records: list[dict]) -> None:
 
 
 def append_record(record: dict) -> dict:
-    """追加一条记录，超过 MAX_RECORDS 时丢最旧的；返回落库后的记录。"""
-    records = load_all()
+    """追加一条记录，超过 MAX_RECORDS 时丢最旧的；返回落库后的记录。
+
+    读—改—写整段持同一把文件锁：并发保存（例如两个标签页同时提交报告）
+    不能互相覆盖，否则后写的会把先写的那条记录挤掉。
+    """
+    path = history_path()
     saved = _clean_record(record)
-    records.append(saved)
-    if len(records) > MAX_RECORDS:
-        records = records[-MAX_RECORDS:]
-    _write_all(records)
+    with file_lock(path):
+        records = load_all()
+        records.append(saved)
+        if len(records) > MAX_RECORDS:
+            records = records[-MAX_RECORDS:]
+        _write_all(records)
     return saved
 
 
 def delete_all() -> int:
     """清空全部记录，返回删掉的条数。"""
-    count = len(load_all())
-    _write_all([])
+    path = history_path()
+    with file_lock(path):
+        count = len(load_all())
+        _write_all([])
     return count
 
 
 def delete_one(record_id: str) -> bool:
     """删除指定记录，返回是否确实删到。"""
-    records = load_all()
-    kept = [r for r in records if r.get("id") != record_id]
-    if len(kept) == len(records):
-        return False
-    _write_all(kept)
+    path = history_path()
+    with file_lock(path):
+        records = load_all()
+        kept = [r for r in records if r.get("id") != record_id]
+        if len(kept) == len(records):
+            return False
+        _write_all(kept)
     return True

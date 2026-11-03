@@ -123,12 +123,21 @@ def unit_tests_status(test_files: list) -> dict:
 
 
 def read_kb_docs(base_dir: str | None = None) -> dict:
-    """读取三个知识库 JSON；读不到/解析失败记为 None，由 kb_schema_status 判定。"""
-    base = base_dir or config.resource_path("knowledge_base")
+    """读取三个知识库 JSON；读不到/解析失败记为 None，由 kb_schema_status 判定。
+
+    base_dir 显式传入时按该目录读（如仓库自检）；不传时逐个走
+    knowledge_base_read_path——打包后用户编辑过的文件优先，内置文件兜底，
+    预检校验的必须是实际生效的那一份。
+    """
     docs = {}
     for filename, _key, _label in KB_SPEC:
+        path = (
+            os.path.join(base_dir, filename)
+            if base_dir
+            else config.knowledge_base_read_path(filename)
+        )
         try:
-            with open(os.path.join(base, filename), "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 docs[filename] = json.load(f)
         except Exception:
             docs[filename] = None

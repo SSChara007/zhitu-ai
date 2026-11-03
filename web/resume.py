@@ -147,6 +147,12 @@ def register(app, deps=None):
         if not unchanged:
             # 换了简历：结构化、诊断、JD 匹配、面试报告等全部下游结果都失效
             invalidate(data, "resume", sid=flask_session.get("sid"))
+            # 上一份简历的抽取结果必须一起清掉：留着它，一旦新简历抽取失败，
+            # 结果页会优先显示 resume_plain —— 用户看到的是昨天的简历，
+            # 还以为新上传成功了。resume_origin 同理，否则上传的简历会被当成
+            # "问卷生成"那份来展示。
+            data.pop("resume_plain", None)
+            data.pop("resume_origin", None)
         # 真正写进会话之后才记成功：早退路径已经各记了一行失败，不会重复。
         _record_upload(started, ok=True, source=upload_source)
 
@@ -193,11 +199,12 @@ def register(app, deps=None):
         保证对下游诊断/匹配输出格式可互换。
         """
         data = _get_session()
-        from services.resume_form import assemble_resume_text
+        from services.resume_form import resolve_edited_text
 
-        # 逐字段输入优先；仅当所有字段为空时才用整段 textarea（与异步 runner 共用
-        # 同一份组装逻辑，避免两边再次漂移）。
-        edited = assemble_resume_text(request.form) or request.form.get("resume_text", "").strip()
+        # 逐字段优先，但「只改了整段文本框」时必须以整段为准：
+        # 以前这里永远取字段，整段的修改被静默丢弃（页面照常跳转、诊断照常出结果，
+        # 只是诊断的是旧内容）。判定规则见 resolve_edited_text。
+        edited = resolve_edited_text(request.form, data.get("resume_plain") or "")
         # 这里不再把基本字段写回 structured.basic：下面 invalidate 会把整个
         # structured 清掉（编辑后的正文才是准的），写回等于立刻被丢弃。
         # 回溯页对 structured 缺失有兜底，会直接展示编辑后的全文。

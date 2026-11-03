@@ -145,3 +145,29 @@ def parse_jd_upload(file_storage, raw_bytes_reader) -> str:
         raise JDParseError(
             f"JD 文件解析失败：{e}\n（如反复失败，请直接粘贴 JD 文本。）"
         ) from e
+
+def resolve_edited_text(form, current: str) -> str:
+    """决定"这次保存到底该用哪份正文"。
+
+    简历页上有两套输入：逐字段表单，和「整段编辑」文本框。以前是逐字段优先，
+    只要字段非空就永远用字段——用户只改整段文本框时，修改被静默丢弃：
+    页面正常跳转、诊断正常出结果，但诊断的是旧内容。
+
+    规则（都不吵人）：
+    - 只有整段改动过、逐字段没动 → 用整段（这才是用户这次的意图）
+    - 两边都改了 → 仍用逐字段（页面上字段是主），保持既有行为
+    - 逐字段为空 → 用整段（问卷生成/粘贴场景）
+    """
+    form = form or {}
+    current = (current or "").strip()
+    from_fields = (assemble_resume_text(form) or "").strip()
+    textarea = (form.get("resume_text") or "").strip()
+
+    if not from_fields:
+        return textarea
+    if not textarea:
+        return from_fields
+    if textarea != current and from_fields == current:
+        # 字段没动、只有整段变了 → 整段就是这次的修改
+        return textarea
+    return from_fields

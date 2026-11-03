@@ -79,6 +79,17 @@ def drop_sid(sid: str) -> None:
         _CACHE.pop(sid, None)
 
 
+def clear_all() -> None:
+    """清空全部会话的 LLM 缓存。
+
+    知识库文件被编辑后调用：判定型缓存键里没有知识库版本，继续留着会让
+    「题目/关键词已经改了，页面却还是旧的」。知识库编辑是低频操作，整体
+    清空比给每个键注入版本号更简单，也不会留下跨会话的陈旧结果。
+    """
+    with _CACHE_LOCK:
+        _CACHE.clear()
+
+
 def cached(sid: str, action: str, inputs, compute, cache_field_getter=None):
     """判定型 action 的带缓存计算（app.py handler 的「纯追加」接缝）。
 

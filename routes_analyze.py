@@ -57,9 +57,13 @@ def register(app, deps=None):
         """
         invalidate(data, "resume", sid=sid)
 
-    def _invalidate_after_build(data: dict):
-        """问卷生成简历后，下游全部失效（依赖表集中在 services/session_keys）。"""
-        invalidate(data, "build")
+    def _invalidate_after_build(data: dict, sid: str | None = None):
+        """问卷生成简历后，下游全部失效（依赖表集中在 services/session_keys）。
+
+        sid 非空时与同步路径（web/resume.py resume_build_submit）一样顺带清该
+        会话的 LLM 缓存——两条路径的缓存清理语义必须一致。
+        """
+        invalidate(data, "build", sid=sid)
 
     def _run_extract(task_id, sid, form, files):
         import thinking
@@ -85,6 +89,18 @@ def register(app, deps=None):
         finfo = (files.get("file") if files else None) or {}
         upload_source = "文件解析" if finfo and finfo.get("data") else "粘贴文本"
         raw = ""
+
+        # 用户选了文件但文件是空的（0 字节）：同步路径会明确拒绝，
+        # 异步这里必须一致 —— 否则会掉进下面的"粘贴文本"回落分支，
+        # 把会话里上一份简历当成这次上传的内容重新解析，
+        # 用户看到"上传成功"，其实传的是旧简历。
+        if finfo and finfo.get("name") and not finfo.get("data"):
+            upload_source = "文件解析"
+            runlog.record(
+                "upload", duration_ms=int((time.time() - started) * 1000),
+                ok=False, error_kind="parse", note=upload_source,
+            )
+            raise LLMError("上传的文件为空，请重新上传。", kind="error")
 
         def _upload_failed(message: str):
             """解析/守卫失败时先记账本再抛错：失败也是链路上的一次真实尝试。
@@ -181,7 +197,9 @@ def register(app, deps=None):
         # 旧全文覆盖——页面正常跳转、诊断正常出结果，修改却已静默丢失。
         # 因此先按同步 /resume/update 的方式逐字段组装；组装为空（如 build_result
         # 只有整段 textarea）才退回 resume_text 保持兼容。
-        edited = assemble_resume_text(form or {}) or (form or {}).get("resume_text", "").strip()
+        from services.resume_form import resolve_edited_text
+
+        edited = resolve_edited_text(form or {}, data.get("resume_plain") or "")
         if edited:
             # 同同步路径：只有正文真的变了才作废旧结果，否则"原样再保存一次"
             # 会把用户已有的诊断/面试/报告全部清空。
@@ -192,6 +210,8 @@ def register(app, deps=None):
                 # 改了简历正文：旧诊断/匹配/题目/报告/训练/范文全部失效。同步路由
                 # 一直这么做，异步此前漏了 → 「改了简历但旧报告还在」。
                 _invalidate_after_resume(data, sid=sid)
+                # 只清"来源标记"：plain 紧接着会被赋成本次正文，不能弹掉。
+                data.pop("resume_origin", None)
         plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
         if not plain:
             raise LLMError("请先上传简历。", kind="error")
@@ -402,8 +422,10 @@ def register(app, deps=None):
         data["resume_plain"] = text
         data["resume_raw"] = text
         data["resume_origin"] = "build"
-        _invalidate_after_build(data)
-        return url_for("resume_result")
+        _invalidate_after_build(data, sid)
+        # 与同步 /resume/build/submit 一致：落到问卷生成结果页（“AI 已整理好你
+        # 的简历”），而不是普通简历解析页。异步任务只传 URL，前端拿它跳转。
+        return url_for("resume_build_result")
 
     _ANALYZE_ACTIONS = {
         "extract": _run_extract,

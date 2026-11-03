@@ -383,6 +383,53 @@ def resource_path(relative: str) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative)
 
 
+def is_frozen() -> bool:
+    """是否运行在 PyInstaller 打包环境里。
+
+    onefile 模式下 sys._MEIPASS 是临时解包目录，进程退出即清空；任何用户
+    编辑都不能写在那里，必须落到 user_data_dir()。
+    """
+    return bool(getattr(sys, "frozen", False) or getattr(sys, "_MEIPASS", None))
+
+
+def user_data_dir() -> str:
+    """本机持久数据目录（只算路径，不创建）。
+
+    ZT_DATA_DIR 优先（测试/演示统一隔离点）；否则 ~/.zhitu_ai。
+    与 store.paths._base_data_dir 同一口径，但不反向依赖 store 层。
+    """
+    override = os.environ.get("ZT_DATA_DIR")
+    if override:
+        return override
+    home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+    return os.path.join(home, "." + APP_DIR_NAME)
+
+
+def knowledge_base_read_path(filename: str) -> str:
+    """知识库文件的读取路径：用户目录优先，打包内置文件兜底。
+
+    源码运行时仍然只读仓库里的 knowledge_base/（行为不变）；打包后才启用
+    「持久目录优先」——用户在应用内编辑过的文件写在 user_data_dir()，下次
+    启动还能读到，而没编辑过的仍取 exe 内置版本。
+    """
+    if is_frozen():
+        candidate = os.path.join(user_data_dir(), "knowledge_base", filename)
+        if os.path.isfile(candidate):
+            return candidate
+    return os.path.join(resource_path("knowledge_base"), filename)
+
+
+def knowledge_base_write_path(filename: str) -> str:
+    """知识库文件的写入路径。
+
+    打包环境必须写持久目录：写 sys._MEIPASS 的话，onefile 退出即清理，
+    用户编辑（以及备份恢复）下一次启动就消失。源码运行保持写仓库。
+    """
+    if is_frozen():
+        return os.path.join(user_data_dir(), "knowledge_base", filename)
+    return os.path.join(resource_path("knowledge_base"), filename)
+
+
 def reload_api_key() -> str:
     """重新读取服务商配置（网页端保存 Key 后调用），使新 Key 立即生效。
 

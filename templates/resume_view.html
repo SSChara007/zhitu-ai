@@ -104,5 +104,5 @@
     <button type="submit" class="btn">保存并去诊断 →</button>
   </form>
 </div>
-<div class="timing">本次解析耗时 {{ elapsed }} 秒</div>
+<div class="timing" {% if not elapsed %}hidden{% endif %}>本次解析耗时 {{ elapsed }} 秒</div>
 {% endblock %}

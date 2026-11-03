@@ -150,7 +150,7 @@
   </div>
   </details>
 </div>
-<div class="timing">本次评估耗时 {{ elapsed }} 秒</div>
+<div class="timing" {% if not elapsed %}hidden{% endif %}>本次评估耗时 {{ elapsed }} 秒</div>
 
 <script>
 /* 报告页逐题深度训练：拦截 .train-form 提交 → POST /report/train/<qid> → 打字机追加 AI 回复。

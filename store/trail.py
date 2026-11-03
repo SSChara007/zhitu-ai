@@ -14,7 +14,7 @@ import uuid
 
 import config
 from services.schema import as_int
-from store.jsonfile import read_json, write_json_atomic
+from store.jsonfile import file_lock, read_json, write_json_atomic
 from store.paths import trail_path
 
 # 本地最多保留 500 个点：按每天两次训练算也够看一年，文件仍然很小。
@@ -124,12 +124,16 @@ def append(kind: str, score: int, job_title: str = "", **extra) -> dict:
     签名向后兼容：旧调用 `append(kind, score, job_title)` 不需要改。
     """
     point = _clean_point(kind, score, job_title, **extra)
-    # 用 raw 读而不是 load_all：老记录不补字段、不写回，只在末尾追加新点。
-    points = _load_raw()
-    points.append(point)
-    if len(points) > MAX_POINTS:
-        points = points[-MAX_POINTS:]
-    write_json_atomic(trail_path(), points)
+    path = trail_path()
+    # 「读—改—写」必须整段串行：两个线程都读到旧列表再先后写回时，
+    # 后写的会覆盖先写的，用户只会发现成长曲线少了一个点。
+    with file_lock(path):
+        # 用 raw 读而不是 load_all：老记录不补字段、不写回，只在末尾追加新点。
+        points = _load_raw()
+        points.append(point)
+        if len(points) > MAX_POINTS:
+            points = points[-MAX_POINTS:]
+        write_json_atomic(path, points)
     return point
 
 
@@ -168,6 +172,8 @@ def series() -> list[dict]:
 
 def delete_all() -> int:
     """清空轨迹，返回删掉的条数。"""
-    count = len(load_all())
-    write_json_atomic(trail_path(), [])
+    path = trail_path()
+    with file_lock(path):
+        count = len(load_all())
+        write_json_atomic(path, [])
     return count

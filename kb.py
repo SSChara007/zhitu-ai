@@ -23,8 +23,8 @@ def _load_json(path: str):
 
 
 def _kb_path(filename: str) -> str:
-    """知识库文件在源码/打包环境下的定位（沿用 config.resource_path 模式）。"""
-    return config.resource_path("knowledge_base") + "\\" + filename
+    """知识库文件定位：源码读仓库，打包后用户目录优先、内置兜底。"""
+    return config.knowledge_base_read_path(filename)
 
 
 # ---------- 简历硬伤 ----------

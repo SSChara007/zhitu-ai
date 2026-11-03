@@ -330,8 +330,10 @@ class CustomRouteCase(PageCase):
         seen = {}
 
         def fake_chat(*args, **kwargs):
-            seen["base_url"] = config.SILICONFLOW_BASE_URL
-            seen["model"] = config.MODEL_NAME
+            # 探测不再改写全局配置，目标地址/模型通过 override 显式传入。
+            override = kwargs.get("override") or {}
+            seen["base_url"] = override.get("base_url")
+            seen["model"] = override.get("model")
             return "连接正常"
 
         with mock.patch("llm.chat", side_effect=fake_chat):

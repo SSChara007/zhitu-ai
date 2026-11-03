@@ -32,7 +32,18 @@ _BANK_CACHE: list[dict] | None = None
 
 
 def _question_path() -> str:
-    return os.path.join(config.resource_path("knowledge_base"), _QUESTION_FILE)
+    # 打包后用户编辑过的题库在持久目录里；没编辑过则回落到 exe 内置文件。
+    return config.knowledge_base_read_path(_QUESTION_FILE)
+
+
+def invalidate_cache() -> None:
+    """清空题库内存缓存。
+
+    训练场原先会把题库永久缓存在模块级变量里，用户在 /kb 编辑题目后仍拿到
+    旧题。kb_admin 每次成功写盘后调用这里，保证「保存即可见」。
+    """
+    global _BANK_CACHE
+    _BANK_CACHE = None
 
 
 def _load_bank() -> list[dict]:
