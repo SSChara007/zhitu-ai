@@ -1521,10 +1521,30 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .report-action p { margin:8px 0 0; font-size:12.5px; color: var(--text-muted); line-height:1.6; }
 @media (max-width: 900px) { .report-actions { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .report-action { transition: none; } .report-action:hover { transform: none; } }
-.report-more { margin: 18px 0; border-top: 1px solid rgba(255,255,255,.08); padding-top: 8px; }
-.report-more > summary { cursor: pointer; font-size: 13.5px; color: var(--text-muted); padding: 10px 0; list-style: none; }
-.report-more > summary::-webkit-details-marker { display: none; }
-.report-more > summary::before { content: "▸ "; color: var(--primary); }
+.report-more { margin: 20px 0; }
+/* 展开条 = 按钮：整行可点、有边框有底色，收起/展开换文案，箭头转 180°。 */
+.report-more > summary.report-more-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; border-radius: 12px; cursor: pointer; list-style: none;
+  border: 1px solid rgba(34, 211, 238, .45);
+  background: rgba(34, 211, 238, .10);
+  color: var(--primary-dark, #67e8f9);
+  font-size: 15px; font-weight: 700; line-height: 1.4;
+  transition: background .15s ease, border-color .15s ease;
+}
+.report-more > summary.report-more-btn::-webkit-details-marker { display: none; }
+.report-more > summary.report-more-btn:hover { background: rgba(34, 211, 238, .18); border-color: rgba(34, 211, 238, .7); }
+.report-more > summary.report-more-btn::before { content: none; }
+.report-more .rm-sub {
+  display: block; margin-top: 2px;
+  font-size: 12.5px; font-weight: 500; color: var(--text-muted);
+}
+.report-more .rm-when-open { display: none; }
+.report-more[open] .rm-when-open { display: inline; }
+.report-more[open] .rm-when-closed { display: none; }
+.report-more .rm-chev { font-size: 13px; transition: transform .2s ease; }
+.report-more[open] .rm-chev { transform: rotate(180deg); }
+.report-more[open] > summary.report-more-btn { margin-bottom: 14px; }
 .report-more[open] > summary::before { content: "▾ "; }
 
 /* 动作卡标题行：序号 + 标题占满剩余宽度，箭头贴右 */

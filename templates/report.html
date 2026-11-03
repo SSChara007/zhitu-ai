@@ -69,8 +69,14 @@
 
   {# 细节默认收起：逐题点评、四段分析、追问时间线、保存与下载都放在这里。
      viz_strip 是「哪题崩了」的视觉答案，属于结论层，留在折叠区外面。 #}
-  <details class="report-more">
-    <summary>展开完整报告（逐题点评 · 分析 · 建议）</summary>
+  <details class="report-more" id="reportMore">
+    {# 收起时它是一整块按钮样子的条：这一页最难的一步做完了，用户要能一眼看出
+       "下面还有一份完整报告"，而不是看到一个 13px 的灰字链接。 #}
+    <summary class="report-more-btn">
+      <span class="rm-when-closed">📄 展开完整报告<span class="rm-sub">逐题点评 · 四段分析 · 追问时间线</span></span>
+      <span class="rm-when-open">📄 收起完整报告</span>
+      <span class="rm-chev" aria-hidden="true">▾</span>
+    </summary>
 
   <h3>逐题点评</h3>
   <div class="qa-grid">
