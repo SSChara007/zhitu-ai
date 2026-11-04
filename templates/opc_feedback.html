@@ -1,7 +1,99 @@
 {% extends "base.html" %}
 {# 反馈收件箱：bug 与建议分开两栏，靠状态机推进；顶部一个「分析反馈」按钮（真调模型）。 #}
-{% block scene_mode %}calm{% endblock %}
-{% block title %}反馈收件箱{% endblock %}
+{% block scene_mode %}calm<script>
+/* 卡片上的操作（写进工单 / 移出 / 标状态 / 改来源）走 fetch 就地更新。
+   之前每个按钮都是整页 POST + 302，屏幕会白一下再回来——观感上就是"跳闪"。
+   现在：提交 → 服务器照旧返回整页 → 只取其中的统计卡与两栏，替换掉。
+   服务器仍然是唯一的数据来源，不在这边拼 HTML。 */
+(function () {
+  var root = document.getElementById('fbStats');
+  if (!root || !window.fetch) return;   // 没有 JS 时表单照常提交，功能不受影响
+
+  function swap(doc) {
+    [['fbStats', 'fbStats'], ['fbBugs', 'fbBugs'], ['fbIdeas', 'fbIdeas'],
+     ['fbFlash', 'fbFlash']].forEach(function (pair) {
+      var fresh = doc.getElementById(pair[1]);
+      var here = document.getElementById(pair[0]);
+      if (fresh && here) here.innerHTML = fresh.innerHTML;
+    });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.getAttribute('data-inline') !== '1') return;
+
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        swap(doc);
+      })
+      .catch(function () {
+        // 网络异常就退回整页提交，保证这个动作不会"点了没反应"
+        form.removeAttribute('data-inline');
+        form.submit();
+      });
+  });
+})();
+</script>
+{% endblock %}
+{% block title %}反馈收件箱<script>
+/* 卡片上的操作（写进工单 / 移出 / 标状态 / 改来源）走 fetch 就地更新。
+   之前每个按钮都是整页 POST + 302，屏幕会白一下再回来——观感上就是"跳闪"。
+   现在：提交 → 服务器照旧返回整页 → 只取其中的统计卡与两栏，替换掉。
+   服务器仍然是唯一的数据来源，不在这边拼 HTML。 */
+(function () {
+  var root = document.getElementById('fbStats');
+  if (!root || !window.fetch) return;   // 没有 JS 时表单照常提交，功能不受影响
+
+  function swap(doc) {
+    [['fbStats', 'fbStats'], ['fbBugs', 'fbBugs'], ['fbIdeas', 'fbIdeas'],
+     ['fbFlash', 'fbFlash']].forEach(function (pair) {
+      var fresh = doc.getElementById(pair[1]);
+      var here = document.getElementById(pair[0]);
+      if (fresh && here) here.innerHTML = fresh.innerHTML;
+    });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.getAttribute('data-inline') !== '1') return;
+
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        swap(doc);
+      })
+      .catch(function () {
+        // 网络异常就退回整页提交，保证这个动作不会"点了没反应"
+        form.removeAttribute('data-inline');
+        form.submit();
+      });
+  });
+})();
+</script>
+{% endblock %}
 {% block content %}
 <style>
   .fb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
@@ -44,11 +136,11 @@
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     {% if queueable_count %}
     {# B：一键把判为「做」的建议排进工单；观望和不做不进来。 #}
-    <form action="{{ url_for('dev_feedback_queue_verdicts') }}" method="post" data-stream="1">
+    <form action="{{ url_for('dev_feedback_queue_verdicts') }}" method="post" data-stream="1" data-inline="1">
       <button type="submit" class="btn secondary">把判为「做」的建议写进工单（{{ queueable_count }}）</button>
     </form>
     {% endif %}
-    <form action="{{ url_for('dev_feedback_analyze') }}" method="post" data-stream="1">
+    <form action="{{ url_for('dev_feedback_analyze') }}" method="post" data-stream="1" data-inline="1">
       <button type="submit" class="btn success" data-loading="正在分析，约 10-25 秒…">
         分析反馈{% if pending_total %}（{{ pending_total }}）{% endif %}
       </button>
@@ -56,15 +148,17 @@
   </div>
 </div>
 
-{% with messages = get_flashed_messages(with_categories=True) %}
-  {% if messages %}
-    {% for cat, m in messages %}
+<div id="fbFlash">
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% if messages %}
+      {% for cat, m in messages %}
       <div class="{{ 'ok-box' if cat == 'ok' else 'err-box' }}">{{ m }}</div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+</div>
 
-<div class="fb-stats">
+<div class="fb-stats" id="fbStats">
   <div class="fb-stat"><b>{{ counts.bug_open }}</b><span>待处理 bug</span></div>
   <div class="fb-stat"><b>{{ counts.idea_open }}</b><span>待处理建议</span></div>
   <div class="fb-stat"><b>{{ pending_total }}</b><span>待分析</span></div>
@@ -73,7 +167,7 @@
 </div>
 
 <div class="fb-cols">
-  <section>
+  <section id="fbBugs">
     <h3>遇到问题（bug）</h3>
     {% if bugs %}
       {% for row in bugs %}
@@ -92,22 +186,22 @@
         <div class="fb-actions">
           {% if row.id in queued_ids %}
           <span class="fb-badge done">已写入工单</span>
-          <form action="{{ url_for('dev_feedback_unqueue', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_unqueue', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <button type="submit" class="btn secondary">移出工单</button>
           </form>
           {% else %}
-          <form action="{{ url_for('dev_feedback_queue', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_queue', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <button type="submit" class="btn secondary">写进工单</button>
           </form>
           {% endif %}
           {# 自己试出来的问题别算进"用户反馈"：那会高估真实用户的声音。 #}
-          <form action="{{ url_for('dev_feedback_source', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_source', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <input type="hidden" name="source" value="{{ 'user' if row.source == 'dev' else 'dev' }}">
             <button type="submit" class="btn secondary">{{ '改回用户提的' if row.source == 'dev' else '这是我提的' }}</button>
           </form>
           {% for st in statuses %}
           {% if st != row.status %}
-          <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <input type="hidden" name="status" value="{{ st }}">
             <button type="submit" class="btn secondary">标为{{ st }}</button>
           </form>
@@ -121,7 +215,7 @@
     {% endif %}
   </section>
 
-  <section>
+  <section id="fbIdeas">
     <h3>改进建议</h3>
     {% if ideas %}
       {% for row in ideas %}
@@ -152,22 +246,22 @@
         <div class="fb-actions">
           {% if row.id in queued_ids %}
           <span class="fb-badge done">已写入工单</span>
-          <form action="{{ url_for('dev_feedback_unqueue', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_unqueue', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <button type="submit" class="btn secondary">移出工单</button>
           </form>
           {% else %}
-          <form action="{{ url_for('dev_feedback_queue', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_queue', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <button type="submit" class="btn secondary">写进工单</button>
           </form>
           {% endif %}
           {# 自己试出来的问题别算进"用户反馈"：那会高估真实用户的声音。 #}
-          <form action="{{ url_for('dev_feedback_source', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_source', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <input type="hidden" name="source" value="{{ 'user' if row.source == 'dev' else 'dev' }}">
             <button type="submit" class="btn secondary">{{ '改回用户提的' if row.source == 'dev' else '这是我提的' }}</button>
           </form>
           {% for st in statuses %}
           {% if st != row.status %}
-          <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1">
+          <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1" data-inline="1">
             <input type="hidden" name="status" value="{{ st }}">
             <button type="submit" class="btn secondary">标为{{ st }}</button>
           </form>
@@ -190,4 +284,50 @@
   {% endfor %}
 </ul>
 {% endif %}
+<script>
+/* 卡片上的操作（写进工单 / 移出 / 标状态 / 改来源）走 fetch 就地更新。
+   之前每个按钮都是整页 POST + 302，屏幕会白一下再回来——观感上就是"跳闪"。
+   现在：提交 → 服务器照旧返回整页 → 只取其中的统计卡与两栏，替换掉。
+   服务器仍然是唯一的数据来源，不在这边拼 HTML。 */
+(function () {
+  var root = document.getElementById('fbStats');
+  if (!root || !window.fetch) return;   // 没有 JS 时表单照常提交，功能不受影响
+
+  function swap(doc) {
+    [['fbStats', 'fbStats'], ['fbBugs', 'fbBugs'], ['fbIdeas', 'fbIdeas'],
+     ['fbFlash', 'fbFlash']].forEach(function (pair) {
+      var fresh = doc.getElementById(pair[1]);
+      var here = document.getElementById(pair[0]);
+      if (fresh && here) here.innerHTML = fresh.innerHTML;
+    });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.getAttribute('data-inline') !== '1') return;
+
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    fetch(form.action, {
+      method: 'POST',
+      body: new FormData(form),
+      credentials: 'same-origin'
+    })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        swap(doc);
+      })
+      .catch(function () {
+        // 网络异常就退回整页提交，保证这个动作不会"点了没反应"
+        form.removeAttribute('data-inline');
+        form.submit();
+      });
+  });
+})();
+</script>
 {% endblock %}

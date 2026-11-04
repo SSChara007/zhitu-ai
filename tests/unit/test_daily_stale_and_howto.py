@@ -64,7 +64,7 @@ class DailyPageContentTest(unittest.TestCase):
     def test_howto_and_stale_block_exist_in_template(self):
         html = (ROOT / "templates" / "opc_daily.html").read_text(encoding="utf-8")
         self.assertIn("怎么开工", html)
-        self.assertIn("还没进这份工单", html)
+        self.assertIn("还没进这份单子", html)
         self.assertIn("重新生成工单", html)
 
     def test_howto_mentions_the_four_steps(self):

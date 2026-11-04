@@ -722,6 +722,17 @@ def _pipeline_overview(status: dict | None = None) -> dict:
 
 
 # ---------- 任务看板（/__dev/tasks） ----------
+def _repo_root():
+    """仓库根：供任务单里写清楚"在哪改"。找不到就退回当前目录。"""
+    from pathlib import Path
+
+    here = Path(__file__).resolve()
+    for parent in [here] + list(here.parents):
+        if (parent / "app.py").exists():
+            return parent
+    return Path.cwd()
+
+
 def _queued_not_in_run(run: dict) -> list[dict]:
     """已经排进工单、但当前这份工单里还没有的反馈条目。
 
@@ -731,7 +742,15 @@ def _queued_not_in_run(run: dict) -> list[dict]:
     try:
         from store import feedback
 
-        queued = feedback.queued_items()
+        # 该进工单的有两类：自动的（已判阻塞的 bug）和手动的（排队）。
+        # 只比排队的话，一条刚被判为阻塞的 bug 被重新分类后不会提示——
+        # 这类"过期"同样会让人以为工单坏了。
+        merged: dict[str, dict] = {}
+        for row in feedback.blocking_bugs():
+            merged[row["id"]] = row
+        for row in feedback.queued_items():
+            merged[row["id"]] = row
+        queued = list(merged.values())
     except Exception:  # noqa: BLE001 —— 页面不能因为读不到反馈而挂
         return []
 
@@ -1504,6 +1523,22 @@ def register(app, deps=None):
             flash(f"完整自检完成（{elapsed} 秒），但不是全部判定：{skipped}。", "error")
         else:
             flash(f"完整自检完成（{elapsed} 秒）：测试、版本、密钥、产物、TODO、工作区全部正常。", "ok")
+        return redirect(url_for("dev_daily_home"))
+
+    @app.route("/__dev/daily/agent", methods=["POST"])
+    def dev_daily_agent():
+        """把当前工单转成一份交给 AI 的任务书，落在报告目录里。
+
+        不自动改代码：写任务书是"交接"，动仓库是"施工"，两件事不该由一个按钮同时做。
+        """
+        from services import agent_task
+
+        run = _current_daily()
+        path = agent_task.write(run, root=str(_repo_root()))
+        if not path:
+            flash("这次工单没有条目，先跑一次自检再生成任务单。", "error")
+        else:
+            flash("任务单已生成：%s（在报告页可以打开原文）" % os.path.basename(path), "ok")
         return redirect(url_for("dev_daily_home"))
 
     @app.route("/__dev/daily/run", methods=["POST"])

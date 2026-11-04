@@ -76,7 +76,7 @@
   {% if pending_queue %}
   {# 排队不会自动重算工单：不说明的话，人会以为"我点了写进工单，怎么没进"。 #}
   <div class="daily-stale">
-    <strong>有 {{ pending_queue|length }} 条已排入的反馈还没进这份工单</strong>
+    <strong>有 {{ pending_queue|length }} 条反馈应当进工单，但还没进这份单子</strong>
     （这份生成于 {{ run.generated_at or '—' }}）。重新生成一次就会出现。
     <ul>
       {% for row in pending_queue %}<li>{{ row.title }}</li>{% endfor %}
@@ -114,6 +114,13 @@
       <button type="submit" class="btn">立即重跑</button>
     </form>
     <a class="btn secondary" href="{{ url_for('dev_daily_markdown') }}">导出成文件</a>
+    {# 闭环的最后一段：把工单变成一份能直接交给 AI 的任务书。 #}
+    <form method="post" action="{{ url_for('dev_daily_agent') }}" style="display:inline">
+      <button class="btn secondary" type="submit" data-loading="正在生成任务单…"
+              title="生成一份 Markdown，里面是这次要改的东西 + 验证方式，可以整份粘贴给 AI">
+        交给 AI（生成任务单）
+      </button>
+    </form>
     <form method="post" action="{{ url_for('dev_daily_deep') }}" style="display:inline">
       <button class="btn secondary" type="submit" data-loading="正在跑单元测试…">
         完整自检（含单元测试，约 30 秒）
