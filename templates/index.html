@@ -2,16 +2,25 @@
 {% block title %}首页{% endblock %}
 {% block content %}
 <style>
+  /* 首屏数字条：放在 logo 下面、主视觉上面，居中排，比正文亮一档。 */
   .selfwork {
-    margin: var(--space-3) 0 0; padding: 10px 16px;
-    border-left: 3px solid rgba(34, 211, 238, .55);
-    background: rgba(34, 211, 238, .06); border-radius: 8px;
-    font-size: 13.5px; line-height: 1.8;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    margin: var(--space-4) auto var(--space-2); padding: 16px 28px;
+    max-width: 640px;
+    border: 1px solid rgba(34, 211, 238, .28);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(34,211,238,.10), rgba(34,211,238,.03));
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+    text-align: left;
   }
-  .selfwork-label { color: var(--text-muted); font-size: 12.5px; }
-  .selfwork-nums { color: var(--text); }
-  .selfwork-nums b { color: var(--primary-dark, #67e8f9); font-size: 16px; }
-  .selfwork-dot { opacity: .4; margin: 0 6px; }
+  .selfwork-icon { margin-right: 6px; font-size: 14px; opacity: .85; }
+  .selfwork-label { color: var(--text-muted); font-size: 12.5px; letter-spacing: .02em; }
+  .selfwork-nums { display: flex; align-items: center; gap: 0; }
+  .selfwork-num { display: inline-flex; align-items: baseline; gap: 5px; }
+  .selfwork-num b { color: var(--primary-dark, #67e8f9); font-size: 26px; line-height: 1; font-weight: 800; }
+  .selfwork-num i { font-style: normal; color: var(--text); font-size: 13px; }
+  .selfwork-num.hot b { color: #fcd34d; }
+  .selfwork-sep { width: 1px; height: 20px; margin: 0 16px; background: rgba(255,255,255,.16); }
 </style>
 {% with messages = get_flashed_messages(with_categories=True) %}
   {% if messages %}
@@ -20,6 +29,27 @@
     {% endfor %}
   {% endif %}
 {% endwith %}
+
+{% if selfwork %}
+{# 首屏第一眼就给"它自己找了什么活"：数字来自磁盘上的真实记录，会随时间长大。
+   算不出来时整块不渲染，绝不写假数。 #}
+<div class="selfwork">
+  <div class="selfwork-label"><span class="selfwork-icon" aria-hidden="true">🛠</span>过去 {{ selfwork.window }} 天，它自己给自己开的活</div>
+  <div class="selfwork-body">
+    <div class="selfwork-nums">
+      <span class="selfwork-num"><b>{{ selfwork.runs }}</b><i>次自检</i></span>
+      <span class="selfwork-sep"></span>
+      <span class="selfwork-num"><b>{{ selfwork.feedback }}</b><i>条反馈</i></span>
+      <span class="selfwork-sep"></span>
+      <span class="selfwork-num"><b>{{ selfwork.fixed }}</b><i>已处理</i></span>
+      {% if selfwork.todo %}
+      <span class="selfwork-sep"></span>
+      <span class="selfwork-num hot"><b>{{ selfwork.todo }}</b><i>今天待办</i></span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <div class="hero">
   <span class="hero-tag">✦ 本地运行 · 无云端存储 ✦</span>
@@ -44,25 +74,6 @@
 
   {# 练手入口任何状态下都在：它不需要简历，也不需要 Key。 #}
   <p class="hero-practice">
-{% if selfwork %}
-{# 首屏先给"它自己找了什么活"：数字来自磁盘上的真实记录，会随时间长大。
-   算不出来时整块不渲染，绝不写假数。 #}
-<div class="selfwork">
-  <div class="selfwork-label">过去 {{ selfwork.window }} 天，它自己做的事</div>
-  <div class="selfwork-nums">
-    <span><b>{{ selfwork.runs }}</b> 次自检</span>
-    <span class="selfwork-dot">·</span>
-    <span>收到 <b>{{ selfwork.feedback }}</b> 条反馈</span>
-    <span class="selfwork-dot">·</span>
-    <span>已处理 <b>{{ selfwork.fixed }}</b> 条</span>
-    {% if selfwork.todo %}
-    <span class="selfwork-dot">·</span>
-    <span>今天还有 <b>{{ selfwork.todo }}</b> 条待办</span>
-    {% endif %}
-  </div>
-</div>
-{% endif %}
-
     只想练练手？
     <a href="{{ url_for('train_home') }}">直接练一道面试题 →</a>
     <span class="hero-practice-note">不用简历，答完会被追问，也能看示范</span>
