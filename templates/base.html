@@ -91,8 +91,7 @@
       {# 11 个页签平铺时，评委分不清「用户流程」（用户走的）和「自检流程」（程序自己跑的）。
          按"用途"分三组，每组一个口语标题，扫一眼就知道这一栏是干嘛的。 #}
       <a class="dev-tab{% if _p.startswith('/__dev/flow') %} active{% endif %}" href="{{ url_for('dev_flow_home') }}">用户流程</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/tasks') %} active{% endif %}" href="{{ url_for('dev_tasks_home') }}">任务</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">用户反馈</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">用户反馈{% if feedback_unread %}<span class="dev-tab-dot" aria-label="有 {{ feedback_unread }} 条未读">{{ feedback_unread if feedback_unread < 100 else '99+' }}</span>{% endif %}</a>
       <span class="dev-nav-sep" aria-hidden="true"></span>
       <a class="dev-tab{% if _p == '/__dev' %} active{% endif %}" href="{{ url_for('dev_opc_home') }}">总览</a>
       <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">自检流程</a>

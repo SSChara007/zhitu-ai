@@ -59,10 +59,10 @@ class EntryCardsTest(unittest.TestCase):
 
 class TasksEmptyStateTest(unittest.TestCase):
     def test_empty_state_has_a_way_out(self):
-        html = _dev_pages(["/__dev/tasks"])["/__dev/tasks"]
-        self.assertIn("现在没有进行中的任务", html)
+        # 任务看板并进「用户流程」后，空态出口在这一页的"正在跑的任务"下面
+        html = _dev_pages(["/__dev/flow"])["/__dev/flow"]
+        self.assertIn("现在没有正在跑的分析", html)
         self.assertIn("去发起一次诊断", html)
-        self.assertIn("先看用户流程", html)
 
 
 class CacheStatusUnitTest(unittest.TestCase):

@@ -1151,9 +1151,24 @@ def _entry_facts(rows: list[dict], stats: dict) -> dict:
 
     return facts
 
+def _feedback_unread_safe() -> int:
+    """未读数：读不出来就当 0（红点不能把页面打挂）。"""
+    try:
+        from services import feedback_unread
+
+        return feedback_unread.unread_count()
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def register(app, deps=None):
     """注册 /__dev 总览页与试点数据页。deps 仍经 unpack_deps 校验。"""
     unpack_deps(deps)
+
+    @app.context_processor
+    def _inject_feedback_unread():
+        """控制台所有页面都能拿到未读数——红点画在公共导航里。"""
+        return {"feedback_unread": _feedback_unread_safe()}
 
     @app.route("/__dev")
     def dev_opc_home():
@@ -1575,6 +1590,7 @@ def register(app, deps=None):
     def dev_flow_home():
         return render_template(
             "opc_flow.html",
+            tasks=_task_rows(limit=20),
             title="产品链路",
             overview=_flow_overview(),
             dev_mode=config.DEV_MODE,
@@ -1690,17 +1706,17 @@ def register(app, deps=None):
     # ---------- 任务看板（/__dev/tasks） ----------
     @app.route("/__dev/tasks")
     def dev_tasks_home():
-        return render_template(
-            "opc_tasks.html",
-            title="任务看板",
-            tasks=_task_rows(limit=20),
-            dev_mode=config.DEV_MODE,
-        )
+        """任务看板已并入「用户流程」页；这个地址保留为重定向，旧链接不失效。"""
+        return redirect(url_for("dev_flow_home"))
 
     # ---------- 反馈收件箱（/__dev/feedback） ----------
     @app.route("/__dev/feedback")
     def dev_feedback_home():
         from store import feedback
+        from services import feedback_unread
+
+        # 打开就算看过了：不逐条标已读，那是手机应用的做法。
+        feedback_unread.mark_seen()
         from services import feedback_rules  # noqa: F401  确保规则模块可用
 
         items = feedback.list_items()

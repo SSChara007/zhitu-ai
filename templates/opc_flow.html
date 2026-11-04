@@ -81,6 +81,19 @@
     transform: translateY(-50%);
     color: var(--text-muted); font-size: 16px; line-height: 1;
   }
+  .flow-tasks {
+    margin-top: var(--space-4); padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+  .flow-tasks-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .flow-tasks-head h3 { margin: 0; font-size: var(--fs-md); }
+  .flow-task-table { width: 100%; margin-top: var(--space-2); }
+  .flow-task-table th { text-align: left; font-weight: 600; color: var(--text-muted); }
+  .task-state { font-weight: 700; }
+  .task-state.green { color: #34d399; }
+  .task-state.blue { color: #38bdf8; }
+  .task-state.amber { color: #fbbf24; }
+  .task-state.red { color: #f87171; }
   .flow-foot {
     margin-top: var(--space-3);
     font-size: var(--fs-sm);
@@ -147,6 +160,38 @@
   </div>
 
   <div class="flow-foot">数据来自今日运行记录，<span data-role="total">{{ overview.total_calls }}</span> 次调用</div>
+
+  {# 任务看板并进来的一节：正在跑的分析直接挂在这条链下面，
+     不用再切一个页签去对时间。 #}
+  <section class="flow-tasks">
+    <div class="flow-tasks-head">
+      <h3>正在跑的任务</h3>
+      <span class="hint">
+        {% if tasks %}共 {{ tasks|length }} 条，最近 20 条都在这里{% else %}现在没有正在跑的分析{% endif %}
+      </span>
+    </div>
+    {% if tasks %}
+    <table class="flow-task-table">
+      <thead><tr><th>动作</th><th>状态</th><th>当前阶段</th><th>已耗时</th><th>创建于</th></tr></thead>
+      <tbody>
+        {% for row in tasks %}
+        <tr title="任务 {{ row.task_id }}">
+          <td>{{ row.label }}</td>
+          <td><span class="task-state {{ row.status_class }}">{{ row.status_label }}</span></td>
+          <td>{{ row.stage or "—" }}<div class="hint">第 {{ row.step_current }} / {{ row.step_total }} 步</div></td>
+          <td class="num">{{ row.elapsed_seconds }} 秒</td>
+          <td class="num">{{ row.created_at_text }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="hint">
+      发起一次诊断、匹配或面试，这里会显示它走到哪一步。
+      <a class="btn secondary" href="{{ url_for('resume_page') }}" style="margin-left:8px">去发起一次诊断</a>
+    </p>
+    {% endif %}
+  </section>
 
   {# 未归类调用必须可见：它说明有模型调用没被映射到任何产品环节，
      静默丢掉会让用户误以为“流程没跑”或“统计坏了”。 #}

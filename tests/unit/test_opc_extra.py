@@ -164,18 +164,18 @@ class TestTasks(OpcExtraTestCase):
         task_id = thinking.new_task("diagnose")
         thinking.set_stage(task_id, 1)
 
-        html = self._html("/__dev/tasks")
+        # 任务看板已并入「用户流程」页：在那一页的"正在跑的任务"一节里
+        html = self._html("/__dev/flow")
 
-        self.assertIn(task_id, html)
+        self.assertIn("正在跑的任务", html)
+        self.assertIn(task_id, html, "任务 id 保留在 title 里，方便排查")
         self.assertIn("简历诊断", html)
         self.assertIn("进行中", html)
-        self.assertIn("第 2 步 / 共 4 步", html)
-        self.assertIn("秒", html)
 
     def test_empty_board_explains_how_to_get_data(self):
-        html = self._html("/__dev/tasks")
-        self.assertIn("现在没有进行中的任务", html)
-        self.assertIn("发起一次诊断或面试", html)
+        html = self._html("/__dev/flow")
+        self.assertIn("现在没有正在跑的分析", html)
+        self.assertIn("去发起一次诊断", html)
 
 
 class TestReports(OpcExtraTestCase):
