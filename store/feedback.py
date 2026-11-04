@@ -168,7 +168,7 @@ def update(item_id: str, **fields) -> dict | None:
         return None
     allowed = {"status", "severity", "reason", "analyzed_at", "reviewed_at",
                "queued_at", "verdict", "verdict_why", "effort", "score_gain",
-               "detail", "title"}
+               "source", "detail", "title"}
     for key, value in fields.items():
         if key in allowed and value is not None:
             item[key] = value
@@ -248,6 +248,19 @@ def mark_reviewed(
         effort=(effort or "")[:40],
         score_gain=(score_gain or "")[:40],
     )
+
+
+def set_source(item_id: str, source: str) -> dict | None:
+    """标记这条是谁提的：user（产品里的用户）/ dev（开发者自己）。
+
+    为什么重要：开发者自己试出来的问题不是"用户反馈"，混在一起会让
+    "有多少真实用户提过意见"这件事失真——而那是这个产品最缺的证据。
+    """
+    source = "dev" if str(source) == "dev" else "user"
+    updated = update(item_id, source=source)
+    # 白名单漏字段时 update() 会静默什么都不改——这里立刻暴露，别让它装成功。
+    assert updated is None or updated.get("source") == source, "source 没写进记录"
+    return updated
 
 
 def queue_for_workplan(item_id: str) -> dict | None:

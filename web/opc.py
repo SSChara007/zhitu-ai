@@ -1763,6 +1763,18 @@ def register(app, deps=None):
             flash("%s 已标为「%s」。" % (item_id, item["status"]), "ok")
         return redirect(url_for("dev_feedback_home"))
 
+    @app.route("/__dev/feedback/<item_id>/source", methods=["POST"])
+    def dev_feedback_source(item_id):
+        """把一条反馈标成「开发者自己试出来的」或「用户提的」。"""
+        from store import feedback
+
+        item = feedback.set_source(item_id, request.form.get("source") or "user")
+        if not item:
+            flash("没有这条记录。", "error")
+        else:
+            flash("%s 已标为「%s」。" % (item_id, "开发者提交" if item["source"] == "dev" else "用户反馈"), "ok")
+        return redirect(url_for("dev_feedback_home"))
+
     @app.route("/__dev/feedback/<item_id>/queue", methods=["POST"])
     def dev_feedback_queue(item_id):
         """手动把一条反馈排进当日工单（bug 和建议都行）。"""
