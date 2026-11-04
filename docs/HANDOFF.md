@@ -18,15 +18,15 @@
 
 | 项 | 值 |
 |---|---|
-| 代码 | `D:\我的项目\zhitu-ai`，HEAD `a77ddb1`；本次文档重构（README / README.zh-CN / ARCHITECTURE / HANDOFF / RELEASE）尚未提交 |
+| 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **40 个 unit 文件 / 463 条用例全过**（约 6–7 秒，全部 mock，不需要 API Key） |
+| 测试 | **86 个 unit 文件 / 816 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
-| 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`，**79,870,353 字节（≈76 MiB）**，2026-11-01 20:34 构建；旧版留 `_旧_职途AI_20261031.exe`、`_旧_职途AI_20261021.exe` |
-| 仓库体量 | `git ls-files` 共 **177 个文件**；源码约 6.8MB（不含 `.git` / `__pycache__`） |
-| 代码分层 | 顶层 7 个运行时 Python 模块（另有 `sitecustomize.py` 环境补丁、`make_icon.py` 构建脚本）；`web/` 9 个文件；`services/` 17 个文件；`store/` 4 个模块 + `__init__.py`；`templates/` 18 个页面 |
-| 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型） |
+| 打包产物 | 桌面 `职途AI.exe`（≈77 MB，PyInstaller onefile）与 `职途AI-用户版-v3.0.0.zip`（≈76.8 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
+| 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 35 个；路由 105 条 |
+| 代码分层 | `web/` 10 个模块（含 `feedback.py`）；`services/` 21 个（新增 `feedback_rules` / `feedback_analyze` / `feedback_unread` / `agent_task`）；`store/` 5 个（新增 `feedback.py`）；`tools/checkers/` 5 个检查器（新增 `user_reports`） |
+| 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 
 ## 三、常用命令
@@ -95,7 +95,13 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 17. **换模型服务商要重调 `max_tokens`**：DeepSeek 官网 `deepseek-flash` 在 `max_tokens=700` 时对“诊断/匹配”这类长 JSON 提示词**直接返回空串**（不报错），表现为“AI 结果解析失败”或页面静默跳回上一步。已把 diagnosis/matching 提到 1800、面试出题 1600、**评估报告 2600**；`llm.chat()` 另有兜底：空响应或 JSON 结尾不完整时自动把预算翻倍（最多 4000）重试一次。
 18. **评估报告曾经是最慢的一步（41 秒），已治**：原因是提示词要求 6 题各给 200 字范文，一次吐 2000+ token。现在范文改成「点开再生成」（`POST /report/answer/<qid>`，结果缓存在会话），报告降到约 10–15 秒，点开单题约 5 秒。改这条链路时注意：`EVAL_PROMPT` 里已经明确要求**不要**输出 `model_answer`，别又加回去。
 
-### 4.4 开发者端（本周新增）
+### 4.4 开发者端
+
+控制台共 **9 个页签**，用两道竖线分成三组：
+`用户流程 · 用户反馈` ｜ `总览 · 自检流程 · 每日工单 · 报告` ｜ `行业动态 · 知识库 · 预编辑知识库`。
+「出题质量」页功能保留但不给入口（导航与总览卡片都已移除，直连 `/__dev/quality` 仍可用）；
+「任务看板」已并入「用户流程」，`/__dev/tasks` 变成 302 重定向。
+
 
 19. **两条流水线不是一回事，别混着说。**
     `/__dev/flow` 是**产品链路**（用户走的七步，数据来自运行账本）；
@@ -161,6 +167,26 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     300 秒超时 → 报出"0 条里失败 0 条"这种自相矛盾的结论。`tools/workplan.py` 的
     `_child_env()` 会摘掉这些变量并强制 `ZT_FAST_HEALTH=1`。实测从 300 秒降到 37 秒。
 
+### 4.5 反馈闭环（这一周新增的一条完整回路）
+
+产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
+手动「写进工单」（或判为阻塞的自动进）→「每日工单」→「交给 AI」生成任务书 → 改完标「已修复」
+→ 重跑，条目从工单里消失。
+
+几个定死的口径，改代码前先读：
+
+1. **提交时不定性**：表单没有严重程度；判定只发生在「分析反馈」。
+2. **分析是手动的**，不进流水线：自查阶段必须只读、确定性、不调模型。
+3. **建议没有自动出口**：判为「做」也不自动进工单，进不进由人决定（`verdict` 是判断，排单是决定）。
+4. **只有「已判阻塞且未结案」的 bug 自动进工单**；其余靠「写进工单」。
+5. **分析失败保留旧判定**，不退回规则兜底，也不清空。
+6. **来源要区分**：开发者自己提的标 `source=dev`，否则"有多少真实用户提过意见"会失真。
+7. **该进单但没进单时页面必须说**（排队/新判阻塞都算），并给「重新生成工单」按钮。
+8. 反馈落盘在 `%USERPROFILE%\.zhitu_ai\feedback\`，一条一个 JSON；**命中隐私整条拒绝**，不静默清洗。
+
+排查入口：`/__dev/feedback` 看队列与结论、`/__dev/daily` 看待办与任务书、
+`opc_reports/suggestions_YYYYMMDD.md` 看评估报告原文。
+
 ## 五、隐私与合规红线（发布前逐条核对）
 
 - 简历 / JD / 面试作答**只发给用户自己配置的模型**（`SILICONFLOW_BASE_URL` 可指向自建端点）；
@@ -186,6 +212,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ## 七、下一步候选（按价值排序）
 
+0. ~~反馈闭环~~（已完成：提报 → 分诊 → 排单 → 任务书 → 修复 → 归零）
 1. **补一张“面试追问”的演示 GIF / 录屏**：现有 6 张静态截图可用，但“追问五层”是核心卖点，动图比文字有说服力。
 2. **前端流式接线的收尾修复**：后端 SSE 接口都在；按第 4.3 节第 12 条重做跳转时机，再决定是否替换同步 + 打字机。
 3. **首次运行引导**：没 Key 时首页只有输入框，可加一句“3 步拿到 Key”的说明，降低劝退率。
@@ -224,7 +251,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        66 个测试文件 / 690 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        86 个测试文件 / 816 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

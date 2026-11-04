@@ -72,10 +72,10 @@ graph TD
 
 ## 三、一次完整请求：`POST /interview/answer`
 
-对应文件：`templates/interview.html` → `web/interview.py` → `services/interview_flow.py` → `services/interview.py`。
+对应文件：`templates/interview.html` → `web/interview.py / web/feedback.py` → `services/interview_flow.py` → `services/interview.py`。
 
 1. **表单**：用户在当前题下方填写 `answer`，或点“这题先跳过”（`skip=1`）。表单 `POST /interview/answer`。
-2. **路由**：`web/interview.py` 的 `interview_answer()` 取出会话 `data` 和 `data["interview_state"]`；没有题目就提示并重定向；空回答且非跳过就退回；否则调用 `submit_answer(data, state, text, skip)`。
+2. **路由**：`web/interview.py / web/feedback.py` 的 `interview_answer()` 取出会话 `data` 和 `data["interview_state"]`；没有题目就提示并重定向；空回答且非跳过就退回；否则调用 `submit_answer(data, state, text, skip)`。
 3. **状态机**：`services/interview_flow.submit_answer()` 找到当前题对应的 exchange，调用 `ensure_exchange()` 补齐旧会话字段，把本次回答追加为一条 `user` turn。
 4. **追问判定**：`maybe_followup()` 先读 `data["followup_mode"]`，用 `limit_for()` 得到上限（`fast=1`、`deep=5`）。已经到上限就直接收尾；否则调用 `interview.decide_followup(question, turns, asked, remaining)`。注意这里通过模块属性调用，测试里的 `mock.patch("services.interview.decide_followup")` 才能生效。
 5. **模型判定**：`services/interview.decide_followup()` 发一次 JSON 模式的小请求（`max_tokens=400`、`temperature=0.4`），只回答“还要不要追问、追问什么”。模型说不需要、题干为空、和已问过的追问重复，或调用抛异常，都按“不再追问”处理——追问是增强项，不能卡住答题流程。
@@ -107,7 +107,7 @@ graph TD
 | `web/home.py` | 81 | `/`、`/health`、`/progress`：首页、连通性自检、五步进度回看 |
 | `web/resume.py` | 309 | 上传 / 粘贴 / 内存解析、结构化抽取、问卷式生成、优化、TXT/DOCX/PDF 下载 |
 | `web/flow.py` | 189 | 诊断结果页、JD 输入与匹配、优化结果页 |
-| `web/interview.py` | 423 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
+| `web/interview.py / web/feedback.py` | 423 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
 | `web/report.py` | 235 | 报告页逐题深度训练、按需范文、Word/PDF 导出（含 SSE 接口） |
 | `web/trainer.py` | 229 | 训练场：选题、单题作答、跳过、看示范、再来一遍 / 换一题 |
 | `web/system.py` | 291 | 会话重置、网页设置 / 重置 API Key、知识库可视化 CRUD |
@@ -232,7 +232,7 @@ graph TD
 ## 七、接手时从哪读
 
 1. 先读 `app.py` 第 355–382 行：看清 `_APP_DEPS` 和 `register(app, deps)`，这是所有模块共享同一份状态的入口。
-2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
+2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
 5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（46 个文件 / 558 条，全部离线）。
