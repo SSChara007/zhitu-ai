@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% block title %}反馈{% endblock %}
 {% block content %}
+{% if just_sent %}
+{# 提交成功的动效：一句"感谢反馈，我们会火速处理"，几秒后自己淡出。
+   不是为了好看——用户提交完最想知道的是"有没有收到"。 #}
+<div class="fb-toast" id="fbToast" role="status" aria-live="polite">
+  <span class="fb-toast-icon">✓</span>
+  <span class="fb-toast-text">感谢反馈，我们会火速处理</span>
+</div>
+{% endif %}
+
 <div class="card" style="max-width:760px;margin:0 auto">
   <h2>反馈</h2>
   <p class="hint">
@@ -22,19 +31,24 @@
     <div class="fb-kinds">
       {% for key, label in kinds %}
       <label class="fb-kind">
-        <input type="radio" name="kind" value="{{ key }}" {% if loop.first %}checked{% endif %}>
+        <input type="radio" name="kind" value="{{ key }}"
+               {% if key == active_kind %}checked{% endif %}
+               data-title-label="{{ title_label[key] }}"
+               data-detail-label="{{ detail_label[key] }}"
+               data-title-ph="{{ title_ph[key] }}"
+               data-detail-ph="{{ detail_ph[key] }}">
         <span>{{ label }}</span>
       </label>
       {% endfor %}
     </div>
 
-    <label for="fbTitle" class="fb-label">一句话说明</label>
+    <label for="fbTitle" class="fb-label" id="fbTitleLabel">{{ title_label[active_kind] }}</label>
     <input type="text" id="fbTitle" name="title" maxlength="80"
-           placeholder="例：上传 PDF 后一直停在「正在启动 AI 分析」">
+           placeholder="{{ title_ph[active_kind] }}">
 
-    <label for="fbDetail" class="fb-label">细节</label>
+    <label for="fbDetail" class="fb-label" id="fbDetailLabel">{{ detail_label[active_kind] }}</label>
     <textarea id="fbDetail" name="detail" class="mono"
-              placeholder="你在哪一步、点之前看到什么、点了之后看到什么、你期望是什么。八百字以内足够。"></textarea>
+              placeholder="{{ detail_ph[active_kind] }}"></textarea>
 
     <div class="btn-group" style="margin-top:var(--space-3)">
       <button type="submit" class="btn success">提交</button>
@@ -94,5 +108,66 @@
   .fb-kind:has(input:checked) { border-color: rgba(34,211,238,.6); background: rgba(34,211,238,.10); }
   .fb-label { display: block; margin: var(--space-3) 0 6px; font-weight: 700; font-size: 14px; }
   .fb-my-verdict { margin-top: 4px; font-size: 12.5px; color: var(--text-muted); }
+
+  /* 提交成功的浮层：从上方滑入、停留一会儿、淡出。 */
+  .fb-toast {
+    position: fixed; left: 50%; top: 84px; transform: translate(-50%, -14px);
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 22px; border-radius: 999px; z-index: 90;
+    background: rgba(16, 30, 26, .96); border: 1px solid rgba(52, 211, 153, .55);
+    color: #d1fae5; font-size: 15px; font-weight: 700;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+    opacity: 0; animation: fbToastIn .32s ease-out forwards;
+  }
+  .fb-toast.leaving { animation: fbToastOut .45s ease-in forwards; }
+  .fb-toast-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #34d399; color: #06281c; font-size: 14px; font-weight: 900;
+  }
+  @keyframes fbToastIn {
+    from { opacity: 0; transform: translate(-50%, -14px) scale(.96); }
+    to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  }
+  @keyframes fbToastOut {
+    to { opacity: 0; transform: translate(-50%, -10px) scale(.98); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fb-toast { animation: none; opacity: 1; }
+    .fb-toast.leaving { animation: none; opacity: 0; }
+  }
 </style>
+
+<script>
+(function () {
+  /* 类型切换时，把两个输入框的标题、占位提示一起换掉：
+     bug 问的是"遇到了什么 bug"，建议问的是"产品有哪里做的不够好"。 */
+  var radios = document.querySelectorAll('input[name="kind"]');
+  var titleLabel = document.getElementById('fbTitleLabel');
+  var detailLabel = document.getElementById('fbDetailLabel');
+  var titleInput = document.getElementById('fbTitle');
+  var detailInput = document.getElementById('fbDetail');
+  if (!radios.length || !titleLabel) return;
+
+  function apply(radio) {
+    titleLabel.textContent = radio.dataset.titleLabel || '';
+    detailLabel.textContent = radio.dataset.detailLabel || '';
+    titleInput.placeholder = radio.dataset.titlePh || '';
+    detailInput.placeholder = radio.dataset.detailPh || '';
+  }
+
+  radios.forEach(function (radio) {
+    radio.addEventListener('change', function () { if (radio.checked) apply(radio); });
+  });
+  var checked = document.querySelector('input[name="kind"]:checked');
+  if (checked) apply(checked);
+
+  /* 动效自己退场：不依赖用户点击，也不会挡住表单。 */
+  var toast = document.getElementById('fbToast');
+  if (toast) {
+    setTimeout(function () { toast.classList.add('leaving'); }, 2600);
+    setTimeout(function () { toast.remove(); }, 3200);
+  }
+})();
+</script>
 {% endblock %}

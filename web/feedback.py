@@ -15,6 +15,25 @@ from store import feedback
 from web.common import unpack_deps
 
 
+# 两种类型问的不是同一件事，所以标题和占位都分开写。
+# 放在这里（而不是模板里堆 if）是因为提交后要按"上次选的类型"重新渲染，
+# 服务端也需要这份文案。
+LABELS = {
+    "bug": {
+        "title": "遇到了什么 bug",
+        "detail": "展开说说这个 bug",
+        "title_ph": "例：上传 PDF 后一直停在「正在启动 AI 分析」",
+        "detail_ph": "你在哪一步、点之前看到什么、点了之后看到什么、你期望是什么。八百字以内足够。",
+    },
+    "idea": {
+        "title": "产品有哪里做的不够好",
+        "detail": "展开讲讲希望怎么改进",
+        "title_ph": "例：报告太长，想发给同学看时不好转发",
+        "detail_ph": "现在是怎么用的、哪里别扭、你希望变成什么样。",
+    },
+}
+
+
 def register(app, deps=None):
     """注册 /feedback 与 /feedback/submit。
 
@@ -36,10 +55,21 @@ def register(app, deps=None):
     @app.route("/feedback")
     def feedback_page():
         mine = [row for row in (feedback.get(i) for i in _my_ids()) if row]
+        # 提交后回到这一页时，保留用户上次选的类型——不然提了一条建议，
+        # 页面又跳回"遇到问题"，会让人以为提错了。
+        active = flask_session.get("feedback_last_kind")
+        if active not in LABELS:
+            active = "bug"
         return render_template(
             "feedback.html",
             mine=mine,
             kinds=[("bug", "遇到问题"), ("idea", "改进建议")],
+            active_kind=active,
+            title_label={k: v["title"] for k, v in LABELS.items()},
+            detail_label={k: v["detail"] for k, v in LABELS.items()},
+            title_ph={k: v["title_ph"] for k, v in LABELS.items()},
+            detail_ph={k: v["detail_ph"] for k, v in LABELS.items()},
+            just_sent=bool(request.args.get("sent")),
             app_version=config.APP_VERSION,
         )
 
@@ -66,10 +96,11 @@ def register(app, deps=None):
             return _flash_redirect("提交失败：标题或类型不合法。", "feedback_page")
 
         _remember(item["id"])
+        flask_session["feedback_last_kind"] = kind
         if int(item.get("count") or 1) > 1:
             # 重复提交不惩罚：说明这事真的恼人，计数本身就是优先级信号。
             flash("这条之前有人提过（已出现 %d 次），已合并计数。编号 %s" % (
                 item["count"], item["id"]), "ok")
         else:
             flash("已收到，编号 %s。可以在本页下方查看处理进度。" % item["id"], "ok")
-        return redirect(url_for("feedback_page"))
+        return redirect(url_for("feedback_page", sent=1))
