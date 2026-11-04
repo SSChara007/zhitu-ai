@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
 {% block scene_mode %}calm{% endblock %}
-{% block title %}知识库预演{% endblock %}
+{% block title %}按 JSON 整份改知识库{% endblock %}
 {% block content %}
 <style>
   /* 知识库预演：左边看当前文件，下边粘改动后的整份 JSON。
@@ -75,14 +75,14 @@
 <div class="card">
   <div class="kbdry-head">
     <div>
-      <h2>知识库预演</h2>
-  <p class="page-q">这一页回答：改动之前先看一眼，会多几条、少几条。</p>
+      <h2>按 JSON 整份改知识库</h2>
+  <p class="page-q">这一页回答：一次改很多条时怎么改——把整份库当 JSON 编辑，先校验（不写盘），确认没问题再保存。</p>
       <div class="hint" style="margin-top:var(--space-1)">当前文件：<code>{{ filename }}</code></div>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
 
-  <div class="kbdry-reader">先看会改成什么样，再决定存不存。校验不过就不让存。</div>
+  <div class="kbdry-reader">下面就是当前文件的全文。直接改它：点「先校验」只告诉你哪里写错了、会多几条少几条，文件一个字都不动；错了不许存，对了再点「确认写入」，存之前自动留一份备份。</div>
 
   <div class="kbdry-tabs">
     {% for item in tabs %}
@@ -101,7 +101,7 @@
   <div class="kbdry-flash error">当前文件读不出来：{{ current_error }}。你仍然可以在下面粘贴一份完整的 JSON 再校验。</div>
   {% endif %}
 
-  <div class="kbdry-section-title">当前整份 JSON（只读）</div>
+  <div class="kbdry-section-title">当前整份 JSON（下面是可改的草稿）</div>
   {% if current_items %}
   <pre class="kbdry-current">{{ current_json }}</pre>
   {# 这里原来又用 <ol> 把每条 JSON 原样列一遍：和上面的 <pre> 完全重复，
@@ -153,7 +153,7 @@
     {% if result.diff.deleted %}
     <div class="kbdry-ids">删除的 id：{{ result.diff.deleted|join('、') }}</div>
     {% endif %}
-    <div class="kbdry-note">这只是预演，文件还没有变。点上面的「确认写入」才会真正保存。</div>
+    <div class="kbdry-note">文件还没有变。点上面的「确认写入」才会真正保存。</div>
     {% else %}
     <div class="kbdry-result-title">❌ 不通过，未写入任何文件</div>
     <ul class="kbdry-errors">

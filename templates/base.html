@@ -103,7 +103,7 @@
       <a class="dev-tab{% if _p.startswith('/__dev/intel') %} active{% endif %}" href="{{ url_for('dev_intel_home') }}">行业动态</a>
       <a class="dev-tab{% if _p.startswith('/__dev/quality') %} active{% endif %}" href="{{ url_for('dev_quality_home') }}">出题质量</a>
       <a class="dev-tab{% if _p == '/__dev/kb' %} active{% endif %}" href="{{ url_for('dev_kb_home') }}">知识库</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/kb/dryrun') %} active{% endif %}" href="{{ url_for('dev_kb_dryrun') }}">预演</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/kb/dryrun') %} active{% endif %}" href="{{ url_for('dev_kb_dryrun') }}">整份编辑</a>
     </nav>
     {% if demo_mode %}
     {# 演示脊柱只在 --demo 出现：日常开发不需要「下一步」这种讲稿节奏。 #}
