@@ -140,6 +140,8 @@
             {% else %}<span class="fb-badge todo">未评估</span>{% endif %}
             {% if row.effort %}<span class="fb-badge plain">{{ row.effort }}</span>{% endif %}
             {% if row.score_gain %}<span class="fb-badge plain">{{ row.score_gain }}</span>{% endif %}
+            {# 来源徽标两栏都要有：只给 bug 加，建议里的"开发者自己提的"就看不出来了。 #}
+            {% if row.source == 'dev' %}<span class="fb-badge plain">开发者提交</span>{% endif %}
           {% elif not row.analyzed_at %}
             <span class="fb-badge todo">未分析</span>
           {% endif %}

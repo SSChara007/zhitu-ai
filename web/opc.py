@@ -1318,6 +1318,9 @@ def register(app, deps=None):
             facts=_demo_facts(),
         )
 
+    # 出题质量页：当前不暴露入口（导航与总览卡片都已移除），但功能保留——
+    # 直接访问 /__dev/quality 仍然可用，/__dev/quality/clear 也还在。
+    # 不删的原因：题目质量是后续方向，现在只是不想在演示里多一个页签。
     @app.route("/__dev/quality")
     def dev_quality_home():
         # 汇总现算：账本最多 500 行，聚合一次是微秒级，比维护缓存更不容易漂。

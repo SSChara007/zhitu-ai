@@ -99,7 +99,6 @@
       <a class="dev-tab{% if _p.startswith('/__dev/reports') %} active{% endif %}" href="{{ url_for('dev_reports_home') }}">报告</a>
       <span class="dev-nav-sep" aria-hidden="true"></span>
       <a class="dev-tab{% if _p.startswith('/__dev/intel') %} active{% endif %}" href="{{ url_for('dev_intel_home') }}">行业动态</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/quality') %} active{% endif %}" href="{{ url_for('dev_quality_home') }}">出题质量</a>
       <a class="dev-tab{% if _p == '/__dev/kb' %} active{% endif %}" href="{{ url_for('dev_kb_home') }}">知识库</a>
       <a class="dev-tab{% if _p.startswith('/__dev/kb/dryrun') %} active{% endif %}" href="{{ url_for('dev_kb_dryrun') }}">预编辑知识库</a>
     </nav>
