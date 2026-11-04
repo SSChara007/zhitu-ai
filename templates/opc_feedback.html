@@ -40,11 +40,19 @@
       <strong>只有判为「阻塞」且未结案的 bug 才会进每日工单</strong>。
     </p>
   </div>
-  <form action="{{ url_for('dev_feedback_analyze') }}" method="post" data-stream="1">
-    <button type="submit" class="btn success" data-loading="正在分析，约 10-25 秒…">
-      分析反馈{% if pending_total %}（{{ pending_total }}）{% endif %}
-    </button>
-  </form>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    {% if queueable_count %}
+    {# B：一键把判为「做」的建议排进工单；观望和不做不进来。 #}
+    <form action="{{ url_for('dev_feedback_queue_verdicts') }}" method="post" data-stream="1">
+      <button type="submit" class="btn secondary">把判为「做」的建议写进工单（{{ queueable_count }}）</button>
+    </form>
+    {% endif %}
+    <form action="{{ url_for('dev_feedback_analyze') }}" method="post" data-stream="1">
+      <button type="submit" class="btn success" data-loading="正在分析，约 10-25 秒…">
+        分析反馈{% if pending_total %}（{{ pending_total }}）{% endif %}
+      </button>
+    </form>
+  </div>
 </div>
 
 {% with messages = get_flashed_messages(with_categories=True) %}
@@ -60,6 +68,7 @@
   <div class="fb-stat"><b>{{ counts.idea_open }}</b><span>待处理建议</span></div>
   <div class="fb-stat"><b>{{ pending_total }}</b><span>待分析</span></div>
   <div class="fb-stat"><b>{{ counts.blocking }}</b><span>阻塞（会进工单）</span></div>
+  <div class="fb-stat"><b>{{ counts.queued }}</b><span>已写入工单</span></div>
 </div>
 
 <div class="fb-cols">
@@ -80,6 +89,16 @@
         {% if row.reason %}<div class="hint" style="margin-bottom:6px">判定依据：{{ row.reason }}</div>{% endif %}
         <div class="fb-detail">{{ row.detail }}</div>
         <div class="fb-actions">
+          {% if row.id in queued_ids %}
+          <span class="fb-badge done">已写入工单</span>
+          <form action="{{ url_for('dev_feedback_unqueue', item_id=row.id) }}" method="post" data-stream="1">
+            <button type="submit" class="btn secondary">移出工单</button>
+          </form>
+          {% else %}
+          <form action="{{ url_for('dev_feedback_queue', item_id=row.id) }}" method="post" data-stream="1">
+            <button type="submit" class="btn secondary">写进工单</button>
+          </form>
+          {% endif %}
           {% for st in statuses %}
           {% if st != row.status %}
           <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1">
@@ -123,6 +142,16 @@
         <div class="fb-detail">{{ row.detail }}</div>
         {% if row.verdict_why %}<div class="hint" style="margin-top:6px">结论理由：{{ row.verdict_why }}</div>{% endif %}
         <div class="fb-actions">
+          {% if row.id in queued_ids %}
+          <span class="fb-badge done">已写入工单</span>
+          <form action="{{ url_for('dev_feedback_unqueue', item_id=row.id) }}" method="post" data-stream="1">
+            <button type="submit" class="btn secondary">移出工单</button>
+          </form>
+          {% else %}
+          <form action="{{ url_for('dev_feedback_queue', item_id=row.id) }}" method="post" data-stream="1">
+            <button type="submit" class="btn secondary">写进工单</button>
+          </form>
+          {% endif %}
           {% for st in statuses %}
           {% if st != row.status %}
           <form action="{{ url_for('dev_feedback_status', item_id=row.id) }}" method="post" data-stream="1">

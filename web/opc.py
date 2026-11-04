@@ -1697,8 +1697,16 @@ def register(app, deps=None):
             "bug_open": sum(1 for x in bugs if x.get("status") in (feedback.STATUS_TODO, feedback.STATUS_CONFIRMED)),
             "idea_open": sum(1 for x in ideas if x.get("status") in (feedback.STATUS_TODO, feedback.STATUS_CONFIRMED)),
             "blocking": len(feedback.blocking_bugs()),
+            "queued": len(feedback.queued_items()),
         }
         pending = feedback.pending_analysis()
+        queued_ids = {row["id"] for row in feedback.queued_items()}
+        queueable = [
+            row for row in ideas
+            if row.get("verdict") == "做"
+            and not row.get("queued_at")
+            and row.get("status") in (feedback.STATUS_TODO, feedback.STATUS_CONFIRMED)
+        ]
         reports = _list_reports().get("suggestion") or []
         return render_template(
             "opc_feedback.html",
@@ -1708,6 +1716,8 @@ def register(app, deps=None):
             counts=counts,
             pending_total=len(pending),
             statuses=feedback.STATUSES,
+            queued_ids=queued_ids,
+            queueable_count=len(queueable),
             reports=reports,
             dev_mode=config.DEV_MODE,
         )
@@ -1722,6 +1732,52 @@ def register(app, deps=None):
             flash("没有这条记录，或状态不合法。", "err")
         else:
             flash("%s 已标为「%s」。" % (item_id, item["status"]), "ok")
+        return redirect(url_for("dev_feedback_home"))
+
+    @app.route("/__dev/feedback/<item_id>/queue", methods=["POST"])
+    def dev_feedback_queue(item_id):
+        """手动把一条反馈排进当日工单（bug 和建议都行）。"""
+        from store import feedback
+
+        item = feedback.queue_for_workplan(item_id)
+        if not item:
+            flash("没有这条记录。", "error")
+        else:
+            flash("%s 已写进工单：重跑一次流水线就会出现。" % item_id, "ok")
+        return redirect(url_for("dev_feedback_home"))
+
+    @app.route("/__dev/feedback/<item_id>/unqueue", methods=["POST"])
+    def dev_feedback_unqueue(item_id):
+        """移出工单：排错了要能反悔。"""
+        from store import feedback
+
+        item = feedback.unqueue(item_id)
+        if not item:
+            flash("没有这条记录。", "error")
+        else:
+            flash("%s 已移出工单。" % item_id, "ok")
+        return redirect(url_for("dev_feedback_home"))
+
+    @app.route("/__dev/feedback/queue-verdicts", methods=["POST"])
+    def dev_feedback_queue_verdicts():
+        """一键把「判为『做』」的建议写进工单。
+
+        只收 verdict == 做：观望和不做不该因为按了个按钮就进工单。
+        """
+        from store import feedback
+
+        targets = [
+            row for row in feedback.list_items(feedback.KIND_IDEA)
+            if row.get("verdict") == "做"
+            and not row.get("queued_at")
+            and row.get("status") in (feedback.STATUS_TODO, feedback.STATUS_CONFIRMED)
+        ]
+        for row in targets:
+            feedback.queue_for_workplan(row["id"])
+        if targets:
+            flash("已把 %d 条判为「做」的建议写进工单。" % len(targets), "ok")
+        else:
+            flash("没有判为「做」且未排入的建议。", "ok")
         return redirect(url_for("dev_feedback_home"))
 
     @app.route("/__dev/feedback/analyze", methods=["POST"])

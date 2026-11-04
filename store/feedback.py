@@ -150,6 +150,8 @@ def create(
         "reviewed_at": "",
         # 建议的结论：做 / 观望 / 不做。只写"已评估"等于没结论，
         # 收件箱里每条建议长得一样，没法排序。理由和成本一起存，方便当场决策。
+        # 手动「写进工单」：bug 与建议都可以被排进去（建议没有自动出口）。
+        "queued_at": "",
         "verdict": "",
         "verdict_why": "",
         "effort": "",
@@ -165,7 +167,8 @@ def update(item_id: str, **fields) -> dict | None:
     if not item:
         return None
     allowed = {"status", "severity", "reason", "analyzed_at", "reviewed_at",
-               "verdict", "verdict_why", "effort", "score_gain", "detail", "title"}
+               "queued_at", "verdict", "verdict_why", "effort", "score_gain",
+               "detail", "title"}
     for key, value in fields.items():
         if key in allowed and value is not None:
             item[key] = value
@@ -245,6 +248,29 @@ def mark_reviewed(
         effort=(effort or "")[:40],
         score_gain=(score_gain or "")[:40],
     )
+
+
+def queue_for_workplan(item_id: str) -> dict | None:
+    """手动把一条反馈排进当日工单。
+
+    为什么需要它：工单原本只收「已判阻塞的 bug」，建议没有任何自动出口。
+    但"要不要做这条建议"是人的判断，不该由检查器替你做——所以给一个明确动作。
+    """
+    return update(item_id, queued_at=time.strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def unqueue(item_id: str) -> dict | None:
+    """移出工单：排错了要能反悔，否则工单会被自己搞乱。"""
+    return update(item_id, queued_at="")
+
+
+def queued_items() -> list[dict]:
+    """已排进工单、且还没结案的条目（bug 与建议都算）。"""
+    return [
+        row for row in list_items()
+        if row.get("queued_at")
+        and row.get("status") in (STATUS_TODO, STATUS_CONFIRMED)
+    ]
 
 
 def blocking_bugs() -> list[dict]:
