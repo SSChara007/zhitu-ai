@@ -160,7 +160,7 @@
     <span>职途 AI · 本地运行 · 简历与 JD 正文会发送给你配置的 AI 服务 · <strong>AI 生成内容仅供参考，请人工复核</strong></span>
     <span style="margin-left:12px;opacity:.75">v{{ app_version }} · 端口 {{ app_port }}</span>
     {# 反馈入口放页脚：不打断主流程，但每一页都能找到。 #}
-    <a href="{{ url_for('feedback_page') }}" class="footer-feedback">用着不顺手？记一笔 →</a>
+    <a href="{{ url_for('feedback_page') }}?from={{ request.path }}" class="footer-feedback">请点这里提交问题以及宝贵建议，感谢您</a>
   </footer>
 
   <script>

@@ -39,7 +39,7 @@ def register(app, deps=None):
         return render_template(
             "feedback.html",
             mine=mine,
-            kinds=[("bug", "哪里出问题了"), ("idea", "我希望更好用")],
+            kinds=[("bug", "遇到问题"), ("idea", "改进建议")],
             app_version=config.APP_VERSION,
         )
 
@@ -49,7 +49,7 @@ def register(app, deps=None):
 
         kind = (request.form.get("kind") or "").strip()
         if kind not in feedback.KINDS:
-            return _flash_redirect("请先选这是「哪里出问题了」还是「我希望更好用」。", "feedback_page")
+            return _flash_redirect("请先选这是「遇到问题」还是「改进建议」。", "feedback_page")
 
         try:
             title, detail = feedback_rules.validate(

@@ -200,6 +200,14 @@ def check_feedback() -> dict:
             f"有 {len(blocking)} 条阻塞反馈会进工单，但没有待分析的样本",
             "想演示「分析反馈」的话，先在产品页提一条",
         )
+    # 池子里有记录、只是都处理完了，跟"空池子"是两回事：
+    # 前者说明链路跑通过，后者说明没东西可演示。原来的文案把两者说成一样。
+    total = len([row for row in feedback.list_items()])
+    if total:
+        return _ok(
+            "feedback", "反馈池",
+            f"池子里 {total} 条，都处理完了（没有待分析的）；想再演示一次就新提一条",
+        )
     return _warn(
         "feedback", "反馈池",
         "池子是空的：演示「反馈 → 分析 → 进工单」这条链路会没东西可点",

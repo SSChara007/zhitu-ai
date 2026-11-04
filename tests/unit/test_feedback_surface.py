@@ -110,6 +110,42 @@ class SubmitterSeesVerdictTest(_Base):
         self.assertNotIn("已判定为「", html)
 
 
+class SourcePageTest(_Base):
+    """自测时发现的真 bug：来源页被记成反馈页自己。"""
+
+    def test_footer_link_carries_current_path(self):
+        import app as m
+
+        html = m.app.test_client().get("/resume").get_data(as_text=True)
+        self.assertIn("/feedback?from=/resume", html)
+
+    def test_hidden_field_records_the_page(self):
+        import app as m
+        from store import feedback
+
+        c = m.app.test_client()
+        c.post("/feedback/submit", data={
+            "kind": "bug", "title": "来自报告页的问题", "detail": "点下一步没反应",
+            "page": "http://127.0.0.1:5000/interview",
+        })
+        self.assertEqual(feedback.list_items()[0]["page"], "http://127.0.0.1:5000/interview")
+
+
+class PrecheckWordingTest(_Base):
+    """池子里有记录、只是都处理完了，不能说成「池子是空的」。"""
+
+    def test_processed_pool_is_not_called_empty(self):
+        from services import demo_check
+        from store import feedback
+
+        row = feedback.create("bug", "老问题", "早就处理完了")
+        feedback.mark_analyzed(row["id"], "一般", "不影响")
+        item = [x for x in demo_check.run_all(verify_key=False)["items"] if x["key"] == "feedback"][0]
+        self.assertEqual(item["level"], "ok")
+        self.assertIn("都处理完了", item["detail"])
+        self.assertNotIn("池子是空的", item["detail"])
+
+
 class NoMarkdownStarsTest(_Base):
     def test_page_copy_has_no_literal_double_asterisk(self):
         """HTML 不渲染 Markdown：页面文案里不能出现 **粗体** 的星号。"""

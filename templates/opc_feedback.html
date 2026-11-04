@@ -29,7 +29,7 @@
 
 <div class="fb-head">
   <div>
-    <h2>用户反馈</h2>
+    <h2>反馈收件箱</h2>
   <p class="page-q">这一页回答：用户报了什么、哪些还没处理。</p>
     <p class="hint" style="margin: 4px 0 0">
       提交时不做判断。按「分析反馈」让模型判断每条的轻重，同时给建议出一份可行性报告；
@@ -52,15 +52,15 @@
 {% endwith %}
 
 <div class="fb-stats">
-  <div class="fb-stat"><b>{{ counts.bug_open }}</b><span>待处理问题</span></div>
+  <div class="fb-stat"><b>{{ counts.bug_open }}</b><span>待处理 bug</span></div>
   <div class="fb-stat"><b>{{ counts.idea_open }}</b><span>待处理建议</span></div>
   <div class="fb-stat"><b>{{ pending_total }}</b><span>待分析</span></div>
-  <div class="fb-stat"><b>{{ counts.blocking }}</b><span>严重到会进工单</span></div>
+  <div class="fb-stat"><b>{{ counts.blocking }}</b><span>阻塞（会进工单）</span></div>
 </div>
 
 <div class="fb-cols">
   <section>
-    <h3>用户报的问题</h3>
+    <h3>遇到问题（bug）</h3>
     {% if bugs %}
       {% for row in bugs %}
       <div class="fb-card {{ 'blocking' if row.severity == '阻塞' else 'general' if row.severity else '' }}">
@@ -88,12 +88,12 @@
       </div>
       {% endfor %}
     {% else %}
-      <p class="hint">还没有人报问题。产品页底部的「用着不顺手？记一笔 →」会进到这里。</p>
+      <p class="hint">还没有 bug。产品页底部的入口会进到这里。</p>
     {% endif %}
   </section>
 
   <section>
-    <h3>用户提的建议</h3>
+    <h3>改进建议</h3>
     {% if ideas %}
       {% for row in ideas %}
       <div class="fb-card general">
@@ -102,7 +102,11 @@
         </div>
         <div class="fb-meta">
           {{ row.id }} · {{ row.status }}
-          {% if not row.analyzed_at %}<span class="fb-badge todo">未分析</span>{% endif %}
+          {% if row.kind == 'idea' %}
+            {% if row.reviewed_at %}<span class="fb-badge done">已评估</span>{% else %}<span class="fb-badge todo">未评估</span>{% endif %}
+          {% elif not row.analyzed_at %}
+            <span class="fb-badge todo">未分析</span>
+          {% endif %}
           · {{ (row.created_at or '')[5:16] }}
         </div>
         <div class="fb-detail">{{ row.detail }}</div>
@@ -119,7 +123,7 @@
       </div>
       {% endfor %}
     {% else %}
-      <p class="hint">还没有人提建议。</p>
+      <p class="hint">还没有建议。产品页可以提「改进建议」。</p>
     {% endif %}
   </section>
 </div>
