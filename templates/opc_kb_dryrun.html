@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
 {% block scene_mode %}calm{% endblock %}
-{% block title %}按 JSON 整份改知识库{% endblock %}
+{% block title %}预编辑知识库{% endblock %}
 {% block content %}
 <style>
   /* 知识库预演：左边看当前文件，下边粘改动后的整份 JSON。
@@ -75,7 +75,7 @@
 <div class="card">
   <div class="kbdry-head">
     <div>
-      <h2>按 JSON 整份改知识库</h2>
+      <h2>预编辑知识库</h2>
   <p class="page-q">这一页回答：一次改很多条时怎么改——把整份库当 JSON 编辑，先校验（不写盘），确认没问题再保存。</p>
       <div class="hint" style="margin-top:var(--space-1)">当前文件：<code>{{ filename }}</code></div>
     </div>

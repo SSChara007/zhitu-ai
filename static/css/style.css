@@ -1640,7 +1640,9 @@ tr:hover td { background: rgba(255,255,255,.03); }
 }
 .dev-page .dev-tab {
   flex: 0 0 auto;
-  padding: 12px 14px 10px;
+  /* 11 个页签后，14px 的左右内边距会让整排超出 1366，右边被裁掉。
+     收紧到 10px，仍然比文字本身宽，点击目标不受影响。 */
+  padding: 12px 10px 10px;
   border-bottom: 2px solid transparent;  /* 预留高度，切换时不跳 */
   color: var(--text-muted);
   font-size: 14px;
@@ -2009,7 +2011,7 @@ tr:hover td { background: rgba(255,255,255,.03); }
   flex-wrap: wrap;   /* 分组后变长，窄屏要能换行 */
 }
 .dev-nav-group {
-  align-self: center; margin: 0 4px 0 8px; padding: 2px 8px;
+  align-self: center; margin: 0 2px 0 6px; padding: 2px 7px;
   white-space: nowrap;   /* 分组标签一旦换行，整排页签会被撑成两行 */
   border-radius: 999px; font-size: 11px; letter-spacing: .02em;
   color: var(--text-muted); background: rgba(255,255,255,.05);
