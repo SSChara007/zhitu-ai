@@ -10,6 +10,21 @@
     gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
   }
   .daily-head h2 { margin: 0; }
+  .daily-stale {
+    margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(251, 191, 36, .5); border-radius: var(--radius-md);
+    background: rgba(251, 191, 36, .10); color: #fcd34d;
+    font-size: var(--fs-sm); line-height: 1.8;
+  }
+  .daily-stale ul { margin: 6px 0 8px 1.1em; padding: 0; }
+  .daily-stale li { color: var(--text); }
+  .daily-howto {
+    margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4);
+    border: 1px dashed var(--border); border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03);
+  }
+  .daily-howto-title { font-weight: 700; margin-bottom: 6px; color: var(--primary-dark, #67e8f9); }
+  .daily-howto ol { margin: 0; padding-left: 1.2em; font-size: var(--fs-sm); line-height: 1.9; }
   .daily-reader {
     margin: var(--space-3) 0 var(--space-4);
     padding: var(--space-3) var(--space-4);
@@ -57,6 +72,32 @@
   </div>
 
   <div class="daily-reader">每条都能直接照着做：改哪个文件、怎么自己验证改好了</div>
+
+  {% if pending_queue %}
+  {# 排队不会自动重算工单：不说明的话，人会以为"我点了写进工单，怎么没进"。 #}
+  <div class="daily-stale">
+    <strong>有 {{ pending_queue|length }} 条已排入的反馈还没进这份工单</strong>
+    （这份生成于 {{ run.generated_at or '—' }}）。重新生成一次就会出现。
+    <ul>
+      {% for row in pending_queue %}<li>{{ row.title }}</li>{% endfor %}
+    </ul>
+    <form method="post" action="{{ url_for('dev_daily_run') }}">
+      <button type="submit" class="btn small">重新生成工单</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {# 怎么开工：这一页以前只给结论，没给"从哪下手"。 #}
+  <div class="daily-howto">
+    <div class="daily-howto-title">怎么开工</div>
+    <ol>
+      <li><strong>挑一条</strong>：P0 先做（用户走不下去的），P1 其次；同一优先级按表里的顺序。</li>
+      <li><strong>改</strong>：「改哪个文件」那列写的就是要动的地方；不确定就先只改一处。</li>
+      <li><strong>验证</strong>：把「怎么自己验证」里的命令原样跑一遍，跑过才算改完。</li>
+      <li><strong>收尾</strong>：来自用户反馈的条目，去「用户反馈」把那条标为「已修复」；
+          然后点上面的「立即重跑」，看它从这张表里消失。</li>
+    </ol>
+  </div>
 
   {% with messages = get_flashed_messages(with_categories=True) %}
     {% for category, message in messages %}

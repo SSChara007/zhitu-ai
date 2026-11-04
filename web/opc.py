@@ -722,6 +722,33 @@ def _pipeline_overview(status: dict | None = None) -> dict:
 
 
 # ---------- 任务看板（/__dev/tasks） ----------
+def _queued_not_in_run(run: dict) -> list[dict]:
+    """已经排进工单、但当前这份工单里还没有的反馈条目。
+
+    判定方式：工单条目在 files 列里写了来源编号（"用户反馈 B-xxx"），
+    拿已排队的编号去列表里找，找不到就是"排队了但还没重新生成"。
+    """
+    try:
+        from store import feedback
+
+        queued = feedback.queued_items()
+    except Exception:  # noqa: BLE001 —— 页面不能因为读不到反馈而挂
+        return []
+
+    texts = []
+    for item in (run or {}).get("merged") or []:
+        files = item.get("files")
+        if isinstance(files, list):
+            texts.append(" ".join(str(x) for x in files))
+        elif files:
+            texts.append(str(files))
+        texts.append(str(item.get("title") or ""))
+        texts.append(str(item.get("detail") or ""))
+    blob = " ".join(texts)
+
+    return [row for row in queued if row.get("id") and row["id"] not in blob]
+
+
 def _task_rows(limit: int = 20) -> list[dict]:
     """读 thinking 的任务快照，补上给人看的动作名与状态文案。"""
     rows = thinking.snapshot_tasks(limit=limit)
@@ -1428,12 +1455,16 @@ def register(app, deps=None):
     @app.route("/__dev/daily")
     def dev_daily_home():
         run = _current_daily()
+        # 排队不会自动重算工单：那份是上一次跑出来的。这里算出"已排入但这份单子里
+        # 还没有"的条目，页面上明说，并给一个重新生成的按钮——否则人会以为点了没生效。
+        pending_queue = _queued_not_in_run(run)
         return render_template(
             "opc_daily.html",
             title="每日工单",
             run=run,
             intel=run.get("intel"),
             deep=_current_deep(),
+            pending_queue=pending_queue,
             dev_mode=config.DEV_MODE,
         )
 
