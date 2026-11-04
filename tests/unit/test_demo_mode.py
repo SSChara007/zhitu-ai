@@ -309,7 +309,7 @@ class TestSnapshotPrivacy(unittest.TestCase):
 
 
 class TestDemoBanner(unittest.TestCase):
-    BANNER = "演示模式：采集与筛选使用快照数据；自查与工单是真实运行"
+    BANNER = "演示模式：抓取和筛选用的是预先存好的样例；自查与工单是真跑"
 
     def test_banner_and_title_only_in_demo_mode(self):
         client = app_module.app.test_client()

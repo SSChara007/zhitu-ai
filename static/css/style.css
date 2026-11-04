@@ -1994,3 +1994,31 @@ tr:hover td { background: rgba(255,255,255,.03); }
   margin-left: 6px; color: var(--primary-dark, #67e8f9); text-decoration: none;
   border-bottom: 1px dashed rgba(34, 211, 238, .5);
 }
+
+/* 每个开发者页顶部的一句话：先说清这一页回答什么问题，再看细节。 */
+.page-q {
+  display: block; width: 100%; box-sizing: border-box;
+  margin: 6px 0 var(--space-3); padding: 8px 12px;
+  border-left: 3px solid rgba(34, 211, 238, .55);
+  background: rgba(34, 211, 238, .06);
+  color: var(--text); font-size: 13.5px; line-height: 1.7;
+}
+
+/* 开发者端导航分组标签：比页签小一号、灰一档，只做分隔不求抢眼。 */
+.dev-nav {
+  flex-wrap: wrap;   /* 分组后变长，窄屏要能换行 */
+}
+.dev-nav-group {
+  align-self: center; margin: 0 6px 0 10px; padding: 2px 8px;
+  border-radius: 999px; font-size: 11.5px; letter-spacing: .02em;
+  color: var(--text-muted); background: rgba(255,255,255,.05);
+  border: 1px solid var(--border);
+}
+.dev-nav-group:first-child { margin-left: 0; }
+
+/* 页头两列布局里，左列默认会缩到文字宽度，「这一页回答」就变成一条窄条。
+   让左列吃掉剩余宽度，说明条才会跟着拉满。 */
+.opc-head > :first-child, .flow-head > :first-child, .tasks-head > :first-child,
+.fb-head > :first-child, .quality-head > :first-child, .reports-head > :first-child,
+.pipeline-head > :first-child { flex: 1 1 auto; min-width: 0; }
+/* page-q-head-stretch */

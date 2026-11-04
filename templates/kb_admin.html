@@ -36,9 +36,9 @@
     </div>
 
     <aside class="kb-preview">
-      <h3>🔎 真实检索命中预览</h3>
+      <h3>🔎 真实检索直接复用预览</h3>
       <p class="hint" id="kbSearchPrompt"></p>
-      <textarea id="kbSearchText" rows="4" placeholder="粘贴真实简历 / JD 片段，下方列出会命中的条目"></textarea>
+      <textarea id="kbSearchText" rows="4" placeholder="粘贴真实简历 / JD 片段，下方列出会直接复用的条目"></textarea>
       <div class="kb-sr" id="kbSearchResult">
         <div class="hint">输入文本后自动检索（300ms 防抖）。</div>
       </div>
@@ -73,7 +73,7 @@
 </div>
 
 <script>
-// 知识库管理：三库 tab + 列表 CRUD + 上移/下移 + 内联编辑浮层 + 检索命中预览。原生 JS，零外部框架。
+// 知识库管理：三库 tab + 列表 CRUD + 上移/下移 + 内联编辑浮层 + 检索直接复用预览。原生 JS，零外部框架。
 (function () {
   var KB = {{ kb|tojson }};
   var KB_API = "{{ kb_api_base }}";  // 知识库 API 前缀（/kb/api）
@@ -324,7 +324,7 @@
     });
   }
 
-  // ---------- 检索命中预览（防抖） ----------
+  // ---------- 检索直接复用预览（防抖） ----------
   var searchTimer = null;
   function initSearch() {
     $id('kbSearchText').addEventListener('input', function () {
@@ -344,7 +344,7 @@
           var arr = isJd ? (Array.isArray(items) ? (items[0] ? [items[0]] : []) : (items ? [items] : []))
                          : (Array.isArray(items) ? items : []);
           if (!arr.length) {
-            out.innerHTML = '<div class="hint">无命中（JD 库可能未匹配到任何品类）。</div>';
+            out.innerHTML = '<div class="hint">无直接复用（JD 库可能未匹配到任何品类）。</div>';
             return;
           }
           var h = [];
@@ -355,7 +355,7 @@
           } else {
             arr.forEach(function (it) {
               h.push('<div class="kb-sr-hit"><strong>' + esc(it.title || it.q || '') + '</strong>'
-                + (it.hits && it.hits.length ? ' <span class="kb-chip">命中：' + esc(it.hits.join('、')) + '</span>' : '')
+                + (it.hits && it.hits.length ? ' <span class="kb-chip">直接复用：' + esc(it.hits.join('、')) + '</span>' : '')
                 + (it.focus ? '<div class="kb-sr-sub">' + esc(it.focus) + '</div>' : '')
                 + '</div>');
             });

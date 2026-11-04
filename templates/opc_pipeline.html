@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
 {% block scene_mode %}calm{% endblock %}
-{% block title %}迭代流水线{% endblock %}
+{% block title %}每日自检流程{% endblock %}
 {% block content %}
 <style>
-  /* 迭代流水线页：SVG 由 services/viz.py 生成，这里只负责外框、状态条与轮询。
+  /* 每日自检流程页：SVG 由 services/viz.py 生成，这里只负责外框、状态条与轮询。
      颜色含义（绿/黄/红/灰）已经画在图例里，不在模板里重复一套。 */
   .pipe-head {
     display: flex; align-items: flex-start; justify-content: space-between;
@@ -92,7 +92,7 @@
   .pipe-graph.is-live .st-idle .pipe-state-dot + text { fill: #97a4bd; }
 
   /* 「在转」的观感：圆点呼吸。只改 opacity/transform，不触发布局抖动。
-     keyframes 定义在 static/css/style.css 的共享段：产品链路页也要用同一个
+     keyframes 定义在 static/css/style.css 的共享段：用户流程页也要用同一个
      动画，复制一份会让两页的节奏以后慢慢漂开。 */
   .pipe-node.st-running .pipe-state-dot {
     animation: pipe-breathe 1.1s ease-in-out infinite;
@@ -111,23 +111,24 @@
 <div class="card">
   <div class="pipe-head">
     <div>
-      <h2>迭代流水线</h2>
+      <h2>每日自检流程</h2>
+  <p class="page-q">这一页回答：它每天自动检查哪些东西，这一次查出几条问题。</p>
       <p class="hint" style="margin:6px 0 0">
         开发者每天走的一圈：先采集，再筛选和自查并行，最后一起汇成工单。
-        它不是用户产品链路，那条七步链在「产品链路」页。
+        它不是用户流程，那条七步链在「用户流程」页。
       </p>
     </div>
     <div class="pipe-head-links">
       {# data-stream="1"：跳过全局提交拦截器的「AI 正在分析中」转圈。
-   这是流水线运行，不是模型分析；进度已经由拓扑图和状态条自己表达了，
+   这是自检流程运行，不是模型分析；进度已经由拓扑图和状态条自己表达了，
    再叠一个转圈只会挡住按钮、并让人以为在等模型。 #}
 <form class="pipe-run-form" method="post" action="{{ url_for('dev_pipeline_run') }}"
       id="pipeRunForm" data-stream="1">
-        <button type="submit" class="btn" id="pipeRunBtn"{% if status.running %} disabled{% endif %}>{% if status.running %}运行中…{% else %}跑一次流水线{% endif %}</button>
+        <button type="submit" class="btn" id="pipeRunBtn"{% if status.running %} disabled{% endif %}>{% if status.running %}运行中…{% else %}跑一次自检流程{% endif %}</button>
       </form>
       {# 只在运行中出现：不能让人对着一个永远转的页面无从下手。 #}
       <button type="button" class="btn secondary" id="pipeCancelBtn"{% if not status.running %} hidden{% endif %}>取消</button>
-      <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">看产品链路 →</a>
+      <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">看用户流程 →</a>
       <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
     </div>
   </div>
@@ -148,7 +149,7 @@
   </div>
 
   {# 这句话是页面的读法说明：不先说并行，SVG 很容易被看成一条直线。 #}
-  <div class="pipe-reader">这条流水线是并行的：筛选和自查同时跑，结果一起交给工单。</div>
+  <div class="pipe-reader">这条自检流程是并行的：筛选和自查同时跑，结果一起交给工单。</div>
 
   <div class="pipe-graph{% if status.run_id %} is-live{% endif %}">{{ graph|safe }}</div>
 
@@ -220,7 +221,7 @@
   }
   function setRunningUi(isRunning) {
     btn.disabled = !!isRunning;
-    btn.textContent = isRunning ? '运行中…' : '跑一次流水线';
+    btn.textContent = isRunning ? '运行中…' : '跑一次自检流程';
     // 取消按钮只在运行中出现；恢复时保持可用，避免上一次点击把它永久禁用。
     if (cancelBtn) {
       cancelBtn.hidden = !isRunning;
@@ -323,7 +324,7 @@
       return;
     }
     // 结束时不整页重载：location.reload() 会闪一下白屏，投影上像断线。
-    // render() 已用最后一次快照更新节点、状态条和工单链接，这里只收尾。
+    // render() 已用最后一次运行结果更新节点、状态条和工单链接，这里只收尾。
     stopPolling();
     stopTicker();
   }
@@ -402,7 +403,7 @@
         })
         .then(function (data) {
           // 服务端已把运行中节点标 failed、running 置 false；这里立刻用同一份
-          // 快照渲染，避免等下一次轮询才停转。
+          // 预先存好的样例渲染，避免等下一次轮询才停转。
           render(data.status || { running: false });
           setRunningUi(false);
           stopPolling();

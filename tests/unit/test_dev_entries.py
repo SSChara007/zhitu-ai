@@ -62,7 +62,7 @@ class TasksEmptyStateTest(unittest.TestCase):
         html = _dev_pages(["/__dev/tasks"])["/__dev/tasks"]
         self.assertIn("现在没有进行中的任务", html)
         self.assertIn("去发起一次诊断", html)
-        self.assertIn("先看产品链路", html)
+        self.assertIn("先看用户流程", html)
 
 
 class CacheStatusUnitTest(unittest.TestCase):

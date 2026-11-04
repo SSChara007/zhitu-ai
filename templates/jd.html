@@ -9,7 +9,7 @@
 
 <div class="card">
   <h2>步骤 3 · 目标岗位 JD</h2>
-  <p class="hint">上传岗位 JD 文件（PDF / Word .docx）或从招聘网站复制职位描述（岗位职责 + 任职要求）粘贴到下方，AI 会对比你的简历给出匹配度分析。文件仅在你的电脑本机解析、处理完立即删除不落盘；解析后的 JD 正文会发送给你配置的 AI 服务做分析，未做脱敏。</p>
+  <p class="hint">上传岗位 JD 文件（PDF / Word .docx）或从招聘网站复制职位描述（岗位职责 + 任职要求）粘贴到下方，AI 会对比你的简历给出匹配度分析。文件仅在你的电脑本机解析、处理完立即删除不保存；解析后的 JD 正文会发送给你配置的 AI 服务做分析，未做脱敏。</p>
 
   <form action="{{ url_for('jd_match') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="match">
     <label for="jd_file">① 上传 JD 文件（PDF / Word .docx）</label>

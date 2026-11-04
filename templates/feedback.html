@@ -2,10 +2,10 @@
 {% block title %}反馈{% endblock %}
 {% block content %}
 <div class="card" style="max-width:760px;margin:0 auto">
-  <h2>反馈</h2>
+  <h2>问题与建议</h2>
   <p class="hint">
-    遇到问题，或者觉得哪里可以更好，都写在这里。
-    <strong>不需要留联系方式</strong>，也不用贴简历或回答原文——那些内容不会被接收。
+    用着不顺手、或者哪里可以更好，都写在这里。
+    <strong>不用留联系方式</strong>，也别贴简历或回答原文——那些内容不会被接收。
   </p>
 
   {% with messages = get_flashed_messages(with_categories=True) %}
@@ -26,11 +26,11 @@
       {% endfor %}
     </div>
 
-    <label for="fbTitle" class="fb-label">一句话说明</label>
+    <label for="fbTitle" class="fb-label">一句话说清是什么</label>
     <input type="text" id="fbTitle" name="title" maxlength="80"
            placeholder="例：上传 PDF 后一直停在「正在启动 AI 分析」">
 
-    <label for="fbDetail" class="fb-label">细节</label>
+    <label for="fbDetail" class="fb-label">再补充几句</label>
     <textarea id="fbDetail" name="detail" class="mono"
               placeholder="你在哪一步、点之前看到什么、点了之后看到什么、你期望是什么。八百字以内足够。"></textarea>
 
@@ -40,7 +40,7 @@
     </div>
   </form>
 
-  <h3 style="margin-top:var(--space-5)">我提交过的</h3>
+  <h3 style="margin-top:var(--space-5)">我提过的</h3>
   {% if mine %}
   <table style="width:100%">
     <tr><th style="width:120px">编号</th><th>内容</th><th style="width:110px">状态</th><th style="width:110px">提交时间</th></tr>
@@ -66,7 +66,7 @@
   </table>
   <p class="hint">状态含义：待处理 → 已确认 → 已修复；不修 / 重复表示这条不会被采纳。</p>
   {% else %}
-  <p class="hint">还没有提交过。上面提一条试试，编号只在你这个浏览器里能查到。</p>
+  <p class="hint">还没有提过。上面写一条试试，编号只在你这个浏览器里能查到。</p>
   {% endif %}
 </div>
 

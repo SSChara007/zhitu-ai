@@ -4,7 +4,7 @@
 {% block title %}任务看板{% endblock %}
 {% block content %}
 <style>
-  /* 任务看板：只读展示 thinking._TASKS 的快照。 */
+  /* 任务看板：只读展示 thinking._TASKS 的预先存好的样例。 */
   .tasks-head {
     display: flex; align-items: flex-start; justify-content: space-between;
     gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3);
@@ -40,6 +40,7 @@
   <div class="tasks-head">
     <div>
       <h2>任务看板</h2>
+  <p class="page-q">这一页回答：现在有没有正在跑的分析，跑到哪一步了。</p>
       <div class="hint" style="margin-top:var(--space-1)">按创建时间倒序，最多 20 条 · 10 分钟后自动清理</div>
     </div>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
@@ -82,7 +83,7 @@
     现在没有进行中的任务。发起一次诊断或面试，这里会显示它走到哪一步。
     <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap">
       <a class="btn secondary" href="{{ url_for('resume_page') }}">去发起一次诊断</a>
-      <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">先看产品链路 →</a>
+      <a class="btn secondary" href="{{ url_for('dev_flow_home') }}">先看用户流程 →</a>
     </div>
   </div>
   {% endif %}

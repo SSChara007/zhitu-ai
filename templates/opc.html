@@ -121,8 +121,9 @@
   <div class="opc-head">
     <div>
       <h2>开发者端</h2>
-      <p class="hint" style="margin:6px 0 0">这台机器现在跑得怎么样？哪里出过问题？</p>
-      <div class="opc-mode-line"><span class="opc-dot"></span>{% if demo_mode %}演示模式 · 采集/筛选走快照{% else %}开发者端 · 只在 --dev 启动时存在{% endif %}</div>
+  <p class="page-q">这一页回答：今天这台机器怎么样，我下一步该点哪里。</p>
+      
+      <div class="opc-mode-line"><span class="opc-dot"></span>{% if demo_mode %}演示模式 · 抓取和筛选用预先存好的样例{% else %}开发者端 · 只在 --dev 启动时存在{% endif %}</div>
     </div>
     <p class="hint" style="margin:0;max-width:360px">
       每次调用模型都会在这里留一行：做了什么、花了多久、成不成功。不记提示词、回答、简历或 JD 的任何内容。
@@ -144,7 +145,7 @@
     </div>
     <div class="opc-demo-first-actions">
       <a class="btn" href="{{ url_for('dev_daily_home') }}">去看工单 →</a>
-      <a class="btn secondary" href="{{ url_for('dev_pipeline_home') }}">跑一次流水线</a>
+      <a class="btn secondary" href="{{ url_for('dev_pipeline_home') }}">跑一次自检流程</a>
       <a class="btn secondary" href="{{ url_for('dev_precheck') }}">开演自检</a>
       <a class="btn secondary" href="{{ url_for('dev_demo_script') }}">演示脚本</a>
     </div>
@@ -156,18 +157,18 @@
   {% if feedback_pending %}
   <div class="opc-feedback-hint">
     <strong>{{ feedback_pending }}</strong> 条用户反馈等着分析（分析后才可能进工单）
-    <a href="{{ url_for('dev_feedback_home') }}">去收件箱 →</a>
+    <a href="{{ url_for('dev_feedback_home') }}">去用户反馈 →</a>
   </div>
   {% endif %}
 
-  {# 1. 三个数字卡：今日调用 / 缓存命中率 / 平均响应。
+  {# 1. 三个数字卡：今日调用 / 直接复用上次结果率 / 平均响应。
      先给结论再给检查项：观众第一眼该看到「转了多少」，而不是六行配置。
-     演示模式下这三个数来自快照，必须标出来——评委问"今天真调了 8 次？"，
+     演示模式下这三个数来自预先存好的样例，必须标出来——评委问"今天真调了 8 次？"，
      不能让他以为这是真跑出来的。 #}
   {% if demo_mode %}
   <div class="hint" style="margin:0 0 8px">
-    ⚠️ 下面三个数字与调用记录在演示模式下来自 <strong>快照</strong>（不是本次运行真实调用的），
-    日期已改写成今天。真实调用请看「产品链路」页——它读的是本次运行的运行账本。
+    ⚠️ 下面三个数字与调用记录在演示模式下来自<strong>预先存好的样例</strong>（我们叫它预先存好的样例；不是本次运行真实调用的），
+    日期已改写成今天。真实调用请看「用户流程」页——它读的是本次运行的运行记录。
   </div>
   {% endif %}
   <div class="opc-stats">
@@ -212,7 +213,7 @@
     </div>
     <div class="opc-entries">
     <a class="opc-entry" href="/__dev/pipeline">
-      <div class="opc-entry-title">迭代流水线</div>
+      <div class="opc-entry-title">每日自检流程</div>
       <div class="opc-entry-desc">点一下真跑，节点会从灰到黄到绿；筛选和自查是并行的。</div>
       {% if entries.pipeline %}<div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">{{ entries.pipeline }}</div>{% endif %}
     </a>
@@ -232,11 +233,11 @@
   <div class="opc-group">
     <div class="opc-group-head">
       <h3>观测</h3>
-      <span class="opc-group-note">这台机器现在怎么样：用户走到哪、谁卡住了、产物在哪</span>
+      <span class="opc-group-note">这台机器现在怎么样：用户走到哪、谁卡住了、生成的文件在哪</span>
     </div>
     <div class="opc-entries">
     <a class="opc-entry" href="/__dev/flow">
-      <div class="opc-entry-title">产品链路</div>
+      <div class="opc-entry-title">用户流程</div>
       <div class="opc-entry-desc">用户从上传到优化走的七步：每步今天用了几次、快不快、有没有出错。</div>
       {% if entries.flow %}<div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">{{ entries.flow }}</div>{% endif %}
     </a>
@@ -247,7 +248,7 @@
     </a>
     <a class="opc-entry" href="/__dev/reports">
       <div class="opc-entry-title">报告与工单</div>
-      <div class="opc-entry-desc">翻看每天生成的工单，以及旧流水线留下的历史报告原文。</div>
+      <div class="opc-entry-desc">翻看每天生成的工单，以及旧自检流程留下的历史报告原文。</div>
       {% if entries.reports %}<div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">{{ entries.reports }}</div>{% endif %}
     </a>
     </div>
@@ -271,13 +272,13 @@
     </a>
     <a class="opc-entry" href="/__dev/kb">
       <div class="opc-entry-title">知识库维护</div>
-      <div class="opc-entry-desc">保存前先检查有没有改坏，改坏就拒绝；自动留备份可回滚。</div>
+      <div class="opc-entry-desc">保存前先检查有没有改坏，改坏就拒绝；自动留备份可恢复到上一版。</div>
       {% if entries.kb %}<div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">{{ entries.kb }}</div>{% endif %}
     </a>
     <a class="opc-entry" href="/__dev/kb/dryrun">
       <div class="opc-entry-title">知识库预演</div>
       <div class="opc-entry-desc">改之前先试一遍：会多几条、少几条，确认再保存。</div>
-      <div class="opc-entry-tag" style="color:var(--color-hint)">改之前先试，不落盘</div>
+      <div class="opc-entry-tag" style="color:var(--color-hint)">改之前先试，不保存</div>
     </a>
     </div>
   </div>
@@ -291,14 +292,14 @@
     <div class="opc-entries">
       <a class="opc-entry" href="{{ url_for('dev_demo_script') }}">
         <div class="opc-entry-title">演示脚本</div>
-        <div class="opc-entry-desc">约 2 分钟的四步时间线：看工单 → 跑流水线 → 修掉 → 归零。照着念即可。</div>
+        <div class="opc-entry-desc">约 2 分钟的四步时间线：看工单 → 跑自检流程 → 修掉 → 归零。照着念即可。</div>
         <div class="opc-entry-tag" style="color:var(--warn-text)">演示模式专用</div>
       </a>
     </div>
   </div>
   {% endif %}
 
-  {# 4. 运行账本：失败行标红，缓存行标「命中」。
+  {# 4. 运行记录：失败行标红，缓存行标「直接复用」。
      默认只露最近 8 行，避免一屏全是日志；需要时再展开全部。 #}
   {% set ledger_initial = 8 %}
   <div class="opc-group">
@@ -325,7 +326,7 @@
             {% else %}<span class="badge red">失败</span>{% endif %}
           </td>
           <td>{{ r.error_kind or '—' }}</td>
-          <td>{% if r.cache_hit %}<span class="badge blue">命中</span>{% else %}—{% endif %}</td>
+          <td>{% if r.cache_hit %}<span class="badge blue">直接复用</span>{% else %}—{% endif %}</td>
           <td class="opc-note">{{ r.note or '' }}</td>
         </tr>
         {% endfor %}

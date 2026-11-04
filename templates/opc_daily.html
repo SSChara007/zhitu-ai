@@ -47,6 +47,7 @@
   <div class="daily-head">
     <div>
       <h2>今日待办</h2>
+  <p class="page-q">这一页回答：今天最该改的是哪几件事。</p>
       <div class="hint" style="margin-top:var(--space-1)">生成时间：{{ run.generated_at or '—' }}</div>
     </div>
     <p class="hint" style="margin:0;max-width:360px">
@@ -117,7 +118,7 @@
     <div class="daily-check {{ health_state }}">
       <div class="daily-check-title">
         {% if not health or health.error %}❌{% elif health['items'] %}⚠️{% else %}✅{% endif %}
-        单元测试 / 版本一致性 / 敏感信息 / 产物泄漏 / TODO / 工作区
+        单元测试 / 版本一致性 / 敏感信息 / 生成的文件泄漏 / TODO / 工作区
       </div>
       <div class="daily-check-meta">
         {% if not health %}

@@ -141,7 +141,7 @@ class TestFlow(OpcExtraTestCase):
         self.assertIn("平均 0.1 s", text)  # 诊断平均耗时（七列并排后用秒，保留一位小数）
         self.assertIn("今日 1 次", text)
         self.assertIn("失败 1", text)     # 匹配的失败次数
-        self.assertIn("数据来自今日运行账本，3 次调用", text)
+        self.assertIn("数据来自今日运行记录，3 次调用", text)
         # 上传简历不是模型调用，不能凭空显示成红/绿。
         self.assertIn("只在本机读取文件，不调用模型", html)
 
@@ -189,7 +189,7 @@ class TestReports(OpcExtraTestCase):
         self.assertIn("历史报告", html)
         self.assertIn("workplan_20261101.md", html)
         self.assertIn("opc_report_20260920.md", html)
-        self.assertIn("旧版流水线产物", html)
+        self.assertIn("旧版流程留下的文件", html)
         # 分组顺序：工单在前，旧报告在后。用 <h3> 定位，避免命中顶部说明文字。
         self.assertLess(html.index("workplan_20261101.md"), html.index("<h3>历史报告</h3>"))
         self.assertLess(html.index("<h3>历史报告</h3>"), html.index("opc_report_20260920.md"))

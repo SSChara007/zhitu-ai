@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
 {% block scene_mode %}calm{% endblock %}
-{% block title %}产品链路{% endblock %}
+{% block title %}用户流程{% endblock %}
 {% block content %}
 <style>
-  /* 流水线拓扑：纯 HTML+CSS，不引图表库。颜色复用全局 token：
+  /* 自检流程拓扑：纯 HTML+CSS，不引图表库。颜色复用全局 token：
      绿=今天有过成功，红=只有失败，灰=今天没调用。 */
   .flow-head {
     display: flex; align-items: flex-start; justify-content: space-between;
@@ -49,7 +49,7 @@
   .flow-node.bad { border-top-color: #ef4444; }
   .flow-node.idle { border-top-color: var(--text-muted); opacity: .82; }
   /* 进行中（thinking 里有 running 任务）：蓝色顶边 + 圆点呼吸。
-     和迭代流水线的运行中节点同一套语言；keyframes 复用 style.css 里的
+     和每日自检流程的运行中节点同一套语言；keyframes 复用 style.css 里的
      pipe-breathe，不在本页复制第二份。 */
   .flow-node.is-active { border-top-color: #38bdf8; }
   .flow-node.is-active .flow-dot {
@@ -87,7 +87,7 @@
     color: var(--text-muted);
   }
   /* 未归类调用是一行“需要处理”的提示，不是错误：用琥珀色和主链路区分，
-     但不做成大红块——它表示账本里有动作没映射，不代表这次调用失败。 */
+     但不做成大红块——它表示记录里有动作没映射，不代表这次调用失败。 */
   .flow-unmapped {
     margin-top: var(--space-2);
     padding: var(--space-2) var(--space-3);
@@ -107,8 +107,9 @@
 <div class="card">
   <div class="flow-head">
     <div>
-      <h2>产品链路</h2>
-      <div class="hint" style="margin-top:var(--space-1)">用户走的七步 · 今天的账本：{{ overview.today }}</div>
+      <h2>用户流程</h2>
+  <p class="page-q">这一页回答：用户从上传到拿到报告，每一步今天用了几次、有没有出错。</p>
+      <div class="hint" style="margin-top:var(--space-1)">用户走的七步 · 今天的记录：{{ overview.today }}</div>
       {# 无 JS 时这行只有服务端渲染的时间，但「立即刷新」始终可用；有 JS 时
          每轮轮询会把它换成接口返回的 generated_at。 #}
       <div class="hint" style="margin-top:var(--space-1)">
@@ -124,7 +125,7 @@
   {# 空态始终留在 DOM 里，由轮询就地显隐；否则第一次有调用后它不会自己消失。 #}
   <div class="flow-empty" data-role="empty"{% if overview.has_rows %} hidden{% endif %}>今天还没有调用记录。用一次诊断或面试，这里就会亮起来。</div>
 
-  {# 无论有没有数据都画完整 7 个节点：空账本时至少能看清产品链长什么样。 #}
+  {# 无论有没有数据都画完整 7 个节点：空记录时至少能看清产品链长什么样。 #}
   <div class="flow-chain">
     {% for node in overview.nodes %}
 
@@ -132,8 +133,8 @@
       <div class="flow-node {{ node.level }}{% if node.key in overview.active %} is-active{% endif %}" data-flow-node="{{ node.key }}">
         <div class="flow-node-label"><span class="flow-dot"></span>{{ node.label }}</div>
         {% if node.action_label %}
-        {# 「账本动作：简历诊断」这类说明占一整行，七列并排时放不下；挪到悬停提示里。 #}
-        <div class="flow-node-alias" title="账本动作：{{ node.action_label }}">{{ node.action_label }}</div>
+        {# 「记录动作：简历诊断」这类说明占一整行，七列并排时放不下；挪到悬停提示里。 #}
+        <div class="flow-node-alias" title="记录动作：{{ node.action_label }}">{{ node.action_label }}</div>
         {% endif %}
         <div class="flow-node-stat">今日 <span data-role="calls">{{ node.calls }}</span> 次</div>
         <div class="flow-node-sub">
@@ -145,7 +146,7 @@
     {% endfor %}
   </div>
 
-  <div class="flow-foot">数据来自今日运行账本，<span data-role="total">{{ overview.total_calls }}</span> 次调用</div>
+  <div class="flow-foot">数据来自今日运行记录，<span data-role="total">{{ overview.total_calls }}</span> 次调用</div>
 
   {# 未归类调用必须可见：它说明有模型调用没被映射到任何产品环节，
      静默丢掉会让用户误以为“流程没跑”或“统计坏了”。 #}
@@ -155,8 +156,8 @@
 </div>
 
 <script>
-  /* 产品链路自动刷新。
-     用「上一轮结束后再 setTimeout」而不是 setInterval：模型调用落账本有延迟，
+  /* 用户流程自动刷新。
+     用「上一轮结束后再 setTimeout」而不是 setInterval：模型调用落记录有延迟，
      固定间隔可能在上一个请求还没回来时再发一个，造成重复请求和响应乱序。
      所有更新都走“值没变就不写 DOM”，避免每 3 秒触发一次无意义的样式重算，
      也保证不整页刷新、不改变滚动位置。 */
@@ -180,7 +181,7 @@
     function levelOf(calls, failed) {
       if (!calls) return 'idle';
       /* 与后端同口径：有成功就是绿；一次成功都没有且有失败才是红。
-         缓存命中行也计入 calls，但同样计入成功，所以 calls - failed > 0 即绿。 */
+         直接复用上次结果行也计入 calls，但同样计入成功，所以 calls - failed > 0 即绿。 */
       return calls > failed ? 'ok' : 'bad';
     }
     function formatAvg(avg) {
@@ -216,7 +217,7 @@
               setHidden(note, true);
             }
           } else if (node.querySelector('.flow-node-alias')) {
-            /* 跨过零点或账本被裁剪后，数字会从有到无：映射节点恢复空态说明。
+            /* 跨过零点或记录被裁剪后，数字会从有到无：映射节点恢复空态说明。
                上传节点没有 action_label，保留「只在本机读取文件」的静态说明。 */
             setText(note, '今天还没用到');
             setHidden(note, false);
@@ -279,7 +280,7 @@
         if (timer !== null) { clearTimeout(timer); timer = null; }
         return;
       }
-      /* 回到前台：清掉可能已过期的定时器，立刻拉一次最新账本。 */
+      /* 回到前台：清掉可能已过期的定时器，立刻拉一次最新记录。 */
       if (timer !== null) { clearTimeout(timer); timer = null; }
       poll();
     });

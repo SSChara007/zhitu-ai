@@ -108,14 +108,14 @@ class DevPagesInDemoModeTest(unittest.TestCase):
 
     def test_kpi_labelled_as_snapshot(self):
         html = self.pages["/__dev"]
-        self.assertIn("来自 <strong>快照</strong>", html)
+        self.assertIn("预先存好的样例", html)
         self.assertIn("不是本次运行真实调用的", html)
 
     def test_demo_first_block(self):
         html = self.pages["/__dev"]
         self.assertIn("今天它自己查出来的", html)
         self.assertIn("条待办", html)
-        for label in ("去看工单", "跑一次流水线", "开演自检", "演示脚本"):
+        for label in ("去看工单", "跑一次自检流程", "开演自检", "演示脚本"):
             self.assertIn(label, html)
 
 

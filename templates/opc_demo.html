@@ -60,11 +60,11 @@
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
 
-  {# 上场前先过一遍自检：现场最容易出事的不是讲稿，是 Key 失效/快照缺失/端口不对。 #}
+  {# 上场前先过一遍自检：现场最容易出事的不是讲稿，是 Key 失效/预先存好的样例缺失/端口不对。 #}
   <div class="demo-reader" style="border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.08);color:#fca5a5">
     上台前先点一次
     <a href="{{ url_for('dev_precheck') }}" style="color:#fff;text-decoration:underline">开演自检</a>
-    ——Key 能不能通、快照在不在、端口对不对，30 秒查完。全绿再开始。
+    ——Key 能不能通、预先存好的样例在不在、端口对不对，30 秒查完。全绿再开始。
   </div>
   <div class="demo-reader">
     全程约 2 分钟，不需要联网。按顺序点按钮；每一步只有一句要说的话，照着念即可。
@@ -81,7 +81,7 @@
     <div class="demo-step">
       <div class="demo-time">第 2 步（0:30）</div>
       <div class="demo-step-title">跑一圈：采集 → 筛选 ∥ 自查 → 工单</div>
-      <div class="demo-say">“注意筛选和自查是并行的，两条线最后汇到工单。采集用快照保证现场稳定，自查和工单是真跑的。”</div>
+      <div class="demo-say">“注意筛选和自查是并行的，两条线最后汇到工单。采集用预先存好的样例保证现场稳定，自查和工单是真跑的。”</div>
       <a class="btn" href="{{ url_for('dev_pipeline_home') }}">跳到 /__dev/pipeline</a>
     </div>
 
@@ -111,9 +111,9 @@
       <div class="demo-step-title">这个循环已经转了一个月</div>
       <div class="demo-say">“不是摆样子：从 335 条测试涨到
         {{ facts.cases if facts and facts.cases else '（当次实际值）' }} 条{% if facts and facts.commits %}，
-        {{ facts.commits }} 次提交{% endif %}，都是这个闭环转出来的。”</div>
+        {{ facts.commits }} 次提交{% endif %}，都是这个完整循环转出来的。”</div>
       <div class="demo-say" style="color:var(--color-hint)">
-        数字口径：335 是 8 步架构重构完成时的测试基线（起点不是项目第一天）。
+        数字口径：335 是 8 步架构重构完成时的测试对照基准（起点不是项目第一天）。
         其余数字由本页现算（读 tests/unit 与 git），不要背旧数字：
         这份台词以前把数字写死在模板里，早就过期了，所以改成现算。
       </div>

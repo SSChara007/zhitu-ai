@@ -9,11 +9,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body data-scene="{% block scene_mode %}full{% endblock %}"{% if is_dev_page %} class="dev-page"{% endif %}>
-  {# 演示横幅：固定在控制台所有页面顶部。文案把「哪些是快照、哪些是真跑」
+  {# 演示横幅：固定在控制台所有页面顶部。文案把「哪些是预先存好的样例、哪些是真跑」
      一次说清，避免观众把真实自查/工单也当成提前准备好的录像。 #}
   {% if demo_mode and is_dev_page %}
   <div class="demo-banner" role="status">
-    演示模式：采集与筛选使用快照数据；自查与工单是真实运行
+    演示模式：抓取和筛选用的是预先存好的样例；自查与工单是真跑
   </div>
   {% endif %}
   <!-- 深空科技感背景层：渐变底 + 发光网格 + 缓慢飘落星点（纯 CSS/内联，零外部依赖） -->
@@ -29,7 +29,7 @@
        以前这句写的是"不存储你的数据"，但本机确实会写 history.json（勾选保存时
        存问题与回答原文）和分数轨迹——话说满了，评委一问就要改口。
        现在按"默认怎样 / 你主动保存了什么 / 发给了谁"分开说。 #}
-    <span class="notice-summary">默认不落盘 · 正文会发给你的 AI 服务 · AI 内容仅供参考</span>
+    <span class="notice-summary">默认不保存 · 正文会发给你的 AI 服务 · AI 内容仅供参考</span>
     <span class="notice-more">
       <button type="button" class="notice-toggle" id="noticeToggle" aria-expanded="false" aria-controls="noticeMore">
         展开说明
@@ -37,7 +37,7 @@
     </span>
     <div class="notice-more-body" id="noticeMore" hidden><div class="notice-more-inner">
       <p><strong>发送给谁</strong>：简历与 JD 正文会发送给你配置的 AI 服务做分析（DeepSeek 官网 / 硅基流动 / 你指定的其它平台），未做脱敏。</p>
-      <p><strong>默认存哪</strong>：不落盘，只在本次运行的内存里；关掉浏览器或退出程序就会清空。</p>
+      <p><strong>默认存哪</strong>：不保存，只在本次运行的内存里；关掉浏览器或退出程序就会清空。</p>
       <p><strong>什么会留在本机</strong>：面试报告页勾选「保存到本机」后，问题与你的回答原文会存进本机文件，方便之后回看自己的回答；分数轨迹只记录分数和时间，不含正文。两份记录都可以随时一键清空。</p>
       <p><strong>关于生成内容</strong>：AI 输出仅供参考，请人工复核后再用于投递。</p>
     </div></div>
@@ -88,14 +88,19 @@
      导航盖住或留出一条缝。外壳 sticky 也让顶栏在两排磁贴下不必重复吸顶。 #}
   <div class="dev-chrome">
     <nav class="dev-nav" aria-label="开发者端导航">
-      <a class="dev-tab{% if _p == '/__dev' %} active{% endif %}" href="{{ url_for('dev_opc_home') }}">总览</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/flow') %} active{% endif %}" href="{{ url_for('dev_flow_home') }}">产品链路</a>
+      {# 11 个页签平铺时，评委分不清「用户流程」（用户走的）和「自检流程」（程序自己跑的）。
+         按"用途"分三组，每组一个口语标题，扫一眼就知道这一栏是干嘛的。 #}
+      <span class="dev-nav-group">用户用得怎么样</span>
+      <a class="dev-tab{% if _p.startswith('/__dev/flow') %} active{% endif %}" href="{{ url_for('dev_flow_home') }}">用户流程</a>
       <a class="dev-tab{% if _p.startswith('/__dev/tasks') %} active{% endif %}" href="{{ url_for('dev_tasks_home') }}">任务</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/reports') %} active{% endif %}" href="{{ url_for('dev_reports_home') }}">报告</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">流水线</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">用户反馈</a>
+      <span class="dev-nav-group">它自己做了什么</span>
+      <a class="dev-tab{% if _p == '/__dev' %} active{% endif %}" href="{{ url_for('dev_opc_home') }}">总览</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">自检流程</a>
       <a class="dev-tab{% if _p.startswith('/__dev/daily') %} active{% endif %}" href="{{ url_for('dev_daily_home') }}">每日工单</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/reports') %} active{% endif %}" href="{{ url_for('dev_reports_home') }}">报告</a>
+      <span class="dev-nav-group">内容与质量</span>
       <a class="dev-tab{% if _p.startswith('/__dev/intel') %} active{% endif %}" href="{{ url_for('dev_intel_home') }}">行业动态</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">反馈收件箱</a>
       <a class="dev-tab{% if _p.startswith('/__dev/quality') %} active{% endif %}" href="{{ url_for('dev_quality_home') }}">出题质量</a>
       <a class="dev-tab{% if _p == '/__dev/kb' %} active{% endif %}" href="{{ url_for('dev_kb_home') }}">知识库</a>
       <a class="dev-tab{% if _p.startswith('/__dev/kb/dryrun') %} active{% endif %}" href="{{ url_for('dev_kb_dryrun') }}">预演</a>
@@ -104,7 +109,7 @@
     {# 演示脊柱只在 --demo 出现：日常开发不需要「下一步」这种讲稿节奏。 #}
     <div class="dev-spine">
       <div class="dev-spine-steps">
-        {% for n, label in [(1, '看工单'), (2, '跑流水线'), (3, '修掉它'), (4, '看归零')] %}
+        {% for n, label in [(1, '看工单'), (2, '跑自检流程'), (3, '修掉它'), (4, '看归零')] %}
         <a class="dev-step{% if _step == n %} active{% endif %}"
            href="{{ _spine_links[n] }}"{% if _step == n %} aria-current="step"{% endif %}>
           <span class="dev-step-dot">{{ n }}</span>{{ label }}
@@ -155,7 +160,7 @@
     <span>职途 AI · 本地运行 · 简历与 JD 正文会发送给你配置的 AI 服务 · <strong>AI 生成内容仅供参考，请人工复核</strong></span>
     <span style="margin-left:12px;opacity:.75">v{{ app_version }} · 端口 {{ app_port }}</span>
     {# 反馈入口放页脚：不打断主流程，但每一页都能找到。 #}
-    <a href="{{ url_for('feedback_page') }}" class="footer-feedback">遇到问题？提一条 →</a>
+    <a href="{{ url_for('feedback_page') }}" class="footer-feedback">用着不顺手？记一笔 →</a>
   </footer>
 
   <script>
@@ -300,14 +305,14 @@
       var busy = false;      // 是否正在播放（一次只播一条；串行）
       var seenStage = -1;    // 已入队的最大 stage 下标（同 stage 不重复入队）
       var doneScheduled = false;
-      var cachedFlagShown = false;  // 「缓存命中」提示行只在首轮轮询显示一次（同 sid 切换动作不重复）
+      var cachedFlagShown = false;  // 「直接复用上次结果」提示行只在首轮轮询显示一次（同 sid 切换动作不重复）
       // 每条打完后的停顿：600ms 是「看得出分段」与「不白等」的平衡点。
       // 模型本身要 3–10 秒，四个阶段若各停 1.2s，等于额外 5 秒纯 UI 等待；
       // 模型越快，这段固定停顿越显得产品慢，因此砍半，打字速度（40ms/2 字）不动。
       var PAUSE = 600;
 
       // 启动看门狗：POST /api/analyze 正常 0.1 秒就返回 task_id。
-      // 25 秒还没回来，多半是上一个重活（完整自检 / 流水线）还占着资源，
+      // 25 秒还没回来，多半是上一个重活（完整自检 / 自检流程）还占着资源，
       // 绝不能就这么让按钮停在"正在启动…"上——那看起来和死机一样。
       var started = false;
       var startupWatchdog = setTimeout(function () {
@@ -320,7 +325,7 @@
         stuck.className = 'thinking-line error';
         stuck.innerHTML =
           '<strong>⚠️ 启动超时</strong> — 25 秒没有响应。' +
-          '可能上一个任务（完整自检 / 流水线）还在跑，等它结束再点一次；' +
+          '可能上一个任务（完整自检 / 自检流程）还在跑，等它结束再点一次；' +
           '<a href="#" id="retrySamePage" style="color:inherit;text-decoration:underline">重新加载本页</a>';
         sink.appendChild(stuck);
         var link = stuck.querySelector('#retrySamePage');
@@ -396,10 +401,10 @@
                 var steps = t.steps || [];
                 var stepsTop = steps.length - 1;
                 if (steps.length && !panel._stepTotal) panel._stepTotal = steps.length; // E4：缓存阶段总数供进度条用
-                // 命中缓存：第一行直接显示「缓存命中，未调用模型」
+                // 直接复用缓存：第一行直接显示「直接复用上次结果，未调用模型」
                 if (t.cached && !cachedFlagShown) {
                   cachedFlagShown = true;
-                  queue.push({ text: '⚡ 缓存命中，未调用模型' });
+                  queue.push({ text: '⚡ 直接复用上次结果，未调用模型' });
                 }
                 // 入队所有新出现的阶段（从 seenStage+1 起）；不因轮询清空已有行
                 var cur = t.step_index != null ? Math.min(t.step_index, stepsTop) : 0;
@@ -431,7 +436,7 @@
       // 打完一句话后若下阶段还没来，显示脉冲点 + 文案，让等待「有进展感」。
       function showIdle(txt) {
         if (linesSink.querySelector('.thinking-idle')) return; // 已存在则不重复
-        if (!txt) txt = cachedFlagShown ? '正在整理结果…' : '我还在处理，请稍候…'; // 缓存命中场景不误导
+        if (!txt) txt = cachedFlagShown ? '正在整理结果…' : '我还在处理，请稍候…'; // 直接复用上次结果场景不误导
         var idle = document.createElement('div');
         idle.className = 'thinking-idle';
         idle.innerHTML = '<span class="pulse-dot"></span><span class="pulse-dot"></span>' +

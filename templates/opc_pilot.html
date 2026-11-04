@@ -145,7 +145,7 @@
   <div class="pilot-section">
     <div class="pilot-sec-head">
       <h3>导入别人的数据</h3>
-      <span class="hint">同一份文件导入两次，不会重复计数（用文件指纹判断）</span>
+      <span class="hint">同一份文件导入两次，不会重复计数（用文件内容内容指纹（用来认出重复）判断）</span>
     </div>
     <form class="pilot-import-row" action="{{ url_for('dev_pilot_import') }}"
           method="post" enctype="multipart/form-data">
