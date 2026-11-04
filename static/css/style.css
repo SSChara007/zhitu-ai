@@ -2009,8 +2009,9 @@ tr:hover td { background: rgba(255,255,255,.03); }
   flex-wrap: wrap;   /* 分组后变长，窄屏要能换行 */
 }
 .dev-nav-group {
-  align-self: center; margin: 0 6px 0 10px; padding: 2px 8px;
-  border-radius: 999px; font-size: 11.5px; letter-spacing: .02em;
+  align-self: center; margin: 0 4px 0 8px; padding: 2px 8px;
+  white-space: nowrap;   /* 分组标签一旦换行，整排页签会被撑成两行 */
+  border-radius: 999px; font-size: 11px; letter-spacing: .02em;
   color: var(--text-muted); background: rgba(255,255,255,.05);
   border: 1px solid var(--border);
 }
