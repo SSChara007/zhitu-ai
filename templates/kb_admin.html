@@ -1,9 +1,11 @@
 {% extends "base.html" %}
-{% block title %}知识库管理{% endblock %}
+{% block title %}我的知识库{% endblock %}
 {% block content %}
 <div class="card" style="max-width:960px">
-  <h2>📚 知识库管理 <span class="kb-sub">（求职知识库 · 就地写回 knowledge_base/*.json）</span></h2>
-  <p class="hint">三库均在 <code>knowledge_base/</code> 下的 JSON 中维护；<code>kb.py</code> 每次读取磁盘，因此这里保存后立即生效，无需重启、无需改动检索代码。
+  <h2>📚 我的知识库 <span class="kb-sub">（它凭什么这么判断）</span></h2>
+  <p class="hint">
+    诊断里说的"缺量化"、面试题为什么问这个，用的都是下面这些条目。
+    你可以查、也可以改——<strong>改完立即影响 AI 的判断</strong>，改坏了点「恢复默认」就回到出厂状态。
   </p>
   {% if kb_error %}
   {# 读不出来和"库是空的"在界面上长得一模一样，必须显式区分：
@@ -17,6 +19,15 @@
   <p style="margin:0 0 var(--space-3)">
     <a class="btn secondary" href="{{ url_for('index') }}">← 返回首页</a>
   </p>
+  {# 这一页以前没有 flash 区：导航栏、保存、恢复默认这些动作成功了也不显示结果。
+     用户点完只会以为"没反应"。 #}
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% if messages %}
+      {% for category, message in messages %}
+      <div class="{{ 'ok-box' if category == 'ok' else 'err-box' }}" style="margin:0 0 var(--space-3)">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
 
   <div class="kb-tabs" id="kbTabs">
     {% for key in kb.order %}
@@ -30,6 +41,11 @@
       <div class="kb-toolbar">
         <button class="btn" id="kbAddBtn">＋ 新增</button>
         <button class="btn secondary" id="kbReloadBtn">刷新</button>
+        {# 改坏了要有出路：打包版读的是本机副本，删掉它才回到内置版本。 #}
+        <form method="post" action="{{ url_for('_kb_user_reset') }}" data-stream="1" style="display:inline"
+              onsubmit="return confirm('把所有知识库恢复成默认版本？\n\n你改过的条目会被删除，AI 的判断会回到出厂状态。');">
+          <button type="submit" class="btn secondary">恢复默认</button>
+        </form>
       </div>
       <div class="err-box kb-msg" id="kbMsg" hidden></div>
       <div class="kb-list" id="kbList">加载中…</div>
@@ -120,9 +136,7 @@
       document.querySelectorAll('.kb-tab').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-lib') === currentLib);
       });
-      var fn = KB.filenames[currentLib];
-      $id('kbFileHint').textContent = '当前文件：knowledge_base/' + fn;
-      $id('kbSearchPrompt').textContent = '检索提示：' + (KB.searchPrompts[currentLib] || '');
+                $id('kbSearchPrompt').textContent = '检索提示：' + (KB.searchPrompts[currentLib] || '');
       $id('kbSearchText').value = '';
       $id('kbSearchResult').innerHTML = '<div class="hint">输入文本后自动检索。</div>';
       loadList();

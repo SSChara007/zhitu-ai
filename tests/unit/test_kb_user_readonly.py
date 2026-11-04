@@ -1,19 +1,21 @@
 # -*- coding: utf-8 -*-
-"""回归：用户端知识库只能是「查」，不能是「改」。
+"""回归：用户端知识库可以改，也必须能退回去。
 
-背景：knowledge_base 是 AI 判断依据本身，不是展示层。
-用户端页面如果允许编辑，改掉的直接是产品行为，而且用户没有能力判断
-某条规则该不该删。所以：
-1. 页面只留检索预览：不出现文件路径、ID 字段、增删改按钮；
-2. 接口层把写操作关掉（403），不能只靠界面不画按钮；
-3. 读接口仍然可用，命中结果能拿到。
+（这个文件的前身断言的是"用户端只读"。作者决定让用户也能编辑——条目本身是
+AI 的判断依据，用户有权修正；风险用「恢复默认」兜底，而不是靠不给改。）
+
+现在锁住的是：
+1. 用户端能新增（接口不挡）；
+2. 用户端不出现开发者话术（文件路径、kb.py、JSON 文件名）；
+3. 用户端有「恢复默认」按钮，点下去有可读结果（不是点了没反应）；
+4. 开发者端也有「恢复默认」。
 """
-import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -23,9 +25,9 @@ class _Base(unittest.TestCase):
     def setUp(self):
         self._old = os.environ.get("ZT_DATA_DIR")
         self._old_dev = os.environ.get("ZT_DEV")
-        self.tmp = tempfile.mkdtemp(prefix="zhitu_kbsep_")
+        self.tmp = tempfile.mkdtemp(prefix="zhitu_kbuser_")
         os.environ["ZT_DATA_DIR"] = self.tmp
-        os.environ.pop("ZT_DEV", None)   # 普通用户视角
+        os.environ.pop("ZT_DEV", None)
 
     def tearDown(self):
         for key, old in (("ZT_DATA_DIR", self._old), ("ZT_DEV", self._old_dev)):
@@ -35,66 +37,73 @@ class _Base(unittest.TestCase):
                 os.environ[key] = old
 
 
-class UserPageIsReadOnlyTest(_Base):
-    def _html(self) -> str:
+class UserCanEditTest(_Base):
+    def test_write_api_is_open(self):
         import app as m
 
-        return m.app.test_client().get("/kb").get_data(as_text=True)
+        c = m.app.test_client()
+        # 页面 JS 用 JSON 发请求（_kb_handle 读 request.get_json）
+        r = c.post("/kb/api/pitfalls/add", json={
+            "title": "测试硬伤条目", "keywords": "测试", "advice": "改掉",
+        })
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue((r.get_json() or {}).get("ok"), "用户端应该能新增")
 
-    def test_no_editor_furniture(self):
-        html = self._html()
-        # 注意别用裸 ".json" 做断言：页面里的 r.json() 是 JS 的响应解析，不是文件路径。
-        for junk in ("知识库管理", "knowledge_base/", "seed_resume_pitfalls",
-                     "＋ 新增", "当前文件", "上移", "下移"):
+    def test_no_developer_jargon(self):
+        import app as m
+
+        html = m.app.test_client().get("/kb").get_data(as_text=True)
+        for junk in ("knowledge_base/", "kb.py", "seed_resume_pitfalls", "当前文件"):
             self.assertNotIn(junk, html, f"用户页不该出现 {junk}")
 
-    def test_explains_what_it_answers(self):
-        html = self._html()
-        self.assertIn("它凭什么这么判断", html)
-        self.assertIn("这一页回答", html)
 
-    def test_has_a_search_box(self):
-        html = self._html()
-        self.assertIn("kbsepText", html)
-        self.assertIn("/kb/api", html)
-
-    def test_says_it_is_read_only(self):
-        html = self._html()
-        self.assertIn("只看不改", html)
-
-
-class WriteActionsAreRefusedTest(_Base):
-    def test_read_actions_work(self):
+class ResetButtonTest(_Base):
+    def test_user_page_has_reset_button(self):
         import app as m
 
-        c = m.app.test_client()
-        for action, query in (("list", ""), ("search", "?text=负责")):
-            r = c.get("/kb/api/pitfalls/%s%s" % (action, query))
-            self.assertEqual(r.status_code, 200)
-            self.assertTrue((r.get_json() or {}).get("ok"))
+        html = m.app.test_client().get("/kb").get_data(as_text=True)
+        self.assertIn("恢复默认", html)
+        self.assertIn("/kb/reset", html)
 
-    def test_write_actions_are_403(self):
+    def test_user_page_shows_a_result_after_reset(self):
+        """点了要有回执——这一页以前没有 flash 区，动作成功也像没反应。"""
         import app as m
 
-        c = m.app.test_client()
-        for action in ("add", "update", "delete", "move"):
-            r = c.post("/kb/api/pitfalls/%s" % action, data={"idx": "0", "title": "x"})
-            self.assertEqual(r.status_code, 403, f"{action} 必须被拒绝")
-            self.assertFalse((r.get_json() or {}).get("ok"))
+        body = m.app.test_client().post("/kb/reset", follow_redirects=True).get_data(as_text=True)
+        self.assertIn('style="margin:0 0 var(--space-3)"', body, "必须有提示区")
+        self.assertIn("开发版运行", body, "源码运行时要说清为什么没恢复")
 
-    def test_writes_do_not_touch_the_file(self):
-        """拒绝之后，库内容必须一字未变。"""
+    def test_reset_restores_in_packaged_mode(self):
+        """打包环境：删掉本机副本，内容回到内置版本。"""
+        import app
+        import config
         from services import kb_admin
-        import app as m
 
-        before = kb_admin.read_library("pitfalls")
-        m.app.test_client().post("/kb/api/pitfalls/delete", data={"idx": "0"})
-        self.assertEqual(kb_admin.read_library("pitfalls"), before)
+        user_dir = os.path.join(self.tmp, "knowledge_base")
+        os.makedirs(user_dir, exist_ok=True)
+        copy = os.path.join(user_dir, "seed_resume_pitfalls.json")
+        with open(copy, "w", encoding="utf-8") as f:
+            f.write('{"version": "1.0", "pitfalls": []}')
+
+        def fake_read(name):
+            return copy if os.path.exists(copy) else str(ROOT / "knowledge_base" / name)
+
+        with mock.patch.object(config, "is_frozen", return_value=True), \
+             mock.patch.object(config, "knowledge_base_write_path", return_value=copy), \
+             mock.patch.object(config, "knowledge_base_read_path", side_effect=fake_read):
+            body = app.app.test_client().post(
+                "/kb/reset", follow_redirects=True).get_data(as_text=True)
+
+        self.assertFalse(os.path.exists(copy), "本机副本应被删掉")
+        self.assertIn("已恢复", body)
+        with mock.patch.object(config, "knowledge_base_read_path", side_effect=fake_read):
+            self.assertGreater(
+                len(kb_admin.read_library("pitfalls").get("pitfalls") or []), 0,
+                "恢复后应读回内置内容")
 
 
-class DevConsoleStillEditsTest(_Base):
-    def test_dev_kb_page_still_has_editor(self):
-        """编辑能力没有丢：开发者端照样能改。"""
+class DevSideAlsoHasResetTest(_Base):
+    def test_dev_kb_page_has_reset(self):
         import subprocess
 
         code = (
@@ -104,14 +113,13 @@ class DevConsoleStillEditsTest(_Base):
         )
         env = dict(os.environ)
         env.update({"ZT_DEV": "1", "ZT_DEMO": "1", "PYTHONIOENCODING": "utf-8",
-                    "ZT_DATA_DIR": tempfile.mkdtemp(prefix="zhitu_devkb_")})
+                    "ZT_DATA_DIR": tempfile.mkdtemp(prefix="zhitu_devkb2_")})
         env["USERPROFILE"] = env["ZT_DATA_DIR"]
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
                               env=env, timeout=120)
         self.assertEqual(proc.returncode, 0, proc.stderr[-500:])
-        self.assertIn("知识库维护", proc.stdout)
-        self.assertIn("新增", proc.stdout)
+        self.assertIn("恢复默认", proc.stdout)
 
 
 if __name__ == "__main__":

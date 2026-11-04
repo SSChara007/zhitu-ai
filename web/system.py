@@ -7,6 +7,7 @@
 
 import config
 from flask import (
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -444,29 +445,52 @@ def register(app, deps=None):
                 kb_admin.list_items(meta.get("key") or meta.get("lib") or "")
             except Exception:  # noqa: BLE001 —— 单个库坏掉不能整页 500
                 pass
+        # 用户端既能查也能改：条目本身是 AI 的判断依据，用户有权修正它，
+        # 但改坏要有出路——页面上的「恢复默认」就是那个出口。
         meta = kb_admin.lib_meta()
-        # 用户端只回答「凭什么这么判断」：把三个库按顺序整理成 tab 用的小列表。
-        kb_list = [
-            {"key": key, "name": meta["names"].get(key) or key}
-            for key in meta.get("order") or []
-        ]
+        # 只给页面需要的东西：filenames 是内部文件名，用户不需要看到。
         return render_template(
-            "kb_preview.html",
-            kb_list=kb_list,
+            "kb_admin.html",
+            kb={k: v for k, v in meta.items() if k != "filenames"},
             kb_api_base="/kb/api",
             kb_error=kb_admin.last_error(),
         )
 
+    @app.route("/kb/reset", methods=["POST"])
+    def _kb_user_reset():
+        """用户端「恢复默认」：把所有知识库退回内置版本。"""
+        from services import kb_admin
+
+        restored, already, failed = [], [], []
+        for key in kb_admin.lib_meta().get("order") or []:
+            ok, message = kb_admin.reset_to_default(key)
+            if ok and "无需恢复" in message:
+                already.append(key)
+            elif ok:
+                restored.append(key)
+            else:
+                failed.append(message)
+
+        if failed:
+            # 源码运行没有内置副本可退，这是"这个环境不支持"，不是"操作失败"。
+            if all("git" in m for m in failed):
+                flash("当前是开发版运行：知识库就是仓库里的文件，"
+                      "要回到默认版本请用 git 恢复 knowledge_base 下的文件。", "error")
+            else:
+                flash("恢复失败：%s" % failed[0], "error")
+        elif restored:
+            flash("已恢复 %d 个知识库为默认版本。" % len(restored), "ok")
+        else:
+            flash("当前已经是默认版本，没有需要恢复的内容。", "ok")
+        return redirect(url_for("_kb_user_page"))
+
     @app.route("/kb/api/<lib>/<action>", methods=["GET", "POST"])
     def _kb_user_api(lib, action):
-        """普通用户知识库接口：**只读**（list / get / search）。
+        """普通用户知识库接口（list / get / add / update / delete / move / search）。
 
-        用户端页面只需要"看看命中了什么"，编辑能力留在开发者端。
-        这不只是界面取舍：knowledge_base 是 AI 判断依据本身，改它就是改产品行为，
-        而且用户没有能力判断某条规则该不该删——写接口因此在这里直接关掉。
+        用户端允许编辑：条目是 AI 的判断依据，用户有权修正（比如发现某条硬伤
+        判得不对）。风险由「恢复默认」兜底，而不是靠不给改。
         """
-        if action not in ("list", "get", "search"):
-            return jsonify({"ok": False, "error": "用户端不支持修改知识库，请到开发者端操作"}), 403
         try:
             dry = request.args.get("dry") == "1"
             return jsonify(_kb_handle(lib, action, dry=dry))
