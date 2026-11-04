@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{# 用户端知识库页：只回答一个问题是——「它凭什么这么判断我」。
+   不是编辑器：三个库由开发者端维护，用户在这里只能查、不能改。 #}
+{% block title %}它凭什么这么判断{% endblock %}
+{% block content %}
+<style>
+  .kbsep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+  .kbsep-head h2 { margin: 0 0 6px; }
+  .kbsep-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: var(--space-4) 0 var(--space-3); }
+  .kbsep-tab {
+    padding: 8px 16px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: rgba(255,255,255,.04);
+    color: var(--text); font-size: 14px; font-weight: 600;
+  }
+  .kbsep-tab.active { border-color: rgba(34,211,238,.6); background: rgba(34,211,238,.10); color: var(--primary-dark,#67e8f9); }
+  .kbsep-input { width: 100%; min-height: 150px; resize: vertical; }
+  .kbsep-hit {
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    margin-bottom: 10px; background: rgba(255,255,255,.03);
+  }
+  .kbsep-hit h4 { margin: 0 0 6px; font-size: 15px; }
+  .kbsep-hit .why { font-size: 13px; color: var(--text-muted); line-height: 1.7; }
+  .kbsep-hits { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .kbsep-chip {
+    font-size: 12px; padding: 2px 10px; border-radius: 999px;
+    border: 1px solid rgba(34,211,238,.4); color: var(--primary-dark,#67e8f9);
+  }
+  .kbsep-empty { padding: 18px; text-align: center; color: var(--text-muted); }
+</style>
+
+<div class="card" style="max-width:880px;margin:0 auto">
+  <div class="kbsep-head">
+    <div>
+      <h2>它凭什么这么判断</h2>
+      <p class="page-q">这一页回答：AI 给你的诊断和题目，是从哪些判断依据来的。</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('index') }}">← 回首页</a>
+  </div>
+
+  <p class="hint" style="margin-top:var(--space-2)">
+    贴一段简历或岗位 JD，下面会列出<strong>真正被命中</strong>的条目——
+    诊断里说的"缺量化"到底是哪条规则、面试题为什么问这个。
+    这里只看不改：这些判断依据由开发者在后台维护。
+  </p>
+
+  <div class="kbsep-tabs">
+    {% for meta in kb_list %}
+    <button type="button" class="kbsep-tab {{ 'active' if loop.first else '' }}"
+            data-lib="{{ meta.key }}">{{ meta.name }}</button>
+    {% endfor %}
+  </div>
+
+  <textarea class="mono kbsep-input" id="kbsepText"
+            placeholder="把简历或 JD 粘进来，越接近真实内容，命中越准"></textarea>
+
+  <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap">
+    <button type="button" class="btn" id="kbsepGo">看看命中了什么 →</button>
+    <span class="hint" id="kbsepHint">随便贴几十个字就能看出效果</span>
+  </div>
+
+  <div id="kbsepResult" style="margin-top:var(--space-4)">
+    <div class="kbsep-empty">还没有查询。贴一段内容再点上面的按钮。</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = "{{ kb_api_base }}";
+  var lib = "{{ kb_list[0].key if kb_list else '' }}";
+  var textEl = document.getElementById('kbsepText');
+  var out = document.getElementById('kbsepResult');
+  var hintEl = document.getElementById('kbsepHint');
+  var goBtn = document.getElementById('kbsepGo');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  document.querySelectorAll('.kbsep-tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.kbsep-tab').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      lib = btn.getAttribute('data-lib');
+      if (textEl.value.trim()) run();
+    });
+  });
+
+  function render(d) {
+    var items = d.items || [];
+    if (!items.length) {
+      out.innerHTML = '<div class="kbsep-empty">没有命中任何条目。换个库试试，或者贴更完整的一段内容。</div>';
+      return;
+    }
+    var html = '';
+    items.slice(0, 8).forEach(function (it) {
+      var title = it.title || it.category || it.label || '（未命名条目）';
+      var lines = [];
+      if (it.advice) lines.push('<div class="why">建议：' + esc(it.advice) + '</div>');
+      if (it.focus) lines.push('<div class="why">考察点：' + esc(it.focus) + '</div>');
+      if (it.q) lines.push('<div class="why">题目：' + esc(it.q) + '</div>');
+      if (it.keywords && it.keywords.length) {
+        lines.push('<div class="why">关键词：' + esc([].concat(it.keywords).join('、')) + '</div>');
+      }
+      var chips = (it.hits || []).map(function (h) {
+        return '<span class="kbsep-chip">' + esc(h) + '</span>';
+      }).join('');
+      html += '<div class="kbsep-hit"><h4>' + esc(title) + '</h4>' + lines.join('') +
+              (chips ? '<div class="kbsep-hits">' + chips + '</div>' : '') + '</div>';
+    });
+    out.innerHTML = html;
+  }
+
+  function run() {
+    var text = textEl.value.trim();
+    if (!text) { out.innerHTML = '<div class="kbsep-empty">先贴一段内容。</div>'; return; }
+    hintEl.textContent = '查询中…';
+    goBtn.disabled = true;
+    fetch(API + '/' + lib + '/search?text=' + encodeURIComponent(text))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { out.innerHTML = '<div class="err-box">' + esc(d.error || '查询失败') + '</div>'; return; }
+        render(d);
+        hintEl.textContent = '命中 ' + ((d.items || []).length) + ' 条';
+      })
+      .catch(function () {
+        out.innerHTML = '<div class="err-box">查询失败，请刷新重试。</div>';
+        hintEl.textContent = '';
+      })
+      .then(function () { goBtn.disabled = false; });
+  }
+
+  goBtn.addEventListener('click', run);
+})();
+</script>
+{% endblock %}

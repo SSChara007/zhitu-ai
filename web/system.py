@@ -444,16 +444,29 @@ def register(app, deps=None):
                 kb_admin.list_items(meta.get("key") or meta.get("lib") or "")
             except Exception:  # noqa: BLE001 —— 单个库坏掉不能整页 500
                 pass
+        meta = kb_admin.lib_meta()
+        # 用户端只回答「凭什么这么判断」：把三个库按顺序整理成 tab 用的小列表。
+        kb_list = [
+            {"key": key, "name": meta["names"].get(key) or key}
+            for key in meta.get("order") or []
+        ]
         return render_template(
-            "kb_admin.html",
-            kb=kb_admin.lib_meta(),
+            "kb_preview.html",
+            kb_list=kb_list,
             kb_api_base="/kb/api",
             kb_error=kb_admin.last_error(),
         )
 
     @app.route("/kb/api/<lib>/<action>", methods=["GET", "POST"])
     def _kb_user_api(lib, action):
-        """普通用户知识库 JSON API（list/get/add/update/delete/move/search）。"""
+        """普通用户知识库接口：**只读**（list / get / search）。
+
+        用户端页面只需要"看看命中了什么"，编辑能力留在开发者端。
+        这不只是界面取舍：knowledge_base 是 AI 判断依据本身，改它就是改产品行为，
+        而且用户没有能力判断某条规则该不该删——写接口因此在这里直接关掉。
+        """
+        if action not in ("list", "get", "search"):
+            return jsonify({"ok": False, "error": "用户端不支持修改知识库，请到开发者端操作"}), 403
         try:
             dry = request.args.get("dry") == "1"
             return jsonify(_kb_handle(lib, action, dry=dry))
