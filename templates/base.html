@@ -90,16 +90,15 @@
     <nav class="dev-nav" aria-label="开发者端导航">
       {# 11 个页签平铺时，评委分不清「用户流程」（用户走的）和「自检流程」（程序自己跑的）。
          按"用途"分三组，每组一个口语标题，扫一眼就知道这一栏是干嘛的。 #}
-      <span class="dev-nav-group">用户用得怎么样</span>
       <a class="dev-tab{% if _p.startswith('/__dev/flow') %} active{% endif %}" href="{{ url_for('dev_flow_home') }}">用户流程</a>
       <a class="dev-tab{% if _p.startswith('/__dev/tasks') %} active{% endif %}" href="{{ url_for('dev_tasks_home') }}">任务</a>
       <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">用户反馈</a>
-      <span class="dev-nav-group">它自己做了什么</span>
+      <span class="dev-nav-sep" aria-hidden="true"></span>
       <a class="dev-tab{% if _p == '/__dev' %} active{% endif %}" href="{{ url_for('dev_opc_home') }}">总览</a>
       <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">自检流程</a>
       <a class="dev-tab{% if _p.startswith('/__dev/daily') %} active{% endif %}" href="{{ url_for('dev_daily_home') }}">每日工单</a>
       <a class="dev-tab{% if _p.startswith('/__dev/reports') %} active{% endif %}" href="{{ url_for('dev_reports_home') }}">报告</a>
-      <span class="dev-nav-group">内容与质量</span>
+      <span class="dev-nav-sep" aria-hidden="true"></span>
       <a class="dev-tab{% if _p.startswith('/__dev/intel') %} active{% endif %}" href="{{ url_for('dev_intel_home') }}">行业动态</a>
       <a class="dev-tab{% if _p.startswith('/__dev/quality') %} active{% endif %}" href="{{ url_for('dev_quality_home') }}">出题质量</a>
       <a class="dev-tab{% if _p == '/__dev/kb' %} active{% endif %}" href="{{ url_for('dev_kb_home') }}">知识库</a>

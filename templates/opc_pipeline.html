@@ -149,6 +149,14 @@
   </div>
 
   {# 这句话是页面的读法说明：不先说并行，SVG 很容易被看成一条直线。 #}
+  {% if feedback_in_workplan is not none %}
+  {# 自查节点会读用户反馈：把这层关系和条数说清，点进去才是完整收件箱。 #}
+  <div class="pipe-feedback-line">
+    ③ 自查读到的 <strong>{{ feedback_in_workplan }}</strong> 条来自用户反馈
+    <a href="{{ url_for('dev_feedback_home') }}">去收件箱 →</a>
+  </div>
+  {% endif %}
+
   <div class="pipe-reader">这条自检流程是并行的：筛选和自查同时跑，结果一起交给工单。</div>
 
   <div class="pipe-graph{% if status.run_id %} is-live{% endif %}">{{ graph|safe }}</div>

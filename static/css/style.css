@@ -2010,14 +2010,12 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .dev-nav {
   flex-wrap: wrap;   /* 分组后变长，窄屏要能换行 */
 }
-.dev-nav-group {
-  align-self: center; margin: 0 2px 0 6px; padding: 2px 7px;
-  white-space: nowrap;   /* 分组标签一旦换行，整排页签会被撑成两行 */
-  border-radius: 999px; font-size: 11px; letter-spacing: .02em;
-  color: var(--text-muted); background: rgba(255,255,255,.05);
-  border: 1px solid var(--border);
+/* 分组之间的竖杠：只做视觉分隔，不承载文字，窄屏跟着页签一起换行。 */
+.dev-nav-sep {
+  align-self: center; flex: 0 0 auto;
+  width: 1px; height: 20px; margin: 0 7px;
+  background: rgba(255, 255, 255, .3);
 }
-.dev-nav-group:first-child { margin-left: 0; }
 
 /* 页头两列布局里，左列默认会缩到文字宽度，「这一页回答」就变成一条窄条。
    让左列吃掉剩余宽度，说明条才会跟着拉满。 */
@@ -2025,3 +2023,15 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .fb-head > :first-child, .quality-head > :first-child, .reports-head > :first-child,
 .pipeline-head > :first-child { flex: 1 1 auto; min-width: 0; }
 /* page-q-head-stretch */
+
+/* 自查节点与用户反馈的关系：一行小字 + 一个跳转，不做成卡片免得抢注意力。 */
+.pipe-feedback-line {
+  margin: var(--space-2) 0 0; padding: 8px 12px; border-radius: 8px;
+  border: 1px dashed rgba(34, 211, 238, .35);
+  background: rgba(34, 211, 238, .06);
+  color: var(--text); font-size: var(--fs-sm); line-height: 1.7;
+}
+.pipe-feedback-line a {
+  margin-left: 8px; color: var(--primary-dark, #67e8f9); text-decoration: none;
+  border-bottom: 1px dashed rgba(34, 211, 238, .5);
+}

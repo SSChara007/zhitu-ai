@@ -37,7 +37,8 @@
   <p class="page-q">这一页回答：用户报了什么、哪些还没处理。</p>
     <p class="hint" style="margin: 4px 0 0">
       提交时不做判断。按「分析反馈」让模型判断每条的轻重，同时给建议出一份可行性报告；
-      <strong>只有判为「阻塞」且未结案的 bug 才会进每日工单</strong>。
+      被判为「阻塞」的 bug 会自动进每日工单；其余条目的进法，是你手动「写进工单」。
+      <a href="{{ url_for('dev_daily_home') }}">看上次工单 →</a>
     </p>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

@@ -1622,11 +1622,24 @@ def register(app, deps=None):
         run_status = pipeline_run.status()
         live = bool(run_status.get("run_id"))
         overview = _pipeline_overview(run_status if live else None)
+        # 自查节点会读用户反馈：把"几条进了工单"带过去，页面据此给一条跳转。
+        # 取不到就传 None（页面不渲染那一行），不猜 0——0 和"不知道"不是一回事。
+        feedback_in_workplan = None
+        try:
+            from store import feedback as feedback_store
+
+            feedback_in_workplan = len(feedback_store.blocking_bugs()) + len(
+                [r for r in feedback_store.queued_items()
+                 if r.get("id") not in {b["id"] for b in feedback_store.blocking_bugs()}]
+            )
+        except Exception:  # noqa: BLE001
+            feedback_in_workplan = None
         return render_template(
             "opc_pipeline.html",
             title="迭代流水线",
             overview=overview,
             status=run_status,
+            feedback_in_workplan=feedback_in_workplan,
             graph=viz_service.pipeline_graph(
                 overview, run_status if live else None
             ),
