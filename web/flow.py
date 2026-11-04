@@ -56,7 +56,23 @@ def register(app, deps=None):
         # 被当成「又做了一次练习」拉高样本量。
         safe_append_trail("diagnosis", result.get("score"), cache_hit=_hit)
         elapsed = round(time.time() - t0, 1)
-        return render_template("diagnosis.html", diagnosis=result, elapsed=elapsed)
+
+        # 「它凭什么这么判断」：拿这份简历去检索知识库，命中的条目就是评分依据。
+        # 可解释性必须出现在结果页——藏在设置页里没人会去找。
+        kb_hits = []
+        try:
+            from services import kb_admin
+
+            kb_hits = (kb_admin.search_preview("pitfalls", plain) or {}).get("items") or []
+        except Exception:  # noqa: BLE001 —— 检索失败不能影响诊断结果
+            kb_hits = []
+
+        return render_template(
+            "diagnosis.html",
+            diagnosis=result,
+            elapsed=elapsed,
+            kb_hits=kb_hits[:8],
+        )
 
     @app.route("/jd")
     def jd_page():

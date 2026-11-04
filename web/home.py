@@ -28,6 +28,14 @@ def register(app, deps=None):
         # 以前只能先「重置 API Key」才能换，等于让用户在知道"我选错服务商"之前先删配置。
         force_setup = request.args.get("setup") == "1"
         has_key = bool(config.SILICONFLOW_API_KEY)
+        # 首页那条「它自己找了什么活」的数字：真实记录算，算不出就不显示。
+        try:
+            from services import selfwork
+
+            selfwork_summary = selfwork.summary()
+        except Exception:  # noqa: BLE001 —— 首页不能因为统计失败而挂
+            selfwork_summary = None
+
         return render_template(
             "index.html",
             can_start=has_key and not force_setup,
@@ -36,6 +44,7 @@ def register(app, deps=None):
             # 默认首屏只有主输入框，避免把选平台、填 URL 的复杂度摊给
             # 只想粘贴 DeepSeek/硅基流动 Key 的大多数用户。
             setup=force_setup,
+            selfwork=selfwork_summary,
         )
 
     @app.route("/health")

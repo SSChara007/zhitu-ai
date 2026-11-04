@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %}首页{% endblock %}
 {% block content %}
+<style>
+  .selfwork {
+    margin: var(--space-3) 0 0; padding: 10px 16px;
+    border-left: 3px solid rgba(34, 211, 238, .55);
+    background: rgba(34, 211, 238, .06); border-radius: 8px;
+    font-size: 13.5px; line-height: 1.8;
+  }
+  .selfwork-label { color: var(--text-muted); font-size: 12.5px; }
+  .selfwork-nums { color: var(--text); }
+  .selfwork-nums b { color: var(--primary-dark, #67e8f9); font-size: 16px; }
+  .selfwork-dot { opacity: .4; margin: 0 6px; }
+</style>
 {% with messages = get_flashed_messages(with_categories=True) %}
   {% if messages %}
     {% for cat, m in messages %}
@@ -32,6 +44,25 @@
 
   {# 练手入口任何状态下都在：它不需要简历，也不需要 Key。 #}
   <p class="hero-practice">
+{% if selfwork %}
+{# 首屏先给"它自己找了什么活"：数字来自磁盘上的真实记录，会随时间长大。
+   算不出来时整块不渲染，绝不写假数。 #}
+<div class="selfwork">
+  <div class="selfwork-label">过去 {{ selfwork.window }} 天，它自己做的事</div>
+  <div class="selfwork-nums">
+    <span><b>{{ selfwork.runs }}</b> 次自检</span>
+    <span class="selfwork-dot">·</span>
+    <span>收到 <b>{{ selfwork.feedback }}</b> 条反馈</span>
+    <span class="selfwork-dot">·</span>
+    <span>已处理 <b>{{ selfwork.fixed }}</b> 条</span>
+    {% if selfwork.todo %}
+    <span class="selfwork-dot">·</span>
+    <span>今天还有 <b>{{ selfwork.todo }}</b> 条待办</span>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
     只想练练手？
     <a href="{{ url_for('train_home') }}">直接练一道面试题 →</a>
     <span class="hero-practice-note">不用简历，答完会被追问，也能看示范</span>

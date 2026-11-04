@@ -1,5 +1,18 @@
 {% extends "base.html" %}
-{% block title %}简历诊断{% endblock %}
+{% block title %}简历诊断
+<style>
+  .basis { margin: var(--space-3) 0; border: 1px solid rgba(34,211,238,.35); border-radius: 10px; background: rgba(34,211,238,.06); }
+  .basis > summary { cursor: pointer; padding: 10px 14px; font-size: 14px; color: var(--text); list-style: none; }
+  .basis > summary::-webkit-details-marker { display: none; }
+  .basis-sub { color: var(--color-hint); font-size: 12.5px; }
+  .basis-body { padding: 0 14px 12px; border-top: 1px solid var(--border); }
+  .basis-item { padding: 8px 0; border-bottom: 1px dashed var(--border); }
+  .basis-item:last-child { border-bottom: 0; }
+  .basis-title { font-weight: 700; font-size: 13.5px; }
+  .basis-words { font-size: 12.5px; color: var(--primary-dark, #67e8f9); margin-top: 4px; }
+  .basis-advice { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; line-height: 1.7; }
+</style>
+{% endblock %}
 {# 诊断结果需要逐条阅读：背景放慢、偏折减半 #}
 {% block scene_mode %}calm{% endblock %}
 {% block content %}
@@ -25,6 +38,27 @@
     <a href="{{ url_for('jd_page') }}" class="btn success">下一步：粘贴岗位 JD →</a>
     <a href="{{ url_for('resume_result') }}" class="btn secondary">回到上一步改简历</a>
   </div>
+
+  {% if kb_hits %}
+  {# 可解释性放在结果页：分数下面直接说"命中了哪几条判断依据"，点开看原文。 #}
+  <details class="basis">
+    <summary>这次命中了 <strong>{{ kb_hits | length }}</strong> 条判断依据
+      <span class="basis-sub">（{{ kb_hits | map(attribute='title') | join(' · ') }}）</span>
+    </summary>
+    <div class="basis-body">
+      {% for hit in kb_hits %}
+      <div class="basis-item">
+        <div class="basis-title">{{ hit.title }}</div>
+        {% if hit.hits %}<div class="basis-words">命中的词：{{ hit.hits | join('、') }}</div>{% endif %}
+        {% if hit.advice %}<div class="basis-advice">{{ hit.advice }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <p class="hint" style="margin:8px 0 0">
+        这些是本地知识库里的规则，诊断时会被检索进提示词。你可以在「我的知识库」里看到全部。
+      </p>
+    </div>
+  </details>
+  {% endif %}
 
   <h3>问题清单（{{ diagnosis.issues | length }} 条）</h3>
   <table>
