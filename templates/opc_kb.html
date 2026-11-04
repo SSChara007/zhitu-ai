@@ -76,8 +76,14 @@
     <form method="post" action="{{ url_for('dev_kb_validate') }}">
       <button type="submit" class="btn">检查三个库是否正常</button>
     </form>
+    {# 打包版里用户副本优先于内置文件；它一旦坏了，备份又只在开发者模式存在，
+       这个按钮就是回到出厂状态的唯一出口。 #}
+    <form method="post" action="{{ url_for('dev_kb_reset') }}" data-stream="1"
+          onsubmit="return confirm('把所有知识库恢复成内置版本？\n\n本机改过的内容会被删除，备份不受影响。');">
+      <button type="submit" class="btn secondary">恢复默认（删掉本机改动）</button>
+    </form>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
-    <a class="btn secondary" href="/kb">去编辑（/kb）→</a>
+    <a class="btn secondary" href="{{ url_for('dev_kb_dryrun') }}">预编辑知识库 →</a>
   </div>
 
   <div class="kbx-grid">
@@ -126,8 +132,8 @@
   </div>
 
   <p class="hint" style="margin-top:var(--space-4)">
-    这里只负责"看它有没有坏、坏了能不能退回去"；改内容去编辑页。
-    <a class="btn secondary" href="/kb" style="margin-left:var(--space-2)">去 /kb 编辑内容 →</a>
+    这里只负责「看它有没有坏、坏了能不能退回去」；改内容去「预编辑知识库」。
+    <a class="btn secondary" href="{{ url_for('dev_kb_dryrun') }}" style="margin-left:var(--space-2)">预编辑知识库 →</a>
   </p>
 </div>
 {% endblock %}

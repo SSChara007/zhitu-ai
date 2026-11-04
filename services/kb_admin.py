@@ -537,6 +537,40 @@ def restore(lib: str, name: str) -> tuple[bool, str]:
     return True, f"已恢复 {spec['filename']}（来源备份：{name}）"
 
 
+def reset_to_default(lib: str) -> tuple[bool, str]:
+    """恢复内置知识库：删掉用户目录里的那份，下次读取自动回落到 exe 内置版本。
+
+    为什么需要它：打包环境下用户副本位于 %USERPROFILE% 下的 .zhitu_ai/knowledge_base/，
+    **优先于**内置文件。那份文件一旦被改坏/写坏，就没有任何界面能回到出厂状态——
+    备份只在开发者模式生成，普通用户连回滚都没有。这是唯一的兜底出口。
+
+    源码运行时没有"内置副本"这一说（写的就是仓库里的文件），给出诚实的指引，
+    而不是假装恢复了一份不存在的东西。
+    """
+    try:
+        spec = _lib_spec(lib)
+    except ValueError as exc:
+        return False, str(exc)
+
+    if not config.is_frozen():
+        return False, (
+            "源码运行时知识库就是仓库里的 knowledge_base/%s，"
+            "要回到默认版本请用 git 恢复这个文件" % spec["filename"]
+        )
+
+    target = config.knowledge_base_write_path(spec["filename"])
+    if not os.path.isfile(target):
+        return True, "当前使用的就是内置版本，无需恢复"
+
+    try:
+        os.remove(target)
+    except OSError as exc:
+        return False, "删除本机副本失败：%s" % exc
+
+    _invalidate_caches()
+    return True, "已恢复为内置版本（删掉了本机改动的那一份）"
+
+
 def _commit(lib: str, spec: dict, data: dict, dry: bool) -> str:
     """保存前的统一收口：先备份 → 再写盘 → 最后裁剪备份。
 

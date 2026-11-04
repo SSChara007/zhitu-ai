@@ -1373,6 +1373,34 @@ def register(app, deps=None):
         )
         return redirect(url_for("dev_kb_home"))
 
+    @app.route("/__dev/kb/reset", methods=["POST"])
+    def dev_kb_reset():
+        """把知识库恢复成内置版本（删掉本机改动的那份）。
+
+        只在打包环境真的有意义：源码运行时写的就是仓库文件，没有内置副本可退回，
+        reset_to_default 会给出诚实的指引而不是假装成功。
+        """
+        from services import kb_admin
+
+        done, skipped, failed = [], [], []
+        for key in kb_admin.lib_meta().get("order") or []:
+            ok, message = kb_admin.reset_to_default(key)
+            if ok and "无需恢复" in message:
+                skipped.append(key)
+            elif ok:
+                done.append(key)
+            else:
+                failed.append("%s: %s" % (key, message))
+
+        if failed:
+            flash("恢复失败：" + "；".join(failed[:2]), "error")
+        elif done:
+            flash("已恢复 %d 个库为内置版本%s。" % (
+                len(done), "（%d 个本来就是内置版）" % len(skipped) if skipped else ""), "ok")
+        else:
+            flash("没有需要恢复的：当前都是内置版本。", "ok")
+        return redirect(url_for("dev_kb_home"))
+
     @app.route("/__dev/kb/restore", methods=["POST"])
     def dev_kb_restore():
         lib = (request.form.get("lib") or "").strip()
