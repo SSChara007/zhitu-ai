@@ -106,17 +106,22 @@ def _system_for_ideas() -> str:
         "他的产品是一个本地 AI 求职助手（简历诊断 / 岗位匹配 / 模拟面试 / 简历优化），\n"
         "正在参加大学生创新创业比赛，评分表：场景适配 20 / 技术规范 25 / 创新 20 / "
         "实施显著性 25 / 推广 10（合计 100）。\n"
-        "对每条建议给出四项判断：可行性（改动大小与风险）、成本（大概几小时）、"
-        "风险（可能弄坏什么）、对评分的帮助（指出加哪几项、大概几分）。\n"
-        "输出 Markdown：先一句话总览，然后每条建议一个小节，最后给一个「先做这三条」的排序。\n"
-        "不要写客套话；拿不准就写「拿不准」，不要编造。"
+        "对每条建议给出结论，只输出 JSON，不要解释、不要代码块：\n"
+        '{"summary":"一句话总览","items":[{"id":"S-20260101-01",'
+        '"verdict":"做|观望|不做","why":"一句话理由","effort":"大概几小时",'
+        '"score_gain":"加哪一项、大概几分"}]}\n'
+        "判断口径：\n"
+        "- 做 = 成本可控且对评分或体验有明确帮助；\n"
+        "- 观望 = 方向对但现在不值得做，或依赖前置条件；\n"
+        "- 不做 = 与产品定位冲突、成本远大于收益、或用户描述的问题不是这个产品该负责的；\n"
+        "拿不准就判「观望」并在 why 里说明拿不准什么。不要为了礼貌把没用的事判成「做」。"
     )
 
 
 def review_ideas(items: list[dict]) -> dict:
-    """给未分析的优化建议出可行性报告；返回 {ok, markdown, error}。"""
+    """给待评估的建议出结论；返回 {ok, items:[{id,verdict,why,effort,score_gain}], summary, error}。"""
     if not items:
-        return {"ok": True, "markdown": "", "error": ""}
+        return {"ok": True, "items": [], "summary": "", "error": ""}
     payload = [
         {"id": row["id"], "title": row.get("title", ""), "detail": (row.get("detail") or "")[:500],
          "count": row.get("count", 1)}
@@ -124,24 +129,51 @@ def review_ideas(items: list[dict]) -> dict:
     ]
     try:
         chat = _llm()
-        text = chat(
+        raw = chat(
             _system_for_ideas(),
             "待评估的建议：\n" + json.dumps(payload, ensure_ascii=False),
             temperature=0.3,
-            # 12 条建议的 Markdown 很容易超过默认预算被截断，而截断时会静默写半截。
-            max_tokens=3000,
+            json_mode=True,
+            max_tokens=2500,
         )
+        data = _extract_json(raw)
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "markdown": "", "error": str(exc)[:160]}
+        return {"ok": False, "items": [], "summary": "", "error": str(exc)[:160]}
 
-    text = (text or "").strip()
-    if len(text) < 40:
-        return {"ok": False, "markdown": "", "error": "模型返回的内容太短，无法作为报告"}
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return {"ok": False, "items": [], "summary": "",
+                "error": "模型返回的格式不认识（不是 {items:[…]}），本次按失败处理"}
 
-    # 只有真的写出了报告，才把建议标成「已评估」——否则待分析数会莫名其妙清零。
-    for row in payload:
-        feedback.mark_reviewed(row["id"])
-    return {"ok": True, "markdown": text, "error": ""}
+    batch_ids = {row["id"] for row in payload}
+    judged = []
+    for entry in data["items"]:
+        if not isinstance(entry, dict):
+            continue
+        item_id = str(entry.get("id") or "")
+        if item_id not in batch_ids:
+            continue
+        verdict = str(entry.get("verdict") or "").strip()
+        if verdict not in feedback.VERDICTS:
+            continue          # 结论不合法就别写回，宁可留着下次再判
+        judged.append({
+            "id": item_id,
+            "verdict": verdict,
+            "why": str(entry.get("why") or ""),
+            "effort": str(entry.get("effort") or ""),
+            "score_gain": str(entry.get("score_gain") or ""),
+        })
+        feedback.mark_reviewed(
+            item_id, verdict=verdict,
+            why=str(entry.get("why") or ""),
+            effort=str(entry.get("effort") or ""),
+            score_gain=str(entry.get("score_gain") or ""),
+        )
+
+    if not judged:
+        return {"ok": False, "items": [], "summary": "",
+                "error": "模型没有给出任何可用结论（%d 条送去，0 条落盘）" % len(payload)}
+    return {"ok": True, "items": judged,
+            "summary": str(data.get("summary") or ""), "error": ""}
 
 
 def _render_report(bugs, ideas, classify, review, when: str) -> str:
@@ -171,10 +203,32 @@ def _render_report(bugs, ideas, classify, review, when: str) -> str:
     lines.append("")
     if not ideas:
         lines.append("没有待评估的建议。")
-    elif review.get("ok"):
-        lines.append(review["markdown"].strip() or "（模型没有返回内容）")
-    else:
+    elif not review.get("ok"):
         lines.append("**本次分析未完成**（%s）。" % review.get("error", ""))
+    else:
+        verdict_rows = review.get("items") or []
+        by_id = {row["id"]: row for row in ideas}
+        if review.get("summary"):
+            lines.append("**总览**：%s" % review["summary"])
+            lines.append("")
+        order = {"做": 0, "观望": 1, "不做": 2}
+        verdict_rows.sort(key=lambda x: order.get(x["verdict"], 9))
+        lines.append("| 结论 | 建议 | 理由 | 成本 | 对评分的帮助 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for row in verdict_rows:
+            src = by_id.get(row["id"]) or {}
+            lines.append("| %s | %s | %s | %s | %s |" % (
+                row["verdict"], src.get("title", row["id"]), row["why"],
+                row["effort"] or "—", row["score_gain"] or "—"))
+        lines.append("")
+        todo = [r for r in verdict_rows if r["verdict"] == "做"]
+        if todo:
+            lines.append("**建议先做**：" + "；".join(
+                "%s（%s）" % ((by_id.get(r["id"]) or {}).get("title", r["id"]), r["effort"] or "成本见上")
+                for r in todo[:3]))
+        else:
+            lines.append("**建议先做**：本轮没有判为「做」的建议。")
+
     return "\n".join(lines) + "\n"
 
 

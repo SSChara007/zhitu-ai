@@ -31,6 +31,9 @@ STATUS_WONTFIX = "不修"
 STATUS_DUPLICATE = "重复"
 STATUSES = (STATUS_TODO, STATUS_CONFIRMED, STATUS_FIXED, STATUS_WONTFIX, STATUS_DUPLICATE)
 
+# 建议的结论三档：做 / 观望 / 不做。
+VERDICTS = ("做", "观望", "不做")
+
 # 分析后写回的严重度（提交时不定性，见共同理解清单第 7 条）。
 SEVERITY_BLOCKING = "阻塞"
 SEVERITY_NORMAL = "一般"
@@ -145,6 +148,12 @@ def create(
         "analyzed_at": "",
         # 建议用 reviewed_at，不复用 analyzed_at（见 pending_ideas 的注释）。
         "reviewed_at": "",
+        # 建议的结论：做 / 观望 / 不做。只写"已评估"等于没结论，
+        # 收件箱里每条建议长得一样，没法排序。理由和成本一起存，方便当场决策。
+        "verdict": "",
+        "verdict_why": "",
+        "effort": "",
+        "score_gain": "",
     }
     jsonfile.write_json_atomic(_path(item["id"]), item)
     _enforce_cap()
@@ -155,7 +164,8 @@ def update(item_id: str, **fields) -> dict | None:
     item = get(item_id)
     if not item:
         return None
-    allowed = {"status", "severity", "reason", "analyzed_at", "reviewed_at", "detail", "title"}
+    allowed = {"status", "severity", "reason", "analyzed_at", "reviewed_at",
+               "verdict", "verdict_why", "effort", "score_gain", "detail", "title"}
     for key, value in fields.items():
         if key in allowed and value is not None:
             item[key] = value
@@ -214,9 +224,27 @@ def pending_analysis(kind: str | None = None) -> list[dict]:
     return pending_bugs() + pending_ideas()
 
 
-def mark_reviewed(item_id: str) -> dict | None:
-    """给建议打「已评估」标记；没有这个标记，建议会永远留在待分析里。"""
-    return update(item_id, reviewed_at=time.strftime("%Y-%m-%d %H:%M:%S"))
+def mark_reviewed(
+    item_id: str,
+    verdict: str = "",
+    why: str = "",
+    effort: str = "",
+    score_gain: str = "",
+) -> dict | None:
+    """给建议打「已评估」标记并记下结论。
+
+    只有真的产出了判断才调用——没有这个标记，建议会永远留在待分析里；
+    但标记了却空着结论，等于骗自己"已经看过了"。
+    """
+    verdict = verdict if verdict in VERDICTS else ""
+    return update(
+        item_id,
+        reviewed_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        verdict=verdict,
+        verdict_why=(why or "")[:160],
+        effort=(effort or "")[:40],
+        score_gain=(score_gain or "")[:40],
+    )
 
 
 def blocking_bugs() -> list[dict]:

@@ -80,17 +80,18 @@ class IdeasGetReviewedTest(_Base):
 
         idea = feedback.create("idea", "想要一页纸", "报告太长")
         self.assertEqual(len(feedback.pending_ideas()), 1)
+        # 现在评估返回结构化结论（做 / 观望 / 不做），报告由结构生成
         report = (
-            "## 总览\n这条值得做：不动后端，只加打印样式，3 小时能跑通，评分增益约 +3 分。\n"
-            "## 可行性\n高。基于浏览器自带的打印，不引入新依赖。\n"
-            "## 成本\n3 小时。\n## 风险\n桌面端窗口尺寸下打印预览需要实测。\n"
-            "## 对评分的帮助\n实施显著性 +2，场景适配 +1。"
+            '{"summary":"这条值得做","items":[{"id":"%s","verdict":"做",'
+            '"why":"不动后端，只加打印样式","effort":"3 小时",'
+            '"score_gain":"实施显著性 +2"}]}' % idea["id"]
         )
         with mock.patch("llm.chat", return_value=report):
             result = feedback_analyze.run()
         self.assertTrue(result["ok"])
         self.assertEqual(feedback.pending_ideas(), [], "评估过的建议不能还留在待分析里")
         self.assertTrue(feedback.get(idea["id"])["reviewed_at"])
+        self.assertEqual(feedback.get(idea["id"])["verdict"], "做", "结论要写回记录，不能只写已评估")
 
     def test_short_reply_is_failure(self):
         from store import feedback

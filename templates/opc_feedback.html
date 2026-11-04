@@ -25,6 +25,10 @@
   .fb-badge.blocking { border-color: rgba(248,113,113,.7); color: #fca5a5; }
   .fb-badge.todo { border-color: rgba(250,204,21,.6); color: #fde68a; }
   .fb-badge.done { border-color: rgba(74,222,128,.6); color: #86efac; }
+  .fb-badge.do { border-color: rgba(74,222,128,.7); color: #86efac; background: rgba(74,222,128,.10); }
+  .fb-badge.maybe { border-color: rgba(250,204,21,.7); color: #fde68a; background: rgba(250,204,21,.10); }
+  .fb-badge.skip { border-color: rgba(148,163,184,.6); color: #cbd5e1; background: rgba(148,163,184,.10); }
+  .fb-badge.plain { color: var(--text-muted); }
 </style>
 
 <div class="fb-head">
@@ -103,13 +107,21 @@
         <div class="fb-meta">
           {{ row.id }} · {{ row.status }}
           {% if row.kind == 'idea' %}
-            {% if row.reviewed_at %}<span class="fb-badge done">已评估</span>{% else %}<span class="fb-badge todo">未评估</span>{% endif %}
+            {# 结论要跟着记录走：只写「已评估」等于没结论，一条条点开才知道值不值得做。 #}
+            {% if row.verdict == '做' %}<span class="fb-badge do">做</span>
+            {% elif row.verdict == '观望' %}<span class="fb-badge maybe">观望</span>
+            {% elif row.verdict == '不做' %}<span class="fb-badge skip">不做</span>
+            {% elif row.reviewed_at %}<span class="fb-badge todo">已评估（无结论）</span>
+            {% else %}<span class="fb-badge todo">未评估</span>{% endif %}
+            {% if row.effort %}<span class="fb-badge plain">{{ row.effort }}</span>{% endif %}
+            {% if row.score_gain %}<span class="fb-badge plain">{{ row.score_gain }}</span>{% endif %}
           {% elif not row.analyzed_at %}
             <span class="fb-badge todo">未分析</span>
           {% endif %}
           · {{ (row.created_at or '')[5:16] }}
         </div>
         <div class="fb-detail">{{ row.detail }}</div>
+        {% if row.verdict_why %}<div class="hint" style="margin-top:6px">结论理由：{{ row.verdict_why }}</div>{% endif %}
         <div class="fb-actions">
           {% for st in statuses %}
           {% if st != row.status %}
