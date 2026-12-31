@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **91 个 unit 文件 / 865 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **92 个 unit 文件 / 869 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -240,6 +240,14 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 37. **开发者端各页的「这一页回答：…」导语栏已按作者要求全部删除（2026-12-31）。**
     15 个模板都删了；不要再加回去。页面由标题 + 表格本身说明在回答什么。
 
+38. **S-20261104-01「知识库优化」已落地（2026-12-31，作者批准方案后实施）。**
+    - 首页入口「它凭什么这么判断」改名「知识库」，副文案改成「AI 的判断依据：…可以查，也可以改」；
+    - /kb 页：标题「知识库」+ 副标题；导语压成一句；去掉「刷新」按钮与每张卡右上角的 n/8 序号；
+      卡片里的建议不再 60 字截断（整段显示成 `.kb-advice` 灰底块），关键词也不截断；
+      列表 960→1080、右栏 300→280 并吸顶（`@media (max-width:1024px)` 变单列）。
+    - 新增 `tests/unit/test_kb_layout.py` 锁着；反馈 S-20261104-01 已标「已修复」并重跑流水线确认从工单消失。
+    - 这个流程（工单 → 先出方案截图 → 作者确认 → 改 → 标已修复 → 重跑确认消失）就是 4.5 那条闭环的一次实跑。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -324,7 +332,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        91 个测试文件 / 865 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        92 个测试文件 / 869 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

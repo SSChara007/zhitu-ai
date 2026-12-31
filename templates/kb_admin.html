@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% block title %}我的知识库{% endblock %}
 {% block content %}
-<div class="card" style="max-width:960px">
-  <h2>📚 我的知识库 <span class="kb-sub">（它凭什么这么判断）</span></h2>
+<div class="card" style="max-width:1080px">
+  <h2>📚 知识库 <span class="kb-sub">（AI 的判断依据，可以查也可以改）</span></h2>
   <p class="hint">
-    诊断里说的"缺量化"、面试题为什么问这个，用的都是下面这些条目。
-    你可以查、也可以改——<strong>改完立即影响 AI 的判断</strong>，改坏了点「恢复默认」就回到出厂状态。
+    诊断和面试题用的是下面这些条目。<strong>改完立即生效</strong>；改坏了点「恢复默认」就回到出厂状态。
   </p>
   {% if kb_error %}
   {# 读不出来和"库是空的"在界面上长得一模一样，必须显式区分：
@@ -40,7 +39,6 @@
     <div class="kb-main">
       <div class="kb-toolbar">
         <button class="btn" id="kbAddBtn">＋ 新增</button>
-        <button class="btn secondary" id="kbReloadBtn">刷新</button>
         {# 改坏了要有出路：打包版读的是本机副本，删掉它才回到内置版本。 #}
         <form method="post" action="{{ url_for('_kb_user_reset') }}" data-stream="1" style="display:inline"
               onsubmit="return confirm('把所有知识库恢复成默认版本？\n\n你改过的条目会被删除，AI 的判断会回到出厂状态。');">
@@ -188,7 +186,8 @@
         if (!f.required || !(f.key === 'title' || f.key === 'label' || f.key === 'q' || f.key === 'id')) {
           if ((f.key === 'keywords' || f.key === 'tags' || f.key === 'focus' || f.key === 'followup' || f.key === 'advice' || f.key === 'keywords_hint')) {
             var v = fieldVal(it, f);
-            if (v) previews.push('<span class="kb-chip">' + esc(f.label) + ': ' + esc(String(v).slice(0, 60) + (String(v).length > 60 ? '…' : '')) + '</span>');
+            if (v && f.key === 'advice') previews.push('<div class="kb-advice"><b>' + esc(f.label) + '：</b>' + esc(String(v)) + '</div>');
+            else if (v) previews.push('<span class="kb-chip">' + esc(f.label) + ': ' + esc(String(v)) + '</span>');
           }
         }
       });
@@ -196,7 +195,6 @@
       h.push('  </div>');
       // 操作按钮 + 序号
       h.push('  <div class="kb-row-ops">');
-      h.push('    <span class="kb-num">' + (i + 1) + '/' + n + '</span>');
       h.push('    <button class="kb-op" data-op="up" title="上移"' + (i === 0 ? ' disabled' : '') + '>↑</button>');
       h.push('    <button class="kb-op" data-op="down" title="下移"' + (i === n - 1 ? ' disabled' : '') + '>↓</button>');
       h.push('    <button class="kb-op" data-op="edit" title="编辑">✎</button>');
@@ -382,7 +380,6 @@
 
   // ---------- 启动按钮绑定 ----------
   $id('kbAddBtn').addEventListener('click', openAdd);
-  $id('kbReloadBtn').addEventListener('click', loadList);
   $id('kbForm').addEventListener('submit', submitForm);
 
   initTabs();
