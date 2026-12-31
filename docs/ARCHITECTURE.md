@@ -135,6 +135,7 @@ graph TD
 | `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
 | `services/kb_admin.py` | 654 | `knowledge_base/*.json` 的 CRUD、排序、字段校验与就地写回 |
 | `services/intel.py` | 480 | 仅开发者端：公开求职/职场 RSS 抓取、RSS/Atom 解析、规则打分去重、一次模型摘要、当天缓存与规则降级；DEV_MODE 关闭时不联网/不写盘 |
+| `services/iteration_log.py` | 173 | 自迭代记录：每次生成工单追加一行到 `opc_reports/iteration_history.jsonl`，「最近 7 天」按天对比待办数/消失/新增/情报；演示模式不记 |
 
 > 根目录的 `kb.py` 是“读取知识库并拼提示词”的运行时工具，不属于 `services/`；`services/kb_admin.py` 只负责 `/kb` 页面的编辑写回。
 
@@ -235,4 +236,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（87 个文件 / 824 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（88 个文件 / 835 条，全部离线）。

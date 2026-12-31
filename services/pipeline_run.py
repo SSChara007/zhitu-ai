@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 import config
 from services import demo as demo_service
 from services import intel as intel_service
+from services import iteration_log
 from services import runlog
 from services import workplan as workplan_service
 from store import paths as store_paths
@@ -903,6 +904,14 @@ def write_workplan(run: dict, run_id: str = "") -> str:
         except OSError:
             pass
         raise
+    try:
+        # 每次生成工单都记一行（演示模式由 record 自己跳过），
+        # 给开发者端「最近 7 天」和自迭代实验用。
+        iteration_log.record(payload, source="pipeline")
+    except Exception as exc:  # noqa: BLE001 —— 工单已经落盘，记录失败单独报出来
+        raise RuntimeError(
+            f"工单已保存为 {name}，但自迭代记录没写进去：{type(exc).__name__}: {exc}"
+        ) from exc
     return name
 
 

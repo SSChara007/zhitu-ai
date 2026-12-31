@@ -35,6 +35,7 @@ from flask import (
 import config
 import thinking
 from services import intel as intel_service
+from services import iteration_log
 from services import kb_admin, pilot, preflight, qaudit, runlog
 from services import pipeline_run
 from services import viz as viz_service
@@ -985,6 +986,14 @@ def _save_daily_report(run: dict) -> str:
         except OSError:
             pass
         raise
+    try:
+        # 自迭代记录：每天一条，7 天后看「待办有没有变少」。写失败不能把
+        # 已经落盘的工单说成失败，但也不能悄悄吞掉——把实话说给页面。
+        iteration_log.record(payload, source="daily")
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            f"工单已保存为 {name}，但自迭代记录没写进去：{type(exc).__name__}: {exc}"
+        ) from exc
     return name
 
 
@@ -1487,6 +1496,7 @@ def register(app, deps=None):
             intel=run.get("intel"),
             deep=_current_deep(),
             pending_queue=pending_queue,
+            iterations=iteration_log.summary(),
             dev_mode=config.DEV_MODE,
         )
 
@@ -1552,7 +1562,7 @@ def register(app, deps=None):
             flash(f"已重新跑完四个检查器，工单已更新并保存为 {name}。", "ok")
         except Exception as exc:  # noqa: BLE001 —— 保存是附加动作，不能把工单页打挂
             flash(
-                "已重新跑完四个检查器，工单已更新；但保存 Markdown 失败："
+                "已重新跑完四个检查器，工单已更新；但保存失败："
                 f"{type(exc).__name__}: {exc}",
                 "error",
             )

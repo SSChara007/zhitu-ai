@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **87 个 unit 文件 / 824 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **88 个 unit 文件 / 835 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -180,6 +180,13 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     拼在一起看起来像"过去 7 天"其实是旧数据。用户要求删掉，模板与 `web/home.py` 的
     引用都已移除，测试断言两边都不得再出现 `selfwork`。模块本身还在，开发者端将来
     要做 7 天自迭代记录时可复用，但**用之前先把每个数的口径写对**。
+32. **自迭代记录在 `opc_reports/iteration_history.jsonl`，每天生成工单时自动追加一行。**
+    两个写入点：每日页「立即重跑」（`web/opc.py::_save_daily_report`）和流水线 ④ 工单
+    （`services/pipeline_run.py::write_workplan`）。演示模式（`DEMO_MODE`）不记——
+    样例数据混进 7 天趋势就不可信。读在开发者端「每日工单」页底部「最近 7 天（自迭代记录）」：
+    同一天取最后一条；「消失」= 上一个有记录的日子里出现过、这次没有再出现（多半修掉了），
+    「新增」反过来；窗口只取最近 7 天，窗口外的不拿来当基准。
+    记录失败不会把已落盘的工单说成失败——异常信息里会写明「工单已保存为 X，但自迭代记录没写进去」。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
@@ -265,7 +272,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        87 个测试文件 / 824 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        88 个测试文件 / 835 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

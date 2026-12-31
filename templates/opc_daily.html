@@ -244,5 +244,44 @@
   <p class="daily-empty">（今天没有抓到行业动态）</p>
   {% endif %}
   <a class="btn secondary" href="{{ url_for('dev_intel_home') }}">打开行业动态页</a>
+
+  {# 自迭代记录：每次生成工单追加一行（services/iteration_log.py），这里只读。
+     7 天后用来看「待办有没有变少」——不产生任何新的结论或建议，也不调模型。 #}
+  <h3 style="margin-top:var(--space-4)">最近 7 天（自迭代记录）</h3>
+  <p class="hint" style="margin:0 0 var(--space-2)">
+    每次生成工单自动记一行（同一天跑了多次，取当天最后一次）。
+    「消失」= 上一次有、这一次没有的条目，多半是修掉了。
+  </p>
+  {% if iterations.has_data %}
+  <table class="daily-table" style="width:100%">
+    <thead>
+      <tr>
+        <th>日期</th><th>待办</th><th>P0</th><th>P1</th><th>P2</th>
+        <th>比上一次</th><th>情报</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in iterations.rows %}
+      <tr>
+        <td>
+          {{ row.date }}
+          {% if row.runs > 1 %}<div class="daily-files">当天记了 {{ row.runs }} 次，取最后一次</div>{% endif %}
+        </td>
+        <td>{{ row.total }}</td>
+        <td>{{ row.p0 }}</td>
+        <td>{{ row.p1 }}</td>
+        <td>{{ row.p2 }}</td>
+        <td>{% if row.first %}—{% else %}消失 {{ row.gone_count }} · 新增 {{ row.added_count }}{% endif %}</td>
+        <td>{{ row.intel }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint" style="margin:var(--space-2) 0 0">{{ iterations.verdict }}</p>
+  {% else %}
+  <p class="daily-empty">
+    最近 7 天还没有记录。每天在「自检流程」跑一次，或在上面点「立即重跑」，这份记录就会自动多一行。
+  </p>
+  {% endif %}
 </div>
 {% endblock %}
