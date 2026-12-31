@@ -10,6 +10,7 @@ AI 的判断依据，用户有权修正；风险用「恢复默认」兜底，�
 3. 用户端有「恢复默认」按钮，点下去有可读结果（不是点了没反应）；
 4. 开发者端也有「恢复默认」。
 """
+import json
 import os
 import sys
 import tempfile
@@ -40,14 +41,31 @@ class _Base(unittest.TestCase):
 class UserCanEditTest(_Base):
     def test_write_api_is_open(self):
         import app as m
+        import config
+
+        # 这条测试会**真的写**知识库。源码模式下的写路径是仓库里的
+        # knowledge_base/，不隔离的话每跑一次测试就往种子库里多塞一条
+        # 「测试硬伤条目」——历史上已经这样攒了 34 条，混进了正式数据。
+        # 所以指到临时副本上，再断言真的多了一条。
+        copy = os.path.join(self.tmp, "seed_resume_pitfalls.json")
+        with open(os.path.join(ROOT, "knowledge_base", "seed_resume_pitfalls.json"),
+                  "rb") as src, open(copy, "wb") as dst:
+            dst.write(src.read())
 
         c = m.app.test_client()
         # 页面 JS 用 JSON 发请求（_kb_handle 读 request.get_json）
-        r = c.post("/kb/api/pitfalls/add", json={
-            "title": "测试硬伤条目", "keywords": "测试", "advice": "改掉",
-        })
+        with mock.patch.object(config, "knowledge_base_write_path", return_value=copy), \
+             mock.patch.object(config, "knowledge_base_read_path", return_value=copy):
+            r = c.post("/kb/api/pitfalls/add", json={
+                "title": "测试硬伤条目", "keywords": "测试", "advice": "改掉",
+            })
         self.assertEqual(r.status_code, 200)
         self.assertTrue((r.get_json() or {}).get("ok"), "用户端应该能新增")
+        with open(copy, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertTrue(
+            any(i.get("title") == "测试硬伤条目" for i in data.get("pitfalls", [])),
+            "写必须真的落到盘上")
 
     def test_no_developer_jargon(self):
         import app as m

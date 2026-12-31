@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **86 个 unit 文件 / 816 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **87 个 unit 文件 / 824 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | 桌面 `职途AI.exe`（≈77 MB，PyInstaller onefile）与 `职途AI-用户版-v3.0.0.zip`（≈76.8 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -166,6 +166,20 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     子进程带着 `ZT_DEV`/`ZT_DEMO` 时，套件会在开发者端环境下再触发一次自检 → 递归 →
     300 秒超时 → 报出"0 条里失败 0 条"这种自相矛盾的结论。`tools/workplan.py` 的
     `_child_env()` 会摘掉这些变量并强制 `ZT_FAST_HEALTH=1`。实测从 300 秒降到 37 秒。
+30. **测试会写脏仓库里的知识库种子——必须隔离写路径。**
+    `tests/unit/test_kb_user_readonly.py::test_write_api_is_open` 原本直接 POST
+    `/kb/api/pitfalls/add`，而源码模式下知识库写路径就是仓库里的
+    `knowledge_base/seed_resume_pitfalls.json`——于是每跑一次测试就往种子里多塞一条
+    「测试硬伤条目」，一路进了十几个提交（2026-12-31 清理时已有 34 条，初始 8 条里
+    的「缺少量化成果」也被挤掉了）。现在测试把 `config.knowledge_base_write_path` /
+    `knowledge_base_read_path` 指到临时副本再断言真的写进去了；种子文件已从
+    `19635b4` 恢复回 8 条。**以后写「真的会落盘」的测试，先看 `config.*_path` 有没有被换掉。**
+31. **用户首页不再有「过去 7 天」数字条，别再挂回去。**
+    那条「过去 7 天，它自己给自己开的活」对用户是误导：`services/selfwork.py` 的
+    反馈/已处理数是**全量**的（没有 created_at 窗口），自检次数才按文件 mtime 算 7 天，
+    拼在一起看起来像"过去 7 天"其实是旧数据。用户要求删掉，模板与 `web/home.py` 的
+    引用都已移除，测试断言两边都不得再出现 `selfwork`。模块本身还在，开发者端将来
+    要做 7 天自迭代记录时可复用，但**用之前先把每个数的口径写对**。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
@@ -251,7 +265,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        86 个测试文件 / 816 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        87 个测试文件 / 824 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

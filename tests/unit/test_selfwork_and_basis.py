@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""回归：首屏的「它自己做了什么」和诊断页的「它凭什么」。
+"""回归：首屏不能再出现「过去 7 天它自己给自己开的活」数字条 + 诊断页的「它凭什么」。
 
-两条底线：
-1. 数字全部来自磁盘上的真实记录；一点记录都没有时**整块不渲染**，绝不写 0 或假数；
-2. 可解释性出现在结果页，而不是藏在设置页。
+三条底线：
+1. 数字条已按用户要求从首页删除（数据其实是全量的，挂在首页就是误导），
+   模板和路由里都不得再引用它；
+2. 诊断页要说出「命中几条判断依据」并且「没命中就不渲染」，绝不写 0 或假数；
+3. services/selfwork.py 仍在（开发者端将来要做 7 天自迭代记录时可复用），
+   所以保留它的计数回归——但注意它现在**不是**按 7 天窗口统计反馈的。
 """
 import os
 import subprocess
@@ -75,30 +78,33 @@ class SummaryTest(_Base):
 
 
 class HomePageTest(_Base):
-    def test_strip_hidden_when_nothing_recorded(self):
-        import app as m
+    def test_strip_is_gone(self):
+        """用户说过：首页不要这个「过去 7 天它怎么怎么样」的数字条。
 
-        html = m.app.test_client().get("/").get_data(as_text=True)
-        self.assertNotIn('class="selfwork"', html, "没有记录时不该出现数字条")
-
-    def test_strip_renders_with_records(self):
-        import re
-
-        from store import feedback, paths
+        数据本身也确实是旧的（一两个月前的记录），挂在用户首页只会误导。
+        """
+        from store import feedback
+        from store import paths
         from services import workplan
 
         feedback.create("bug", "按钮卡住", "点了没反应")
         run = workplan.run_all(root=ROOT)
         os.makedirs(paths.reports_dir(), exist_ok=True)
-        with open(os.path.join(paths.reports_dir(), "workplan_20261104.md"), "w", encoding="utf-8") as f:
-            f.write(workplan.render_markdown(run))
+        with open(os.path.join(paths.reports_dir(), "workplan_20261104.md"), "w", encoding="utf-8") as fh:
+            fh.write(workplan.render_markdown(run))
 
         import app as m
 
         html = m.app.test_client().get("/").get_data(as_text=True)
-        self.assertIn('class="selfwork"', html)
-        self.assertIn("次自检", html)
-        self.assertIn("条反馈", html)
+        self.assertNotIn("selfwork", html)
+        self.assertNotIn("它自己给自己开的活", html)
+
+    def test_home_has_no_selfwork_reference(self):
+        """连模板和路由里都不能再引用——否则以后有人"顺手恢复"又回来了。"""
+        index = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
+        home = (ROOT / "web" / "home.py").read_text(encoding="utf-8")
+        self.assertNotIn("selfwork", index)
+        self.assertNotIn("selfwork", home)
 
 
 class DiagnosisBasisTest(_Base):
