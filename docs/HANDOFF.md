@@ -127,7 +127,8 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     （校招政策 / 简历面试 / 行业岗位 / 薪资就业 / 公司招聘）+ 牛客搜索页 + 2 个 GitHub（Search API，
     「本周新热门」和「求职主题」；github.com 网页这几天多次连不上，api.github.com 可用）。
     非 RSS 来源靠源配置里的 `kind`（`nowcoder` / `github_new` / `github_search`）走各自的解析；
-    `load_sources` / `save_sources` 会保留 `kind`。换源前仍先用 `/__dev/intel` 的「先测一下」验。
+    `load_sources` / `save_sources` 会保留 `kind`。牛客的服务端渲染时有时无（实测约一半是 5KB 的空壳页），
+    适配器最多重试 5 次；仍失败就如实显示失败。换源前仍先用 `/__dev/intel` 的「先测一下」验。
 24. **`pipeline_graph` 的画布高度不是自由的。**
     底部有一行脚注在 y=666，画布砍到 660 就会把它切掉一半。改布局时先算清最靠下的元素坐标
     （`max(y)`），别只看节点。

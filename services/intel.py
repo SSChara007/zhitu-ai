@@ -573,7 +573,15 @@ def _fetch_rows(url: str, kind: str = "rss") -> list[dict]:
     elif kind == "github_search":
         rows = _parse_github_search(_read_url(url))
     elif kind == "nowcoder":
-        rows = _parse_nowcoder(_read_url(url))
+        # 牛客的服务端渲染时有时无（实测 6 次里 3 次拿到只有 5KB 的空壳页）；
+        # 空壳页重试一两次通常就有结果，所以给 3 次机会、每次稍等。
+        rows = []
+        for attempt in range(5):
+            rows = _parse_nowcoder(_read_url(url))
+            if rows:
+                break
+            if attempt < 4:
+                time.sleep(0.5)
     else:
         return parse_feed(_read_url(url), base_url=url)
     if not rows:
