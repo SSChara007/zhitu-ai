@@ -35,15 +35,22 @@ from store import jsonfile, paths as store_paths
 
 # 只取求职/职场类：面试技巧、简历、招聘趋势、求职市场。刻意不接技术社区/竞品博客，
 # 否则摘要会变成「某个框架发版了」，对求职工单没有参考价值。
-# 只取求职/职场类。下面这几个地址是**实测能返回 RSS 且有条目**的：
-#   - The Muse 与 Vault 原来是占位地址，实测分别返回 HTML 页面与 404，已移除
-#   - 新加的三个都验证过能解析出条目；查不到条目的源留在配置里只会天天报错
+# 下面这几个地址都是**实测能返回 RSS 且有条目**的（2026-12-31 复查）：
+#   - Glassdoor Blog / Glassdoor UK 现在 308 跳到 /blog/feed 后被挡成 403，已移除；
+#   - CareerSidekick 会间歇性返回 304（我们没带 If-Modified-Since 也这样），
+#     加一个缓存参数后稳定 200；
+#   - The Muse 与 Vault 更早以前实测分别返回 HTML 页面与 404，早已移除；
+#   - 查不到条目的源留在配置里只会天天报错——换源前用 /__dev/intel 的「先测一下」验一遍。
 # 用户可以用 %USERPROFILE%\.zhitu_ai\intel_sources.json 覆盖这份清单。
 DEFAULT_SOURCES = [
-    {"name": "Glassdoor Blog", "url": "https://www.glassdoor.com/blog/feed/"},
-    {"name": "Glassdoor UK", "url": "https://www.glassdoor.co.uk/blog/feed/"},
-    {"name": "CareerSidekick", "url": "https://careersidekick.com/feed/"},
+    {"name": "ResumeWorded", "url": "https://www.resumeworded.com/blog/feed"},
+    {"name": "ResumeGenius", "url": "https://resumegenius.com/blog/feed"},
+    {"name": "CareerSidekick", "url": "https://careersidekick.com/feed/?nocache=1"},
     {"name": "Coursera Blog", "url": "https://blog.coursera.org/feed/"},
+    {
+        "name": "Google News · 大学生就业",
+        "url": "https://news.google.com/rss/search?q=%E5%A4%A7%E5%AD%A6%E7%94%9F%E5%B0%B1%E4%B8%9A%20%E6%A0%A1%E6%8B%9B&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+    },
 ]
 
 # 上限不是技术限制，而是产品约束：源越多，单次联网最坏越久，摘要也越难聚焦。

@@ -121,6 +121,10 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     The Muse 的 feed 现在返回 HTML 页面，而 **HTML 是良构 XML**，解析器照样能解析成功、得到 0 条，
     于是显示"抓取成功 0 条"——最坑的失败形态。现在 `parse_feed` 校验根元素必须是 `rss`/`feed`/`rdf`，
     不是就明确报"不是 RSS/Atom 内容"。换源时先用 `/__dev/intel` 的「先测一下」验一遍。
+    **2026-12-31 复查**：Glassdoor Blog / UK 的 feed 现在 308 跳到 `/blog/feed` 后返回 403，已移除，
+    换成 ResumeWorded / ResumeGenius；CareerSidekick 会间歇性返回 304（我们没带
+    `If-Modified-Since` 也这样），默认地址带 `?nocache=1` 才能稳定拿到 200；另加了一个
+    Google News 的中文查询源（大学生就业 校招），5 个源实测 5/5 成功。
 24. **`pipeline_graph` 的画布高度不是自由的。**
     底部有一行脚注在 y=666，画布砍到 660 就会把它切掉一半。改布局时先算清最靠下的元素坐标
     （`max(y)`），别只看节点。
