@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **90 个 unit 文件 / 860 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **90 个 unit 文件 / 862 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -197,7 +197,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     记录失败不会把已落盘的工单说成失败——异常信息里会写明「工单已保存为 X，但自迭代记录没写进去」。
 
 33. **情报的每日速览 / 主题 / 长期留存 / 周报。**
-    - `summarize()` 现在返回 `(summaries, brief, error)`：`brief` 是「今日速览」（≤200 字），
+    - `summarize()` 现在返回 `(summaries, brief, error)`：`brief` 就是页面/工单里的「今日方向（模型总结）」（≤200 字），
       每条摘要带 `theme`（`intel.THEMES` 五个之一；模型没标注就用 `theme_by_rules` 兜底）。
     - `intel.save_cache()` 写成功后，`services/intel_history.py` 往
       `opc_reports/intel_history.jsonl` 追加一行（同一天多条取最后一条）——「长期按天存」。
@@ -205,6 +205,8 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       反复出现的主题、和上一个 7 天比的新出现/消失主题、值得关注的条目、与最近 7 天工单的词面重合
       （`iteration_log.recent_titles()`）；`/__dev/intel` 渲染时顺手写到
       `opc_reports/intel_week_YYYYMMDD.md`。模型摘要失败（fallback）时 brief 置空，不编造。
+    - 工单 Markdown 的「行业动态」一节先摆 **今日方向（模型总结）** + 主题分布，链接退到后面当依据
+      （只有链接时读者还得自己点开才知道风向）；没有 brief 时明说「没有给出总结」，不编。
     - 主题关键词规则在 `intel._THEME_RULES`，顺序会影响归类（例：「毕业生平均工资」要先命中
       「薪资就业」再是「校招政策」）；`tests/unit/test_intel_round2.py` 锁着。
 34. **每天自动跑 = Windows 任务计划两条触发 + `--run-once` 当天去重。**
@@ -313,7 +315,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        90 个测试文件 / 860 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        90 个测试文件 / 862 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

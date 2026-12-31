@@ -154,5 +154,56 @@ class RenderMarkdownTest(unittest.TestCase):
         self.assertEqual(normalized["checker_title"], "用户反馈 · 建议")
 
 
+class IntelSectionTest(unittest.TestCase):
+    def test_direction_comes_before_links(self):
+        from services import workplan
+
+        run = {
+            "generated_at": "2026-12-31 10:00:00",
+            "results": {},
+            "merged": [],
+            "intel": {
+                "brief": "今天大厂启动 2027 届实习，AI 岗位占比高。",
+                "items": [
+                    {
+                        "title": "甲",
+                        "link": "https://e.example/1",
+                        "source": "S",
+                        "why": "为什么",
+                        "theme": "公司招聘",
+                    },
+                    {
+                        "title": "乙",
+                        "link": "https://e.example/2",
+                        "source": "S",
+                        "why": "为什么",
+                        "theme": "校招政策",
+                    },
+                ],
+            },
+        }
+        text = workplan.render_markdown(run)
+        self.assertIn("今日方向（模型总结）", text)
+        self.assertIn("今天大厂启动 2027 届实习", text)
+        self.assertIn("主题分布", text)
+        self.assertLess(
+            text.index("今日方向"), text.index("https://e.example/1"),
+            "总结要摆在链接前面，不能只有链接",
+        )
+
+    def test_no_brief_does_not_invent_a_direction(self):
+        from services import workplan
+
+        run = {
+            "generated_at": "2026-12-31 10:00:00",
+            "results": {},
+            "merged": [],
+            "intel": {"items": [{"title": "甲", "link": "https://e.example/1"}]},
+        }
+        text = workplan.render_markdown(run)
+        self.assertNotIn("今日方向（模型总结）", text)
+        self.assertIn("没有给出", text)
+
+
 if __name__ == "__main__":
     unittest.main()

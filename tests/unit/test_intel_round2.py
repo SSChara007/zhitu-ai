@@ -328,7 +328,7 @@ class RunOnceTest(_Base):
 
     def test_template_has_brief_and_weekly(self):
         intel_html = (ROOT / "templates" / "opc_intel.html").read_text(encoding="utf-8")
-        self.assertIn("今日速览", intel_html)
+        self.assertIn("今日方向", intel_html)
         self.assertIn("最近 7 天情报周报", intel_html)
         self.assertIn("反复出现的主题", intel_html)
         daily_html = (ROOT / "templates" / "opc_daily.html").read_text(encoding="utf-8")

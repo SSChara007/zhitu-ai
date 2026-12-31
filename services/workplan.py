@@ -274,26 +274,58 @@ def _intel_lines(intel) -> list[str]:
 
     没抓到也要保留这一节并写明「没有抓到」：省略会让人以为这一块不存在，
     而开发者需要知道「今天是没网，还是我漏看了」。
+
+    行业动态**先摆总结好的「今日方向」，链接退到后面当依据**——光列一串链接，
+    读者还得自己点开才能知道今天外面是什么风向。方向直接用模型给的 brief；
+    模型没成功时明说没有总结，别让人把规则挑的原始条目当结论。
     """
     lines = ["## 行业动态（参考，不产生代码改动）", ""]
-    items = (intel or {}).get("items") if isinstance(intel, dict) else None
+    data = intel if isinstance(intel, dict) else {}
+    items = data.get("items") or []
     if not items:
         lines.append("（今天没有抓到行业动态）")
+        lines.append("")
+        return lines
+
+    brief = str(data.get("brief") or "").strip()
+    if brief:
+        lines.append("**今日方向（模型总结）**：")
+        lines.append("")
+        lines.append(brief)
+        lines.append("")
     else:
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            title = str(item.get("title") or "").strip()
-            if not title:
-                continue
-            link = str(item.get("link") or "").strip()
-            # 标题里的 ] 不转义会把 Markdown 链接提前闭合。
-            escaped_title = title.replace("]", "\\]")
-            label = f"[{escaped_title}]({link})" if link else title
-            meta = str(item.get("source") or "").strip()
-            why = str(item.get("why") or "").strip()
-            suffix = " · ".join(part for part in (meta, why) if part)
-            lines.append(f"- {label}" + (f" —— {suffix}" if suffix else ""))
+        lines.append(
+            "（这次模型没有给出「今日方向」总结；下面是按规则挑出的原始条目，不当作结论。）"
+        )
+        lines.append("")
+
+    theme_counts: dict[str, int] = {}
+    for item in items:
+        if isinstance(item, dict):
+            theme = str(item.get("theme") or "").strip() or "其他"
+            theme_counts[theme] = theme_counts.get(theme, 0) + 1
+    valid = [item for item in items if isinstance(item, dict)]
+    line = f"**依据（{len(valid)} 条）**"
+    if theme_counts:
+        theme_text = " · ".join(
+            f"{name} {count} 条"
+            for name, count in sorted(theme_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        )
+        line += f"：主题分布 {theme_text}。"
+    lines.append(line)
+    lines.append("")
+    for item in valid:
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        link = str(item.get("link") or "").strip()
+        # 标题里的 ] 不转义会把 Markdown 链接提前闭合。
+        escaped_title = title.replace("]", "\\]")
+        label = f"[{escaped_title}]({link})" if link else title
+        meta = str(item.get("source") or "").strip()
+        why = str(item.get("why") or "").strip()
+        suffix = " · ".join(part for part in (meta, why) if part)
+        lines.append(f"- {label}" + (f" —— {suffix}" if suffix else ""))
     lines.append("")
     return lines
 
