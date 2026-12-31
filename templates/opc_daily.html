@@ -49,7 +49,7 @@
     .daily-check.skip { opacity: .72; border-style: dashed; }
   .daily-check.bad { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.08); }
   .daily-table td, .daily-table th { padding: var(--space-2) var(--space-3); vertical-align: top; }
-  .daily-detail { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.7; }
+  .daily-detail { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.7; white-space: pre-line; }
   .daily-files { font-size: var(--fs-xs); color: var(--text-muted); }
   .daily-verify { font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-all; }
   .daily-empty { color: var(--color-hint); padding: var(--space-4) 0; }
@@ -76,7 +76,7 @@
     </p>
   </div>
 
-  <div class="daily-reader">每条都能直接照着做：改哪个文件、怎么自己验证改好了</div>
+  <div class="daily-reader">每条都能直接照着做：改哪个文件、怎么自己验证改好了（建议类先出方案，不假装有文件可改）</div>
 
   {% if pending_queue %}
   {# 排队不会自动重算工单：不说明的话，人会以为"我点了写进工单，怎么没进"。 #}

@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **89 个 unit 文件 / 855 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **90 个 unit 文件 / 860 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -216,6 +216,19 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     开关状态在 `%USERPROFILE%\.zhitu_ai\autorun.json`；页面只读它、不每次跑 schtasks。
     开发者端「总览」页有「每天自动跑」开关。**测试里绝不要真的调 `schtasks`**（mock `autorun._run`）。
 
+35. **工单要「能开工」：反馈类条目不是把原文抄进来就完事（2026-12-31 修）。**
+    - 用户建议（P1）不再假装有文件：「改哪个文件」写「待定：先出方案（建议类，用户没指定文件）」，
+      「怎么自己验证」写「先按用户原话出方案（截图）→ 确认后再改；改完对照原话核对并截图」；
+      阻塞 bug 仍 P0，文件列写「待定：先复现/定位」。
+    - 反馈条目的 detail 带上反馈池里本来就有的信息：提出于/已等 N 天、反馈编号、来源页面、
+      手动排入时间、分析结论（verdict + verdict_why）、工作量估计、预期收益。
+    - 来源标签按条目给（`_normalize_item` 现在接受条目自带的 `checker_title`）：`用户反馈 · 建议` /
+      `用户反馈 · 阻塞问题`；`user_reports.TITLE` 改成中性的「用户反馈」。
+    - 只有 >3 条时才出「今日聚焦」（≤3 条时它和行动表重复）；表头加了「概况」一行
+      （检查器数 / 待办数 / P0-P1-P2 / 未判定 / 出错）。优先级列写成「P1（本周做）」。
+    - 说明里的检查器数量与情报来源措辞同步（5 个检查器；Google News / 牛客 / GitHub）。
+    - 开发者端「每日工单」页的 detail 用 `white-space: pre-line` 才把多行显示开；`test_workorder_actionable.py` 锁着。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -300,7 +313,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        89 个测试文件 / 855 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        90 个测试文件 / 860 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

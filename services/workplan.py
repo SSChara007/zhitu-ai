@@ -52,7 +52,12 @@ def _normalize_item(item: dict, checker) -> dict | None:
         "verify": str(item.get("verify") or "").strip() or DEFAULT_VERIFY,
         "priority": priority,
         "checker": _checker_name(checker),
-        "checker_title": str(getattr(checker, "TITLE", "") or _checker_name(checker)),
+        # 允许条目自己给一个更准的来源标签（例：user_reports 的「建议」与「阻塞问题」
+        # 共用一个检查器，但工单「来源」那列不能都写成同一个）。
+        "checker_title": (
+            str(item.get("checker_title") or "").strip()
+            or str(getattr(checker, "TITLE", "") or _checker_name(checker))
+        ),
     }
 
 
@@ -310,8 +315,29 @@ def render_markdown(run: dict) -> str:
     run_id = str(run.get("run_id") or "").strip()
     if run_id:
         lines.append(f"- 本次运行：{run_id}")
+    p_counts = {"P0": 0, "P1": 0, "P2": 0}
+    for item in merged:
+        pri = str(item.get("priority") or "")
+        if pri in p_counts:
+            p_counts[pri] += 1
+    skipped_n = sum(
+        1
+        for result in results.values()
+        if result.get("ok") and str(result.get("skipped") or "").strip()
+    )
+    failed_n = sum(1 for result in results.values() if not result.get("ok"))
+    overview = (
+        f"- 概况：{len(results)} 个检查器 · 待办 {len(merged)} 条"
+        f"（P0 {p_counts['P0']} · P1 {p_counts['P1']} · P2 {p_counts['P2']}）"
+    )
+    if skipped_n:
+        overview += f" · 未判定 {skipped_n} 项"
+    if failed_n:
+        overview += f" · 出错 {failed_n} 个"
     lines += [
-        "- 每条都能直接照着做：改哪个文件、怎么自己验证改好了",
+        overview,
+        "- 每条都能直接照着做：改哪个文件、怎么自己验证改好了"
+        "（建议类会写「待定：先出方案」，不是直接改代码）",
         "",
     ]
 
@@ -354,7 +380,9 @@ def render_markdown(run: dict) -> str:
     else:
         lines.append("| （无） | — | 0 | — | — |")
 
-    if merged:
+    # 只有条目多于 3 条时，「今日聚焦」才是在帮人挑重点；1~3 条时它和下面的
+    # 行动表完全重复（只有 1 条时同一件事写两遍）。
+    if len(merged) > 3:
         lines += ["", "## 今日聚焦（前三条）", ""]
         for index, item in enumerate(merged[:3], 1):
             lines.append(
@@ -369,6 +397,7 @@ def render_markdown(run: dict) -> str:
         "| # | 先做哪个 | 要做的事 | 改哪个文件 | 怎么自己验证 | 来源 |",
         "|---|---|---|---|---|---|",
     ]
+    pri_labels = {"P0": "马上做", "P1": "本周做", "P2": "有空再做"}
     if merged:
         for item in merged:
             action = item.get("title") or ""
@@ -376,8 +405,10 @@ def render_markdown(run: dict) -> str:
                 action += "<br>" + item["detail"]
             files = "、".join(item.get("files") or []) or "—"
             number = str(item.get("id", "")).replace("T-", "")
+            pri = str(item.get("priority") or "")
+            pri_text = f"{pri}（{pri_labels[pri]}）" if pri in pri_labels else pri
             lines.append(
-                f"| {number} | {item.get('priority')} | "
+                f"| {number} | {pri_text} | "
                 f"{_cell(action)} | {_cell(files)} | `{_cell(item.get('verify'))}` | "
                 f"{_cell(item.get('checker_title') or item.get('checker'))} |"
             )
@@ -408,10 +439,10 @@ def render_markdown(run: dict) -> str:
     lines += [
         "## 说明",
         "",
-        "本工单由 `services/workplan.py` 并行运行四个只读检查器生成："
-        "`docs_stale` / `slow_calls` / `privacy_wording` / `data_shape`；"
-        "这五个检查器零网络、零模型调用（用户反馈那项只读本地 JSON）。",
-        "行业动态一节由开发者端单独抓取（公开求职/职场 RSS + 一次摘要模型调用），"
+        "本工单由 `services/workplan.py` 并行运行 5 个只读检查器生成："
+        "`user_reports`（用户反馈）+ `docs_stale` / `slow_calls` / `privacy_wording` / `data_shape`；"
+        "它们零网络、零模型调用（用户反馈那项只读本地 JSON）。",
+        "行业动态一节由开发者端单独抓取（Google News 中文主题查询 / 牛客 / GitHub，免登录 + 一次摘要模型调用），"
         "只作参考，不产生代码改动。CLI 入口是 `python tools/workplan.py`。",
         "",
     ]
