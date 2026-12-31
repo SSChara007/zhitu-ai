@@ -23,7 +23,7 @@
 | 测试 | **87 个 unit 文件 / 824 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
-| 打包产物 | 桌面 `职途AI.exe`（≈77 MB，PyInstaller onefile）与 `职途AI-用户版-v3.0.0.zip`（≈76.8 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
+| 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 35 个；路由 105 条 |
 | 代码分层 | `web/` 10 个模块（含 `feedback.py`）；`services/` 21 个（新增 `feedback_rules` / `feedback_analyze` / `feedback_unread` / `agent_task`）；`store/` 5 个（新增 `feedback.py`）；`tools/checkers/` 5 个检查器（新增 `user_reports`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
