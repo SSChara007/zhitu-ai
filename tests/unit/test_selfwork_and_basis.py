@@ -41,16 +41,22 @@ class SummaryTest(_Base):
     def test_counts_come_from_files(self):
         from services import selfwork
         from store import feedback, paths
-        from services import workplan
 
         feedback.create("bug", "按钮卡住", "点了没反应")
         row = feedback.create("bug", "字太小", "看不清")
         feedback.set_status(row["id"], "已修复")
 
-        run = workplan.run_all(root=ROOT)
+        # 不要拿仓库现在的状态去跑检查器：README 修好之后 docs_stale 会返回 0 条，
+        # 工单里就没有待办行，这条用例才会莫名其妙挂。直接写一份固定工单。
         os.makedirs(paths.reports_dir(), exist_ok=True)
-        with open(os.path.join(paths.reports_dir(), "workplan_20261104.md"), "w", encoding="utf-8") as f:
-            f.write(workplan.render_markdown(run))
+        path = os.path.join(paths.reports_dir(), "workplan_20261104.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(
+                "# 工单\n\n## 检查器\n\n| 检查器 | 状态 | 问题数 |\n|---|---|---|\n"
+                "| 文档过时 | ⚠️ | 1 |\n\n"
+                "## 要动手的事（按重要性排）\n\n| # | 先做哪个 | 要做的事 |\n|---|---|---|\n"
+                "| 1 | P1 | 甲 |\n"
+            )
 
         summary = selfwork.summary()
         self.assertIsNotNone(summary)

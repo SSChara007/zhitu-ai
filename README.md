@@ -199,7 +199,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 48 files / 585 tests.**
+**Current baseline: 87 files / 824 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -234,7 +234,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-Output: `dist/职途AI.exe` — currently **79,870,353 bytes (≈76 MB)**, built 2026-11-01, with the icon and templates/static/examples/knowledge-base embedded. Build artifacts are not committed; keep them outside the source tree.
+Output: `dist/职途AI.exe` — currently **81,804,868 bytes (≈78 MB)**, built 2026-12-31, with the icon and templates/static/examples/knowledge-base embedded. Build artifacts are not committed; keep them outside the source tree.
 
 - The exe runs `--windowed`; if it fails to start, rebuild with `console=True` to capture logs.
 - The first build takes roughly 3–8 minutes.
@@ -304,7 +304,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 48 test files / 585 tests (no live model, no live network)
+tests/unit/           # 87 test files / 824 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
