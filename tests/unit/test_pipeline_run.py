@@ -280,7 +280,7 @@ class PipelineRunTestCase(unittest.TestCase):
         }
 
         with mock.patch.object(intel_service, "fetch_all", return_value=fetched), \
-                mock.patch.object(intel_service, "summarize", return_value=([], "模型超时")):
+                mock.patch.object(intel_service, "summarize", return_value=([], "", "模型超时")):
             status = self._run_with(real=("_stage_collect", "_stage_filter"))
 
         # 规则兜底不是"完成得漂亮"：状态是 warn（黄），前端据此显示"有问题"。

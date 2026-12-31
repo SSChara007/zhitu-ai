@@ -20,12 +20,12 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **88 个 unit 文件 / 835 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **89 个 unit 文件 / 855 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 35 个；路由 105 条 |
-| 代码分层 | `web/` 10 个模块（含 `feedback.py`）；`services/` 21 个（新增 `feedback_rules` / `feedback_analyze` / `feedback_unread` / `agent_task`）；`store/` 5 个（新增 `feedback.py`）；`tools/checkers/` 5 个检查器（新增 `user_reports`） |
+| 代码分层 | `web/` 11 个文件；`services/` 35 个（含 `intel_history` / `autorun` / `iteration_log`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 
@@ -121,10 +121,13 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     The Muse 的 feed 现在返回 HTML 页面，而 **HTML 是良构 XML**，解析器照样能解析成功、得到 0 条，
     于是显示"抓取成功 0 条"——最坑的失败形态。现在 `parse_feed` 校验根元素必须是 `rss`/`feed`/`rdf`，
     不是就明确报"不是 RSS/Atom 内容"。换源时先用 `/__dev/intel` 的「先测一下」验一遍。
-    **2026-12-31 复查**：Glassdoor Blog / UK 的 feed 现在 308 跳到 `/blog/feed` 后返回 403，已移除，
-    换成 ResumeWorded / ResumeGenius；CareerSidekick 会间歇性返回 304（我们没带
-    `If-Modified-Since` 也这样），默认地址带 `?nocache=1` 才能稳定拿到 200；另加了一个
-    Google News 的中文查询源（大学生就业 校招），5 个源实测 5/5 成功。
+    **2026-12-31 第二轮需求**：旧的英文源全部下掉（Glassdoor 两个 feed 现在 308 后 403；
+    ResumeWorded / ResumeGenius / CareerSidekick / Coursera 按「只留中文」移除；The Muse / Vault 更早以前
+    就返回 HTML / 404）。现在的默认 8 个源全是免登录、中文为主：5 个 Google News 中文主题查询
+    （校招政策 / 简历面试 / 行业岗位 / 薪资就业 / 公司招聘）+ 牛客搜索页 + 2 个 GitHub（Search API，
+    「本周新热门」和「求职主题」；github.com 网页这几天多次连不上，api.github.com 可用）。
+    非 RSS 来源靠源配置里的 `kind`（`nowcoder` / `github_new` / `github_search`）走各自的解析；
+    `load_sources` / `save_sources` 会保留 `kind`。换源前仍先用 `/__dev/intel` 的「先测一下」验。
 24. **`pipeline_graph` 的画布高度不是自由的。**
     底部有一行脚注在 y=666，画布砍到 660 就会把它切掉一半。改布局时先算清最靠下的元素坐标
     （`max(y)`），别只看节点。
@@ -191,6 +194,26 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     同一天取最后一条；「消失」= 上一个有记录的日子里出现过、这次没有再出现（多半修掉了），
     「新增」反过来；窗口只取最近 7 天，窗口外的不拿来当基准。
     记录失败不会把已落盘的工单说成失败——异常信息里会写明「工单已保存为 X，但自迭代记录没写进去」。
+
+33. **情报的每日速览 / 主题 / 长期留存 / 周报。**
+    - `summarize()` 现在返回 `(summaries, brief, error)`：`brief` 是「今日速览」（≤200 字），
+      每条摘要带 `theme`（`intel.THEMES` 五个之一；模型没标注就用 `theme_by_rules` 兜底）。
+    - `intel.save_cache()` 写成功后，`services/intel_history.py` 往
+      `opc_reports/intel_history.jsonl` 追加一行（同一天多条取最后一条）——「长期按天存」。
+    - 周报是**确定性统计**（不调模型）：`intel_history.weekly()` 给 5 块——每天抓/选多少、
+      反复出现的主题、和上一个 7 天比的新出现/消失主题、值得关注的条目、与最近 7 天工单的词面重合
+      （`iteration_log.recent_titles()`）；`/__dev/intel` 渲染时顺手写到
+      `opc_reports/intel_week_YYYYMMDD.md`。模型摘要失败（fallback）时 brief 置空，不编造。
+    - 主题关键词规则在 `intel._THEME_RULES`，顺序会影响归类（例：「毕业生平均工资」要先命中
+      「薪资就业」再是「校招政策」）；`tests/unit/test_intel_round2.py` 锁着。
+34. **每天自动跑 = Windows 任务计划两条触发 + `--run-once` 当天去重。**
+    `services/autorun.py` 用 `schtasks` 注册 `ZhituAI-RunOnLogon`（ONLOGON）和 `ZhituAI-Daily0800`
+    （DAILY 08:00），命令 = 当前 exe（或 `pythonw.exe app.py`）+ `--run-once --dev`。
+    `--run-once` 在 `app.py` 的 `__main__` 最开头接管：不开端口、不开浏览器；先查
+    `iteration_log.has_today_record()`，今天已有工单记录就直接跳过（一天只跑一次——登录 + 08:00
+    两条触发不会跑两遍）。`config.DEV_MODE` 把 `--run-once` 也算开发者端。
+    开关状态在 `%USERPROFILE%\.zhitu_ai\autorun.json`；页面只读它、不每次跑 schtasks。
+    开发者端「总览」页有「每天自动跑」开关。**测试里绝不要真的调 `schtasks`**（mock `autorun._run`）。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
@@ -276,7 +299,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        88 个测试文件 / 835 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        89 个测试文件 / 855 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

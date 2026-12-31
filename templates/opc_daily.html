@@ -56,6 +56,11 @@
   .daily-intel { margin: var(--space-2) 0 var(--space-3); padding-left: 1.2em; }
   .daily-intel li { margin-bottom: var(--space-2); line-height: 1.7; }
   .daily-intel .intel-meta { display: block; color: var(--color-hint); font-size: var(--fs-xs); }
+  .daily-brief {
+    margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(167,139,250,.45); border-radius: var(--radius-md);
+    background: rgba(167,139,250,.08); font-size: var(--fs-sm); line-height: 1.8;
+  }
 </style>
 
 <div class="card">
@@ -226,6 +231,9 @@
   <p class="hint" style="margin:0 0 var(--space-2)">
     这些是同行动态，只作参考，不会自动变成代码改动。
   </p>
+  {% if intel and intel.brief %}
+  <div class="daily-brief"><strong>今日速览：</strong>{{ intel.brief }}</div>
+  {% endif %}
   {% if intel and intel['items'] %}
   <ul class="daily-intel">
     {% for item in intel['items'] %}

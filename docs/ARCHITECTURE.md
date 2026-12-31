@@ -1,6 +1,6 @@
 # 职途 AI 架构说明
 
-> 30 秒版：这是一个**单进程、单用户、服务端渲染**的 Flask 应用。`templates/` 出页面，`web/` 只做“接请求 → 调服务 → 回去渲染”，所有业务状态迁移在 `services/`，本机落盘只在 `store/`。用户数据的唯一出站是 `llm.py` 里用户自己配置的模型接口；此外仅在开发者端（`--dev` / `ZT_DEV=1`）由 `services/intel.py` 抓取公开求职/职场 RSS，不携带任何用户数据。会话在内存里，访问地址固定为 `127.0.0.1`。
+> 30 秒版：这是一个**单进程、单用户、服务端渲染**的 Flask 应用。`templates/` 出页面，`web/` 只做“接请求 → 调服务 → 回去渲染”，所有业务状态迁移在 `services/`，本机落盘只在 `store/`。用户数据的唯一出站是 `llm.py` 里用户自己配置的模型接口；此外仅在开发者端（`--dev` / `ZT_DEV=1`）由 `services/intel.py` 抓取公开求职/职场来源（Google News 中文查询 / 牛客 / GitHub，免登录），不携带任何用户数据。会话在内存里，访问地址固定为 `127.0.0.1`。
 
 ## 一、分层图
 
@@ -27,7 +27,7 @@ graph TD
 
   subgraph EXT["外部与基础设施"]
     L["llm.py<br/>用户数据唯一出站：用户配置的模型"]
-    I["services/intel.py<br/>仅开发者端：公开求职/职场 RSS"]
+    I["services/intel.py<br/>仅开发者端：公开求职/职场来源（免登录）"]
     F["本机文件<br/>%USERPROFILE%/.zhitu_ai/"]
     KB["knowledge_base/*.json<br/>题库 / 关键词 / 硬伤"]
     RP["resume_parser.py<br/>PDF / DOCX 内存解析"]
@@ -68,7 +68,7 @@ graph TD
    路径、原子写、损坏文件兜底、条数上限都集中在 `store/paths.py`、`store/jsonfile.py`、`store/history.py`、`store/trail.py`。测试用 `ZT_DATA_DIR` 把整个数据目录指到临时目录，不会碰用户真实记录。
 
 5. **用户数据出站集中在 `llm.py`；开发者端抓取单独隔离。**
-   `services/` 通过 `llm.chat()` / `chat_stream()` 调模型，不在别处直接建 HTTP 客户端。超时、重试、错误文案、JSON 兜底解析只在这一层维护；页面模板和静态资源全部本地，没有 CDN、遥测或第三方脚本。唯一的例外是 `services/intel.py`：它只在 `config.DEV_MODE` 为真时被 `web/opc.py` / `app.py` 调用，只拉公开求职/职场 RSS，不发送简历、JD 或本机数据，关闭开发模式时整段不加载。
+   `services/` 通过 `llm.chat()` / `chat_stream()` 调模型，不在别处直接建 HTTP 客户端。超时、重试、错误文案、JSON 兜底解析只在这一层维护；页面模板和静态资源全部本地，没有 CDN、遥测或第三方脚本。唯一的例外是 `services/intel.py`：它只在 `config.DEV_MODE` 为真时被 `web/opc.py` / `app.py` 调用，只拉公开求职/职场来源（免登录），不发送简历、JD 或本机数据，关闭开发模式时整段不加载。
 
 ## 三、一次完整请求：`POST /interview/answer`
 
@@ -134,8 +134,10 @@ graph TD
 | `services/session_keys.py` | 72 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
 | `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
 | `services/kb_admin.py` | 654 | `knowledge_base/*.json` 的 CRUD、排序、字段校验与就地写回 |
-| `services/intel.py` | 480 | 仅开发者端：公开求职/职场 RSS 抓取、RSS/Atom 解析、规则打分去重、一次模型摘要、当天缓存与规则降级；DEV_MODE 关闭时不联网/不写盘 |
-| `services/iteration_log.py` | 173 | 自迭代记录：每次生成工单追加一行到 `opc_reports/iteration_history.jsonl`，「最近 7 天」按天对比待办数/消失/新增/情报；演示模式不记 |
+| `services/intel.py` | 1191 | 仅开发者端：公开求职/职场来源（RSS/Atom + 牛客 + GitHub，免登录）抓取、规则打分去重、一次模型摘要（含每日速览与主题）、当天缓存与规则降级；DEV_MODE 关闭时不联网/不写盘 |
+| `services/iteration_log.py` | 205 | 自迭代记录：每次生成工单追加一行到 `opc_reports/iteration_history.jsonl`，「最近 7 天」按天对比待办数/消失/新增/情报；演示模式不记 |
+| `services/intel_history.py` | 364 | 情报长期留存（按天追加 `intel_history.jsonl`）与 7 天周报（确定性统计 + 写 `intel_week_YYYYMMDD.md`）；演示模式不记 |
+| `services/autorun.py` | 129 | 每天自动跑：用 `schtasks` 注册登录时 + 08:00 两条任务计划，状态读 `autorun.json` |
 
 > 根目录的 `kb.py` 是“读取知识库并拼提示词”的运行时工具，不属于 `services/`；`services/kb_admin.py` 只负责 `/kb` 页面的编辑写回。
 
@@ -197,7 +199,7 @@ graph TD
 - ② 与 ③ **并行**，互不依赖；④ 必须等两边都结束
 - 状态机在 `services/pipeline_run.py`：后台线程 + `ThreadPoolExecutor(2)`，
   每个节点有 `idle / running / done / failed` 四态，前端每 700ms 轮询 `/__dev/pipeline/status` 就地改 SVG
-- ① 抓取（`services/intel.py`，公开求职/职场 RSS，仅开发者端）、② 规则打分 + 一次模型摘要、
+- ① 抓取（`services/intel.py`，公开求职/职场来源（免登录），仅开发者端）、② 规则打分 + 一次模型摘要（含每日速览/主题）、
   ③ 四个检查器（+ 可选完整自检）、④ 合成 Markdown 落 `opc_reports/`
 - 情报**只作参考**进工单，不进入行动表
 
@@ -225,7 +227,7 @@ graph TD
 
 1. **只监听 `127.0.0.1`。** `app.run(host="127.0.0.1", ...)` 写死在入口；端口被占时只在 5000–5019 内向上找，不对外绑定。这不是部署偏好，而是产品前提：应用没有账号体系、没有权限模型，会话靠浏览器 Cookie 里的随机 `sid` 关联内存 dict。一旦监听公网，任何拿到/猜到 sid 的人都能读到对应会话。
 2. **无账号、无登录、无多租户。** 一份进程内存就是全部在线状态；`_SESSIONS` 用 `sid → dict`，30 分钟 TTL 惰性回收。它服务的是“一台电脑、一个用户、一个浏览器会话”。
-3. **用户数据的唯一出站是用户配置的模型；开发者端只抓公开资讯。** 简历 / JD / 作答正文会以明文发给 `SILICONFLOW_BASE_URL` 指向的 OpenAI 兼容端点（默认硅基流动或 DeepSeek 官网，可改成自建端点）。开启 `--dev` / `ZT_DEV=1` 时，`services/intel.py` 会额外抓取公开求职/职场 RSS（The Muse / Glassdoor Blog / Vault），请求只带 `ZhituAI-Dev/1.0` UA，不含任何简历、JD、作答或本机数据，结果缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`；普通模式不加载该模块、不发请求。除此之外没有遥测、账号上报、错误上报、CDN 或第三方脚本；页面和静态资源全部来自本地。
+3. **用户数据的唯一出站是用户配置的模型；开发者端只抓公开资讯。** 简历 / JD / 作答正文会以明文发给 `SILICONFLOW_BASE_URL` 指向的 OpenAI 兼容端点（默认硅基流动或 DeepSeek 官网，可改成自建端点）。开启 `--dev` / `ZT_DEV=1` 时，`services/intel.py` 会额外抓取公开求职/职场来源（Google News 中文查询 / 牛客 / GitHub，免登录），请求只带 `ZhituAI-Dev/1.0` UA，不含任何简历、JD、作答或本机数据，结果缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`；普通模式不加载该模块、不发请求。除此之外没有遥测、账号上报、错误上报、CDN 或第三方脚本；页面和静态资源全部来自本地。
 4. **本机记录走白名单。** 磁盘上只允许出现上面那张表里的内容。`store/history.py` 用 `_clean_record()` 重建字段，`store/trail.py` 用 `_clean_point()` 重建字段，调用方多传的字段不会落盘——尤其是简历正文。
 
 > 试点 / 评测数据（如有）只在本机生成、本机导出，不随应用上传，也不进入上述任何自动写入路径。页面全程展示“AI 生成内容仅供参考，请人工复核”。
@@ -236,4 +238,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（88 个文件 / 835 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（89 个文件 / 855 条，全部离线）。

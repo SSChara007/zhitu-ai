@@ -20,6 +20,7 @@
 """
 
 import os
+import sys
 from urllib.parse import urlparse
 import secrets
 import socket
@@ -592,7 +593,10 @@ def _intel_autofetch_enabled() -> bool:
 
     自动化测试显式设 ZT_INTEL_AUTOFETCH=0：否则每个 ZT_DEV=1 的子进程都会
     真的访问外网，违背「单测全部离线」的前提。
+    --run-once 自己会跑完整流水线（含采集），启动时再预热一次就是抢跑。
     """
+    if "--run-once" in sys.argv[1:]:
+        return False
     value = (os.environ.get("ZT_INTEL_AUTOFETCH") or "1").strip().lower()
     return value not in ("0", "false", "no", "off")
 
@@ -605,6 +609,38 @@ def _warm_intel() -> None:
         intel.refresh()
     except Exception as exc:  # noqa: BLE001 —— 抓取失败不能让启动或页面受影响
         app.logger.warning("行业动态抓取失败（不影响页面）：%s: %s", type(exc).__name__, exc)
+
+
+def _run_once_main() -> int:
+    """`--run-once`：无窗口跑一次整条流水线（采集→筛选∥自查→工单），当天跑过就跳过。
+
+    这是 Windows 任务计划用的入口：登录时 + 每天 08:00 兜底两条触发可能一天里
+    都来一次，所以用「今天的自迭代记录有没有」去重，保证一天只跑一次。
+    不监听端口、不开浏览器；失败返回非 0 让任务计划能看到。
+    """
+    try:
+        from services import iteration_log, pipeline_run
+
+        if iteration_log.has_today_record():
+            print("[run-once] 今天已经跑过，跳过。", flush=True)
+            return 0
+        pipeline_run.start_run(force=True)
+        timeout = float(os.environ.get("ZT_RUN_ONCE_TIMEOUT") or 240)
+        if not pipeline_run.wait_idle(timeout=timeout):
+            print(f"[run-once] 等了 {timeout:.0f} 秒还没跑完，退出。", flush=True)
+            return 1
+        state = pipeline_run.status()
+        ticket = (state.get("stages") or {}).get("ticket") or {}
+        ok = ticket.get("state") == "done"
+        print(
+            f"[run-once] {'完成' if ok else '失败'}："
+            f"{ticket.get('headline') or ''} {ticket.get('detail') or ''}".strip(),
+            flush=True,
+        )
+        return 0 if ok else 1
+    except Exception as exc:  # noqa: BLE001 —— 任务计划靠退出码判断成败
+        print(f"[run-once] 失败：{type(exc).__name__}: {exc}", flush=True)
+        return 1
 
 
 if config.DEV_MODE:
@@ -627,6 +663,10 @@ if config.DEV_MODE:
 
 # ---------- 入口 ----------
 if __name__ == "__main__":
+    # 任务计划调用的无窗口模式：跑一次流水线就退出（不监听端口、不开浏览器）。
+    if "--run-once" in sys.argv[1:]:
+        raise SystemExit(_run_once_main())
+
     # 打包 exe / 源码运行：无论是否有 Key，服务都照常启动。
     # 无 Key 时由首页的「设置 API Key」网页兜底（替代 tkinter 弹窗，exe 下更可靠）。
 

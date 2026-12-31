@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 import config
 import llm
@@ -35,23 +35,58 @@ from store import jsonfile, paths as store_paths
 
 # 只取求职/职场类：面试技巧、简历、招聘趋势、求职市场。刻意不接技术社区/竞品博客，
 # 否则摘要会变成「某个框架发版了」，对求职工单没有参考价值。
-# 下面这几个地址都是**实测能返回 RSS 且有条目**的（2026-12-31 复查）：
-#   - Glassdoor Blog / Glassdoor UK 现在 308 跳到 /blog/feed 后被挡成 403，已移除；
-#   - CareerSidekick 会间歇性返回 304（我们没带 If-Modified-Since 也这样），
-#     加一个缓存参数后稳定 200；
-#   - The Muse 与 Vault 更早以前实测分别返回 HTML 页面与 404，早已移除；
-#   - 查不到条目的源留在配置里只会天天报错——换源前用 /__dev/intel 的「先测一下」验一遍。
+# 这一版（2026-12-31 需求确认）全是**免登录**来源、以中文为主：
+#   - Google News 中文查询 RSS：五个主题各一条，覆盖「校招政策 / 简历面试 /
+#     行业岗位 / 薪资就业 / 公司招聘」。Glassdoor 两个源已 403、CareerSidekick
+#     会间歇性 304；旧的英文源（ResumeWorded / ResumeGenius / Coursera 等）按
+#     「先做中文」的要求下掉；
+#   - 牛客网搜索页：服务端渲染的 HTML（不是 RSS），解析 /discuss/ 帖子标题；
+#   - GitHub：没有官方 Trending API，用 Search API 取「本周新建的高星仓库」和
+#     「面试/简历/校招主题仓库」；api.github.com 免登录可用（匿名 60 次/小时），
+#     而 github.com 的网页这几天多次连不上；
+#   - 要登录的平台（知乎 / 微博 / 小红书 / B站）下一轮再做。
+# kind：缺省 "rss"；github_new 按「本周建仓」实时拼查询；其余直接用 url。
 # 用户可以用 %USERPROFILE%\.zhitu_ai\intel_sources.json 覆盖这份清单。
 DEFAULT_SOURCES = [
-    {"name": "ResumeWorded", "url": "https://www.resumeworded.com/blog/feed"},
-    {"name": "ResumeGenius", "url": "https://resumegenius.com/blog/feed"},
-    {"name": "CareerSidekick", "url": "https://careersidekick.com/feed/?nocache=1"},
-    {"name": "Coursera Blog", "url": "https://blog.coursera.org/feed/"},
     {
-        "name": "Google News · 大学生就业",
-        "url": "https://news.google.com/rss/search?q=%E5%A4%A7%E5%AD%A6%E7%94%9F%E5%B0%B1%E4%B8%9A%20%E6%A0%A1%E6%8B%9B&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+        "name": "Google News · 校招政策",
+        "url": "https://news.google.com/rss/search?q=%E6%A0%A1%E6%8B%9B%20%E7%A7%8B%E6%8B%9B%20%E6%98%A5%E6%8B%9B%20%E6%97%B6%E9%97%B4%E7%BA%BF%20%E5%BA%94%E5%B1%8A%20%E5%B0%B1%E4%B8%9A%20%E6%94%BF%E7%AD%96&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+    },
+    {
+        "name": "Google News · 简历面试",
+        "url": "https://news.google.com/rss/search?q=%E7%AE%80%E5%8E%86%20%E9%9D%A2%E8%AF%95%20%E6%8A%80%E5%B7%A7%20%E6%94%BB%E7%95%A5&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+    },
+    {
+        "name": "Google News · 行业岗位",
+        "url": "https://news.google.com/rss/search?q=%E8%A1%8C%E4%B8%9A%20%E5%B2%97%E4%BD%8D%20%E8%B6%8B%E5%8A%BF%20%E5%B0%B1%E4%B8%9A%E5%B8%82%E5%9C%BA%20%E8%81%8C%E4%B8%9A&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+    },
+    {
+        "name": "Google News · 薪资就业",
+        "url": "https://news.google.com/rss/search?q=%E8%96%AA%E8%B5%84%20%E8%B5%B7%E8%96%AA%20%E5%B0%B1%E4%B8%9A%20%E6%95%B0%E6%8D%AE%20%E6%8A%A5%E5%91%8A&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+    },
+    {
+        "name": "Google News · 公司招聘",
+        "url": "https://news.google.com/rss/search?q=%E6%8B%9B%E8%81%98%20%E6%A0%A1%E6%8B%9B%20%E5%AE%9E%E4%B9%A0%20%E5%B2%97%E4%BD%8D&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+    },
+    {
+        "name": "牛客 · 校招讨论",
+        "kind": "nowcoder",
+        "url": "https://www.nowcoder.com/search?type=all&query=%E6%A0%A1%E6%8B%9B",
+    },
+    {
+        "name": "GitHub · 本周新热门",
+        "kind": "github_new",
+        "url": "https://api.github.com/search/repositories",
+    },
+    {
+        "name": "GitHub · 求职主题仓库",
+        "kind": "github_search",
+        "url": "https://api.github.com/search/repositories?q=interview%20OR%20resume%20OR%20%E6%A0%A1%E6%8B%9B&sort=stars&order=desc&per_page=10",
     },
 ]
+
+# 非 RSS 来源的类型。save_sources 只放行这几种；别的一律当 rss。
+SOURCE_KINDS = ("rss", "github_new", "github_search", "nowcoder")
 
 # 上限不是技术限制，而是产品约束：源越多，单次联网最坏越久，摘要也越难聚焦。
 MAX_SOURCES = 20
@@ -100,6 +135,27 @@ SCORE_KEYWORDS = (
     "career", "interview", "resume", "job", "internship", "hiring",
 )
 
+# 五个固定主题：周报按它统计「反复出现 / 新出现 / 消失」。模型挑条目时会标注；
+# 模型没标注、或规则降级时用下面的关键词兜底（按顺序第一个命中就算）。
+THEMES = ("校招政策", "简历面试", "行业岗位", "薪资就业", "公司招聘")
+_THEME_RULES = (
+    ("薪资就业", ("薪资", "起薪", "工资", "薪酬", "年薪", "月薪", "待遇", "收入", "就业率", "平均工资")),
+    ("校招政策", ("校招", "秋招", "春招", "应届", "毕业生", "就业政策", "宣讲", "双选", "招聘会", "考研", "考公", "调剂", "选调", "留学")),
+    ("简历面试", ("简历", "面试", "笔试", "面经", "自我介绍", "star", "offer", "求职信", "求职")),
+    ("公司招聘", ("招聘", "扩招", "裁员", "内推", "实习", "大厂", "入职")),
+    ("行业岗位", ("行业", "职业", "趋势", "岗位", "技能", "就业市场", "转型", "人工智能", "ai")),
+)
+
+
+def theme_by_rules(item: dict) -> str:
+    """按关键词给一个条目归主题；归不上就返回空串（周报里算「其他」）。"""
+    text = (str(item.get("title") or "") + " " + str(item.get("summary") or "")).lower()
+    for theme, words in _THEME_RULES:
+        if any(word.lower() in text for word in words):
+            return theme
+    return ""
+
+
 # 规则降级时也要保证顺序稳定；并发 refresh（启动线程 + 手动按钮）串行化，
 # 避免同一天写两次缓存、或两个请求同时读到半截数据。
 # 用 RLock：refresh() 持锁时还会调用 save_cache/cached，同一线程需要可重入；
@@ -143,7 +199,11 @@ def load_sources() -> list[dict]:
             name = str(entry.get("name") or "").strip()
             url = str(entry.get("url") or "").strip()
             if name and url:
-                rows.append({"name": name, "url": url})
+                row = {"name": name, "url": url}
+                kind = str(entry.get("kind") or "").strip().lower()
+                if kind and kind != "rss" and kind in SOURCE_KINDS:
+                    row["kind"] = kind
+                rows.append(row)
         # 空列表是用户的明确选择（把源删光了），不要悄悄塞回默认；
         # 只有「一条都解析不出来但文件里确实写了东西」才当作配置坏了。
         if rows or raw == []:
@@ -265,7 +325,13 @@ def save_sources(items: list[dict]) -> tuple[bool, str]:
         if url in seen:
             return False, f"第 {index} 条：地址与第 {seen[url]} 条重复。"
         seen[url] = index
-        cleaned.append({"name": name, "url": url})
+        kind = str(entry.get("kind") or "").strip().lower()
+        if kind and kind not in SOURCE_KINDS:
+            return False, f"第 {index} 条：不支持的信息源类型「{kind}」。"
+        row = {"name": name, "url": url}
+        if kind and kind != "rss":
+            row["kind"] = kind
+        cleaned.append(row)
 
     try:
         jsonfile.write_json_atomic(_sources_path(), cleaned)
@@ -428,6 +494,93 @@ def parse_feed(data: bytes | str, base_url: str = "") -> list[dict]:
     return items
 
 
+# ---------- 非 RSS 来源（都免登录） ----------
+
+
+def _parse_github_search(data: bytes) -> list[dict]:
+    """GitHub Search API 的返回 → 和其他源同形状的条目。"""
+    try:
+        payload = json.loads(data.decode("utf-8", errors="replace"))
+    except ValueError as exc:
+        raise ValueError(f"不是 JSON（{exc}）") from exc
+    items = payload.get("items") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("不是 GitHub 搜索接口的返回（缺 items）")
+    rows = []
+    for repo in items:
+        if not isinstance(repo, dict):
+            continue
+        full = str(repo.get("full_name") or "").strip()
+        link = str(repo.get("html_url") or "").strip()
+        if not full or not link or not _is_safe_link(link):
+            continue
+        desc = " ".join(str(repo.get("description") or "").split())
+        stars = repo.get("stargazers_count")
+        summary = desc
+        if isinstance(stars, int):
+            summary = (summary + (" · " if summary else "") + f"★{stars}")[:300]
+        rows.append(
+            {
+                "title": full[:300],
+                "link": link,
+                "published": str(repo.get("updated_at") or ""),
+                "summary": summary,
+            }
+        )
+    return rows
+
+
+# 牛客搜索页是服务端渲染的 HTML：标题链接带 class 里的 "po"（帖子标题），
+# 同一个帖子的正文链接 class 是 feed-text，不要重复收。
+_NOWCODER_TITLE = re.compile(
+    r'<a[^>]+href="(/discuss/\d+[^"]*)"[^>]*class="[^"]*\bpo\b[^"]*"[^>]*>([^<]+)</a>'
+)
+
+
+def _parse_nowcoder(data: bytes) -> list[dict]:
+    """牛客搜索页 → 讨论帖标题（url 为 /discuss/… 的锚点）。"""
+    text = data.decode("utf-8", errors="replace")
+    rows = []
+    seen: set[str] = set()
+    for match in _NOWCODER_TITLE.finditer(text):
+        href = html.unescape(match.group(1))
+        title = " ".join(html.unescape(match.group(2)).split())
+        if not title or not href:
+            continue
+        key = href.split("?", 1)[0]
+        link = "https://www.nowcoder.com" + href
+        if key in seen or not _is_safe_link(link):
+            continue
+        seen.add(key)
+        rows.append({"title": title[:300], "link": link, "published": "", "summary": ""})
+    return rows
+
+
+def _fetch_rows(url: str, kind: str = "rss") -> list[dict]:
+    """按来源类型取回条目；返回 [{title, link, published, summary}]。
+
+    非 RSS 的三种（GitHub 本周新仓 / GitHub 主题搜索 / 牛客搜索）解析出 0 条
+    直接算失败——免得页面显示「成功 · 0 条」这种最坑的假成功。
+    """
+    if kind == "github_new":
+        since = time.strftime("%Y-%m-%d", time.localtime(time.time() - 7 * 86400))
+        base = url.split("?", 1)[0]
+        full = (
+            f"{base}?q={quote(f'created:>{since}')}"
+            f"&sort=stars&order=desc&per_page={PER_SOURCE_LIMIT}"
+        )
+        rows = _parse_github_search(_read_url(full))
+    elif kind == "github_search":
+        rows = _parse_github_search(_read_url(url))
+    elif kind == "nowcoder":
+        rows = _parse_nowcoder(_read_url(url))
+    else:
+        return parse_feed(_read_url(url), base_url=url)
+    if not rows:
+        raise ValueError("源返回了内容，但解析出 0 条")
+    return rows
+
+
 def _off_payload(error: str) -> dict:
     """离线模式也照样给出每个源的状态，页面才能说清「不是源挂了，是没联网」。"""
     return {
@@ -517,11 +670,10 @@ def _read_url(url: str) -> bytes:
     raise ValueError("跳转次数过多，已停止")
 
 
-def _fetch_one(name: str, url: str) -> tuple[dict, list[dict]]:
+def _fetch_one(name: str, url: str, kind: str = "rss") -> tuple[dict, list[dict]]:
     """抓一个源。所有异常都变成该源的 error，绝不影响其他源。"""
     try:
-        raw = _read_url(url)
-        rows = parse_feed(raw, base_url=url)[:PER_SOURCE_LIMIT]
+        rows = _fetch_rows(url, kind)[:PER_SOURCE_LIMIT]
         for row in rows:
             row["source"] = name
         return {
@@ -569,7 +721,16 @@ def fetch_all(with_network: bool = True, timeout: float | None = None) -> dict:
 
     def worker(index: int, source: dict) -> None:
         try:
-            inbox.put((index, _fetch_one(source["name"], source["url"])))
+            inbox.put(
+                (
+                    index,
+                    _fetch_one(
+                        source["name"],
+                        source["url"],
+                        source.get("kind") or "rss",
+                    ),
+                )
+            )
         except BaseException as exc:  # noqa: BLE001 —— 线程里的异常必须变成该源状态
             inbox.put(
                 (
@@ -706,8 +867,10 @@ def score(items: list[dict]) -> list[dict]:
 def _summary_prompt(candidates: list[dict]) -> tuple[str, str]:
     system = (
         "你是求职类资讯编辑。只从用户给出的候选条目里挑选与大学生求职最相关的，"
-        "每条用一句中文说明「和求职者有什么关系」，不超过 40 个字。"
-        "不要编造链接或标题。只输出 JSON，不要解释。"
+        "最多 6 条，每条用一句中文说明「和求职者有什么关系」（不超过 40 个字），"
+        "并从这些固定主题里挑一个：校招政策 / 简历面试 / 行业岗位 / 薪资就业 / 公司招聘。"
+        "另外写一条「今日速览」：不超过 200 字（最多 3 句），概括今天最值得关注的"
+        "3~5 件事，只说候选里有的，不编造。不要编造链接或标题。只输出 JSON，不要解释。"
     )
     lines = []
     for index, item in enumerate(candidates, 1):
@@ -721,8 +884,9 @@ def _summary_prompt(candidates: list[dict]) -> tuple[str, str]:
         "候选条目：\n"
         + "\n".join(lines)
         + f"\n\n请挑最多 {SUMMARY_COUNT} 条，按相关性从高到低输出："
-        '{"items":[{"index":1,"why":"一句话"}]}。'
-        "index 必须是上面候选条目的编号；没有合适的条目就输出 {\"items\":[]}。"
+        '{"brief":"今日速览","items":[{"index":1,"why":"一句话","theme":"校招政策"}]}。'
+        "index 必须是上面候选条目的编号，theme 必须是那五个主题之一；"
+        '没有合适的条目就输出 {"brief":"","items":[]}。'
     )
     return system, user
 
@@ -757,22 +921,26 @@ def _coerce_entry(entry: dict, candidates: list[dict]) -> dict | None:
     link = str((base or {}).get("link") or entry.get("link") or "").strip()
     source = str((base or {}).get("source") or entry.get("source") or "").strip()
     why = " ".join(str(entry.get("why") or "").split())[:40]
+    theme = " ".join(str(entry.get("theme") or "").split())
+    if theme not in THEMES:
+        # 模型没给/给了不认识的：用规则兜底，归不上就留空（周报里算「其他」）。
+        theme = theme_by_rules(base or {})
     if not title or not link or not _is_safe_link(link):
         return None
-    return {"title": title, "link": link, "source": source, "why": why}
+    return {"title": title, "link": link, "source": source, "why": why, "theme": theme}
 
 
-def summarize(candidates: list[dict]) -> tuple[list[dict], str]:
-    """取前 TOP_BEFORE_LLM 条，一次模型调用压成 ≤ SUMMARY_COUNT 条。
+def summarize(candidates: list[dict]) -> tuple[list[dict], str, str]:
+    """取前 TOP_BEFORE_LLM 条，一次模型调用压成 ≤ SUMMARY_COUNT 条 + 一段「今日速览」。
 
-    返回 (summaries, error)。模型失败/无 Key/JSON 不合法一律返回空列表 + 原因，
-    不抛异常——情报是参考项，不能因为它把启动线程或页面带崩。
+    返回 (summaries, brief, error)。模型失败/无 Key/JSON 不合法一律返回空列表 +
+    空 brief + 原因，不抛异常——情报是参考项，不能因为它把启动线程或页面带崩。
     """
     # 演示模式：摘要直接取快照里的 6 条，模拟 2.2 秒筛选耗时。
     # 刻意在做「有没有候选」判断之前返回：演示不需要真的把候选送进模型。
     if getattr(config, "DEMO_MODE", False):
         demo_service.pause(demo_service.DEMO_FILTER_SECONDS)
-        return demo_service.summaries(), ""
+        return demo_service.summaries(), demo_service.brief(), ""
 
     pool = [
         item
@@ -780,7 +948,7 @@ def summarize(candidates: list[dict]) -> tuple[list[dict], str]:
         if isinstance(item, dict) and item.get("title") and item.get("link")
     ]
     if not pool:
-        return [], "没有候选条目"
+        return [], "", "没有候选条目"
 
     system, user = _summary_prompt(pool)
     try:
@@ -788,24 +956,28 @@ def summarize(candidates: list[dict]) -> tuple[list[dict], str]:
             system,
             user,
             json_mode=True,
-            max_tokens=1200,
+            max_tokens=1500,
             temperature=0.3,
         )
     except llm.LLMError as exc:
         kind = getattr(exc, "kind", "error")
-        return [], f"{kind}: {exc}"
+        return [], "", f"{kind}: {exc}"
     except Exception as exc:  # noqa: BLE001 —— 模型层任何异常都降级，不向上抛
-        return [], f"{type(exc).__name__}: {exc}"
+        return [], "", f"{type(exc).__name__}: {exc}"
 
     parsed = llm.extract_json(raw)
+    brief = ""
     if isinstance(parsed, dict):
         entries = parsed.get("items")
+        brief = " ".join(str(parsed.get("brief") or "").split())[:300]
+        # 模型有时会把「今日速览：」也写进来；页面自己会加这个标题，去掉避免重复
+        brief = re.sub(r"^\s*今日速览\s*[:：]\s*", "", brief)
     elif isinstance(parsed, list):
         entries = parsed
     else:
         entries = None
     if not isinstance(entries, list):
-        return [], "模型返回的不是可解析的 JSON 列表"
+        return [], "", "模型返回的不是可解析的 JSON 列表"
 
     summaries = []
     seen: set[str] = set()
@@ -824,8 +996,8 @@ def summarize(candidates: list[dict]) -> tuple[list[dict], str]:
             break
 
     if not summaries:
-        return [], "模型没有返回可用的条目（JSON 结构不符合预期）"
-    return summaries, ""
+        return [], "", "模型没有返回可用的条目（JSON 结构不符合预期）"
+    return summaries, brief, ""
 
 
 # ---------- 缓存与每日刷新 ----------
@@ -858,6 +1030,7 @@ def cached() -> dict | None:
     data.setdefault("items", [])
     data.setdefault("mode", "")
     data.setdefault("error", "")
+    data.setdefault("brief", "")
     # 老缓存没有这三个计数；用 None 表示「当时没记」，页面显示 — 而不是 0。
     data.setdefault("raw_count", None)
     data.setdefault("candidate_count", None)
@@ -879,6 +1052,7 @@ def stale_cache() -> dict | None:
     data.setdefault("items", [])
     data.setdefault("mode", "")
     data.setdefault("error", "")
+    data.setdefault("brief", "")
     data.setdefault("raw_count", None)
     data.setdefault("candidate_count", None)
     data.setdefault("sent_to_model", None)
@@ -918,6 +1092,13 @@ def save_cache(payload: dict) -> None:
         try:
             jsonfile.write_json_atomic(_cache_path(), payload)
         except Exception:  # noqa: BLE001 —— 磁盘/权限问题只影响下次是否重抓
+            return
+        # 当天的情报也按天留一份（长期留存，周报用）；同一天多条取最后一条。
+        try:
+            from services import intel_history
+
+            intel_history.record(payload)
+        except Exception:  # noqa: BLE001 —— 历史留存失败不影响这次这次结果
             pass
 
 
@@ -950,8 +1131,10 @@ def refresh(force: bool = False) -> dict:
     if getattr(config, "DEMO_MODE", False):
         with _REFRESH_LOCK:
             fetch_all()  # 模拟 1.2 秒采集；返回值不用，计数取自快照
-            summaries, _model_error = summarize([])  # 模拟 2.2 秒筛选
-            return demo_service.cache_payload(summaries)
+            summaries, brief, _model_error = summarize([])  # 模拟 2.2 秒筛选
+            payload = demo_service.cache_payload(summaries)
+            payload["brief"] = brief
+            return payload
 
     with _REFRESH_LOCK:
         if not force:
@@ -969,9 +1152,10 @@ def refresh(force: bool = False) -> dict:
 
         summaries: list[dict] = []
         model_error = ""
+        brief = ""
         mode = fetched.get("mode") or "live"
         if candidates:
-            summaries, model_error = summarize(candidates)
+            summaries, brief, model_error = summarize(candidates)
             if summaries:
                 mode = "live"
             else:
@@ -983,10 +1167,12 @@ def refresh(force: bool = False) -> dict:
                         "link": str(item.get("link") or ""),
                         "source": str(item.get("source") or ""),
                         "why": "",
+                        "theme": theme_by_rules(item),
                     }
                     for item in candidates[:SUMMARY_COUNT]
                 ]
                 mode = "fallback"
+                brief = ""
 
         error = _collect_error(fetched, candidates, model_error)
         payload = {
@@ -994,6 +1180,7 @@ def refresh(force: bool = False) -> dict:
             "fetched_at": fetched.get("fetched_at") or time.strftime("%Y-%m-%d %H:%M:%S"),
             "source_stats": fetched.get("sources") or [],
             "items": summaries,
+            "brief": brief,
             "error": error,
             "mode": mode,
             "raw_count": raw_count,

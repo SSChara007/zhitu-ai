@@ -120,6 +120,16 @@ def summaries() -> list[dict]:
     ]
 
 
+def brief() -> str:
+    """演示用的「今日速览」正文（页面自己会加「今日速览：」前缀）。"""
+    parts = [
+        str(item.get("why") or "").strip()
+        for item in load_intel().get("items") or []
+        if isinstance(item, dict) and str(item.get("why") or "").strip()
+    ][:3]
+    return ("；".join(parts) + "。") if parts else ""
+
+
 def cache_payload(items: list[dict] | None = None) -> dict:
     """快照的「完整情报 payload」，形状与 intel.refresh 的返回值一致。
 

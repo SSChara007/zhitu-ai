@@ -73,7 +73,7 @@ graph TD
   W --> M["进程内会话<br/>_SESSIONS，30 分钟 TTL"]
   W --> D["数据层 · store/<br/>本机 JSON 原子读写"]
   S --> L["外部 · llm.py<br/>用户数据的唯一出站：用户配置的模型"]
-  W --> I["外部 · services/intel.py<br/>仅开发者端 · 公开求职/职场 RSS"]
+  W --> I["外部 · services/intel.py<br/>仅开发者端 · 公开求职/职场来源（免登录）"]
   S --> K["knowledge_base/*.json<br/>题库 / 关键词 / 硬伤"]
   D --> F["%USERPROFILE%/.zhitu_ai/<br/>config.json · history.json · trail.json"]
 ```
@@ -192,7 +192,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：88 个文件 / 835 条用例。**
+**当前基线：89 个文件 / 855 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -300,7 +300,7 @@ app.py                # Flask 入口、依赖注入装配、内存会话、conte
 web/                  # 9 个文件：home / resume / flow / interview / report / trainer / system / common
 routes_analyze.py     # 异步思考流：POST /api/analyze + GET 轮询 + 后台 handler
 services/             # 24 个文件：领域逻辑与 LLM 编排（interview / question_bank / cache / intel …）
-services/intel.py     # 仅开发者端：抓公开求职/职场 RSS → 规则筛选 → 一次模型摘要
+services/intel.py     # 仅开发者端：抓公开求职/职场来源（Google News 中文查询 / 牛客 / GitHub）→ 规则筛选 → 一次模型摘要（含每日速览）
 store/                # 4 个模块：路径 / 原子 JSON / 面试复盘 / 分数轨迹
 templates/            # 18 个 Jinja2 页面
 static/               # 本地 CSS / JS（无 CDN、无前端构建）
@@ -309,7 +309,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 88 个测试文件 / 835 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 89 个测试文件 / 855 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
@@ -323,7 +323,7 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 
 - **本地优先，但不是在离线跑。** 用户数据只存在于进程内存；上传文件直接从内存解析，不写临时副本。磁盘上只允许出现四类东西：① 你填的 API Key（`%USERPROFILE%\.zhitu_ai\config.json`）；② 你主动在 `/kb` 改过的 `knowledge_base/*.json`；③ **你显式勾选“保存到本机”** 的面试复盘（`%USERPROFILE%\.zhitu_ai\history.json`，默认不写，最多 20 条，只存题目 / 作答 / 评分点评与截断后的岗位标识（JD 前 80 字），**不含简历正文**，可逐条或全部删除）；④ **分数轨迹**（`%USERPROFILE%\.zhitu_ai\trail.json`，诊断/面试成功后自动追加，只存分数 / 时间 / 类型 / 可选岗位名（诊断时为空），**不含简历正文、题目或作答**，最多 500 点，可单独清空）。
 - **用户数据的唯一出站是你配置的模型。** 简历、JD、面试作答的正文会以明文发送给你配置的 OpenAI 兼容接口（默认硅基流动或 DeepSeek 官网），用于语义分析，**未做脱敏**。如果这不可接受，可以把 `SILICONFLOW_BASE_URL` 指向自建端点，把数据留在自己的网络里。
-- **开发者端会额外抓取公开行业信息（仅 `--dev` / `ZT_DEV=1`）。** 启动开发模式时，本机控制台会拉取公开的求职/职场 RSS（The Muse、Glassdoor Blog、Vault），在工单底部显示一组「行业动态（参考）」。请求只带 `ZhituAI-Dev/1.0` 的 User-Agent，**不携带简历、JD、作答正文或任何本机数据**；抓到的条目缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`。不带开发开关时该模块根本不会被加载，不会发起任何请求，`/__dev/intel` 也不存在。
+- **开发者端会额外抓取公开行业信息（仅 `--dev` / `ZT_DEV=1`）。** 启动开发模式时，本机控制台会拉取公开的求职/职场来源（Google News 中文主题查询、牛客搜索、GitHub 搜索，**都不需要登录**），在工单底部显示一组「行业动态（参考）」，并生成每日速览和最近 7 天周报。请求只带 `ZhituAI-Dev/1.0` 的 User-Agent，**不携带简历、JD、作答正文或任何本机数据**；当天结果缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`，同时按天追加到 `%USERPROFILE%\.zhitu_ai\opc_reports\intel_history.jsonl`，周报写到 `opc_reports\intel_week_YYYYMMDD.md`。不带开发开关时该模块根本不会被加载，不会发起任何请求，`/__dev/intel` 也不存在。
 - **无账号、无遥测、无第三方脚本。** 当前浏览器会话只靠一个随机内存 `sid` 关联；没有跨会话身份，也没有分析或错误上报。页面与静态资源全部本地，没有 CDN。
 - **只监听环回地址。** 服务绑定 `127.0.0.1`，没有鉴权；不要用公网反向代理暴露它——内存会话模型的前提就是“一台可信的本机”。
 - 页面全程展示「AI 生成内容仅供参考，请人工复核」。

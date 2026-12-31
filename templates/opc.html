@@ -115,6 +115,22 @@
   .opc-demo-first-note { font-size: var(--fs-xs); color: var(--color-hint); margin-top: 2px; }
   .opc-demo-first-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
   .opc-demo-first-actions .btn { margin: 0; }
+  .opc-flash {
+    padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    font-size: var(--fs-sm);
+  }
+  .opc-flash.ok { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.08); color: var(--primary-dark); }
+  .opc-flash.error { border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); color: #fca5a5; }
+  .opc-autorun {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+    flex-wrap: wrap; padding: var(--space-2) var(--space-3); margin-bottom: var(--space-3);
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03); font-size: var(--fs-sm);
+  }
+  .opc-autorun form { margin: 0; }
+  .opc-autorun .opc-autorun-desc { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.7; }
+  .opc-autorun .opc-autorun-right { display: flex; align-items: center; gap: var(--space-2); }
 </style>
 
 <div class="card">
@@ -129,6 +145,35 @@
       每次调用模型都会在这里留一行：做了什么、花了多久、成不成功。不记提示词、回答、简历或 JD 的任何内容。
     </p>
   </div>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% for category, message in messages %}
+    <div class="opc-flash {{ 'error' if category == 'error' else 'ok' }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {# 每天自动跑：Windows 任务计划两条触发（登录时 + 08:00），程序自己一天只跑一次。 #}
+  {% if not demo_mode %}
+  <div class="opc-autorun">
+    <div>
+      <strong>每天自动跑</strong>
+      <div class="opc-autorun-desc">
+        登录时 + 每天 08:00 兜底；一天只跑一次（今天跑过就跳过）；跑完整条自检流程并写工单，不改任何东西。
+        当前：{{ '已开启' if autorun.enabled else '未开启' }}
+        {% if autorun.error %}<br>上次失败：{{ autorun.error }}{% endif %}
+      </div>
+    </div>
+    <div class="opc-autorun-right">
+      {% if autorun.enabled %}
+      <form method="post" action="{{ url_for('dev_autorun_disable') }}"><button class="btn secondary" type="submit">关闭自动跑</button></form>
+      {% elif autorun.supported %}
+      <form method="post" action="{{ url_for('dev_autorun_enable') }}"><button class="btn secondary" type="submit">开启自动跑</button></form>
+      {% else %}
+      <span class="badge">仅 Windows 支持</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
 
   {% if demo_mode %}
   {# 演示模式首屏先回答"现在该干什么"：查出了几条 → 去看工单 / 跑一圈 / 开演自检。

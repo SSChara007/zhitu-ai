@@ -220,7 +220,7 @@ class TestNonDemoUnchanged(unittest.TestCase):
         ), mock.patch.object(
             intel, "fetch_all", return_value=fetched
         ) as fetch_all, mock.patch.object(
-            intel, "summarize", return_value=(summaries, "")
+            intel, "summarize", return_value=(summaries, "", "")
         ) as summarize, mock.patch.object(
             intel, "save_cache"
         ) as save_cache, mock.patch.object(

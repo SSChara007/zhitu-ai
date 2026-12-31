@@ -184,29 +184,37 @@ class TestScoringAndDedup(unittest.TestCase):
 class TestSummarize(unittest.TestCase):
     def test_invalid_json_returns_error_without_raising(self):
         with mock.patch.object(intel.llm, "chat", return_value="这不是 JSON"):
-            rows, error = intel.summarize(_candidates())
+            rows, brief, error = intel.summarize(_candidates())
         self.assertEqual(rows, [])
+        self.assertEqual(brief, "")
         self.assertTrue(error)
 
     def test_no_api_key_returns_error_without_raising(self):
         error = LLMError("尚未配置 API Key", kind="no_key")
         with mock.patch.object(intel.llm, "chat", side_effect=error):
-            rows, message = intel.summarize(_candidates())
+            rows, brief, message = intel.summarize(_candidates())
         self.assertEqual(rows, [])
         self.assertIn("no_key", message)
 
     def test_valid_model_output_maps_back_to_real_links(self):
         payload = json.dumps(
-            {"items": [{"index": 1, "why": "这条能帮你在面试里讲清项目"}]},
+            {
+                "brief": "今天最值得看的是面试题和简历写法。",
+                "items": [
+                    {"index": 1, "why": "这条能帮你在面试里讲清项目", "theme": "简历面试"}
+                ],
+            },
             ensure_ascii=False,
         )
         with mock.patch.object(intel.llm, "chat", return_value=payload):
-            rows, error = intel.summarize(_candidates())
+            rows, brief, error = intel.summarize(_candidates())
         self.assertEqual(error, "")
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["link"], "https://example.com/item/0")
         self.assertEqual(rows[0]["source"], "Local")
         self.assertLessEqual(len(rows[0]["why"]), 40)
+        self.assertEqual(rows[0]["theme"], "简历面试")
+        self.assertIn("面试题", brief)
 
 
 class TestRefreshOffline(unittest.TestCase):
@@ -229,7 +237,7 @@ class TestRefreshOffline(unittest.TestCase):
     def test_summarize_failure_falls_back_to_rule_top_six(self):
         items = _candidates(8)
         with mock.patch.object(intel, "fetch_all", return_value=_fetched(items)), \
-                mock.patch.object(intel, "summarize", return_value=([], "模型失败")):
+                mock.patch.object(intel, "summarize", return_value=([], "", "模型失败")):
             result = intel.refresh(force=True)
 
         self.assertEqual(result["mode"], "fallback")
@@ -246,7 +254,7 @@ class TestRefreshOffline(unittest.TestCase):
             return _fetched(_candidates(3))
 
         with mock.patch.object(intel, "fetch_all", side_effect=fake_fetch), \
-                mock.patch.object(intel, "summarize", return_value=([], "no model")):
+                mock.patch.object(intel, "summarize", return_value=([], "", "no model")):
             first = intel.refresh(force=True)
             second = intel.refresh()
 
@@ -263,7 +271,7 @@ class TestRefreshOffline(unittest.TestCase):
             return _fetched(_candidates(2))
 
         with mock.patch.object(intel, "fetch_all", side_effect=fake_fetch), \
-                mock.patch.object(intel, "summarize", return_value=([], "no model")):
+                mock.patch.object(intel, "summarize", return_value=([], "", "no model")):
             intel.refresh(force=True)
             intel.refresh(force=True)
 
@@ -539,7 +547,7 @@ class TestSsrfAndFetchSafety(unittest.TestCase):
         source = {"name": "Slow", "url": "https://slow.example/feed"}
         release = threading.Event()
 
-        def blocked_fetch(name, url):
+        def blocked_fetch(name, url, kind="rss"):
             # 模拟 DNS/连接卡住：单源没返回，但阶段不能等它。
             release.wait(3)
             return (

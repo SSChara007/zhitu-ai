@@ -687,13 +687,14 @@ def _stage_collect(force: bool) -> dict:
 
 
 def _summaries_from_rules(candidates: list[dict]) -> list[dict]:
-    """模型失败时的降级结果：why 留空，保留可点击的标题与链接。"""
+    """模型失败时的降级结果：why 留空，主题用关键词规则兜底。"""
     return [
         {
             "title": str(item.get("title") or ""),
             "link": str(item.get("link") or ""),
             "source": str(item.get("source") or ""),
             "why": "",
+            "theme": intel_service.theme_by_rules(item),
         }
         for item in candidates[: intel_service.SUMMARY_COUNT]
     ]
@@ -738,8 +739,9 @@ def _stage_filter(collected: dict | None) -> dict:
     if getattr(config, "DEMO_MODE", False) or collected.get("snapshot"):
         # 这里只暂停、不调模型；仍标上 intel，保持两条分支的上下文一致。
         with runlog.action("intel"):
-            summaries, _model_error = intel_service.summarize([])  # 暂停 2.2 秒
+            summaries, brief, _model_error = intel_service.summarize([])  # 暂停 2.2 秒
         payload = demo_service.cache_payload(summaries)
+        payload["brief"] = brief
         fetched = collected.get("fetched") or {}
         if fetched.get("sources"):
             payload["source_stats"] = list(fetched.get("sources") or [])
@@ -772,16 +774,18 @@ def _stage_filter(collected: dict | None) -> dict:
 
     summaries: list[dict] = []
     model_error = ""
+    brief = ""
     if candidates:
         # 给筛选阶段的模型调用一个明确动作名。否则 llm.chat 会回退记成 "llm"，
         # 产品链页无法把它归到任何节点，等于这次调用从画面上消失了。
         with runlog.action("intel"):
-            summaries, model_error = intel_service.summarize(candidates)
+            summaries, brief, model_error = intel_service.summarize(candidates)
 
     fallback = bool(candidates) and not summaries
     if fallback:
         summaries = _summaries_from_rules(candidates)
         mode = "fallback"
+        brief = ""
     else:
         mode = "live" if summaries else str(fetched.get("mode") or "live")
 
@@ -791,6 +795,7 @@ def _stage_filter(collected: dict | None) -> dict:
         or time.strftime("%Y-%m-%d %H:%M:%S"),
         "source_stats": fetched.get("sources") or [],
         "items": summaries,
+        "brief": brief,
         "error": intel_service._collect_error(fetched, candidates, model_error),
         "mode": mode,
         "raw_count": collected.get("raw_count", len(fetched.get("items") or [])),

@@ -31,7 +31,14 @@ DEMO_MODE = _env_flag("ZT_DEMO") or "--demo" in sys.argv[1:]
 # 为什么放在 config 顶层只算一次：门控必须在 import app 之前就确定——app.py 的
 # `if config.DEV_MODE: import web.opc` 是「关闭时连模块都不加载」的前提，
 # 运行时再改环境变量不应该让一个已经启动的普通实例长出开发者路由。
-DEV_MODE = _env_flag("ZT_DEV") or "--dev" in sys.argv[1:] or DEMO_MODE
+# --run-once 是给 Windows 任务计划用的无窗口入口：它就跑一次开发者端的
+# 整条流水线，所以也算开发者端（但不打开网页、不监听端口）。
+DEV_MODE = (
+    _env_flag("ZT_DEV")
+    or "--dev" in sys.argv[1:]
+    or "--run-once" in sys.argv[1:]
+    or DEMO_MODE
+)
 
 
 def _config_file() -> str:

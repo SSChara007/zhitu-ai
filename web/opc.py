@@ -34,7 +34,9 @@ from flask import (
 
 import config
 import thinking
+from services import autorun
 from services import intel as intel_service
+from services import intel_history
 from services import iteration_log
 from services import kb_admin, pilot, preflight, qaudit, runlog
 from services import pipeline_run
@@ -1274,6 +1276,7 @@ def register(app, deps=None):
             feedback_pending=feedback_pending,
             feedback_blocking=feedback_blocking,
             entries=entries,
+            autorun=autorun.status(),
             dev_mode=config.DEV_MODE,
         )
 
@@ -1577,10 +1580,31 @@ def register(app, deps=None):
         )
         return response
 
+    # ---------- 每天自动跑（Windows 任务计划：登录时 + 08:00 兜底） ----------
+    @app.route("/__dev/autorun/enable", methods=["POST"])
+    def dev_autorun_enable():
+        ok, message = autorun.enable()
+        flash(message, "ok" if ok else "error")
+        return redirect(url_for("dev_opc_home"))
+
+    @app.route("/__dev/autorun/disable", methods=["POST"])
+    def dev_autorun_disable():
+        ok, message = autorun.disable()
+        flash(message, "ok" if ok else "error")
+        return redirect(url_for("dev_opc_home"))
+
     # ---------- 行业动态（第 3 段：采集 + 筛选） ----------
     @app.route("/__dev/intel")
     def dev_intel_home():
         intel_data, stale = _intel_payload()
+        weekly = intel_history.weekly(themes=intel_service.THEMES)
+        weekly_file = ""
+        try:
+            path = intel_history.write_report(weekly)
+            weekly_file = os.path.basename(path) if path else ""
+        except Exception as exc:  # noqa: BLE001 —— 写周报失败不能把页面打挂
+            weekly_file = ""
+            flash(f"周报文件没写进去：{type(exc).__name__}: {exc}", "error")
         return render_template(
             "opc_intel.html",
             title="行业动态",
@@ -1588,6 +1612,8 @@ def register(app, deps=None):
             stale=stale,
             sources=_source_rows(intel_data),
             max_sources=intel_service.MAX_SOURCES,
+            weekly=weekly,
+            weekly_file=weekly_file,
             dev_mode=config.DEV_MODE,
         )
 

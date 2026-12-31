@@ -43,6 +43,25 @@
   .intel-meta { margin-top: var(--space-1); color: var(--color-hint); font-size: var(--fs-xs); line-height: 1.7; }
   .intel-empty { color: var(--color-hint); padding: var(--space-4) 0; line-height: 1.8; }
   .intel-empty strong { color: var(--text); }
+  /* 今日速览（模型给的 3~5 句话概括） */
+  .intel-brief {
+    margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4);
+    border: 1px solid rgba(167,139,250,.45); border-radius: var(--radius-md);
+    background: rgba(167,139,250,.08); font-size: var(--fs-sm); line-height: 1.8;
+  }
+  .intel-brief-title { font-weight: 700; margin-bottom: 4px; color: #c4b5fd; }
+  .intel-brief p { margin: 0; }
+  /* 最近 7 天周报（确定性统计，不调模型） */
+  .intel-weekly {
+    margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: rgba(255,255,255,.03); font-size: var(--fs-sm);
+  }
+  .intel-weekly h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); }
+  .intel-weekly table { margin-bottom: var(--space-2); }
+  .intel-weekly ul { margin: 0; padding-left: 1.2em; line-height: 1.9; }
+  .intel-weekly li { margin-bottom: var(--space-1); }
+  .intel-weekly .intel-meta { display: block; }
 
   /* 信息源管理：表格 + 一行表单；窄屏时表单自动换行，不强迫横向滚动。 */
   .intel-source-table td, .intel-source-table th { padding: var(--space-2) var(--space-3); vertical-align: top; }
@@ -97,6 +116,75 @@
     <a class="btn secondary" href="{{ url_for('dev_daily_home') }}">← 每日工单</a>
     <a class="btn secondary" href="{{ url_for('dev_opc_home') }}">← 开发者端</a>
   </div>
+
+  {# 今日速览：模型对今天情报的 3~5 句话概括；没有就整块不显示，不编造。 #}
+  {% if intel and intel.brief %}
+  <div class="intel-brief">
+    <div class="intel-brief-title">今日速览</div>
+    <p>{{ intel.brief }}</p>
+  </div>
+  {% endif %}
+
+  {# 最近 7 天周报：确定性统计（services/intel_history.py），回答「这一周情报有没有变化」。 #}
+  {% if weekly and weekly.has_data %}
+  <div class="intel-weekly">
+    <h3 style="margin-top:0">最近 7 天情报周报</h3>
+    <p class="hint" style="margin:0 0 var(--space-2)">
+      {% if weekly.has_previous %}
+        和上一个 7 天比：新出现 {{ weekly.new_themes|join('、') or '无' }}；消失 {{ weekly.gone_themes|join('、') or '无' }}。
+      {% else %}
+        还没有上一个 7 天的记录，暂时比不出「新出现 / 消失」。
+      {% endif %}
+      {% if weekly_file %}已写到 opc_reports/{{ weekly_file }}。{% endif %}
+    </p>
+    <table class="opc-table" style="width:100%">
+      <thead><tr><th>日期</th><th>抓到</th><th>选中</th><th>源成功/总数</th></tr></thead>
+      <tbody>
+      {% for row in weekly.days %}
+      <tr>
+        <td>{{ row.date }}</td>
+        <td>{{ '—' if row.raw_count is none else row.raw_count }}</td>
+        <td>{{ row.selected }}</td>
+        <td>{{ row.sources_ok }}/{{ row.sources_total }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <h4>反复出现的主题</h4>
+    {% if weekly.repeated_themes %}
+    <p style="margin:0 0 var(--space-2)">
+      {% for t in weekly.repeated_themes %}{{ t.theme }}（{{ t.days }} 天 · {{ t['items'] }} 条）{% if not loop.last %}、{% endif %}{% endfor %}
+    </p>
+    {% else %}
+    <p class="hint" style="margin:0 0 var(--space-2)">这一周没有出现在两天以上的主题。</p>
+    {% endif %}
+    <h4>值得关注的条目</h4>
+    {% if weekly.notable %}
+    <ul>
+      {% for item in weekly.notable %}
+      <li>
+        <a href="{{ item.link }}" target="_blank" rel="noopener">{{ item.title }}</a>
+        <span class="intel-meta">{{ item.date }} · {{ item.source }} · {{ item.theme }}{% if item.why %} · {{ item.why }}{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint">这一周没有可用的情报条目。</p>
+    {% endif %}
+    <h4>和工单的关系</h4>
+    {% if weekly.workorder_total == 0 %}
+    <p class="hint">最近 7 天没有工单记录。</p>
+    {% elif weekly.relations %}
+    <ul>
+      {% for rel in weekly.relations %}
+      <li>工单「{{ rel.workorder_title }}」↔ 情报「{{ rel.intel_title }}」（{{ rel.intel_date }}，重合：{{ rel.overlap|join('、') }}）</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint">最近 7 天有 {{ weekly.workorder_total }} 条工单；与情报没有明显的词面重合。</p>
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% if intel %}
   <div class="intel-status">

@@ -48,6 +48,38 @@ def _read_entries() -> list[dict]:
     return entries
 
 
+def has_today_record(now: float | None = None) -> bool:
+    """今天是否已经记过工单（给 `--run-once` 做「每天只跑一次」判断）。"""
+    today = time.strftime("%Y-%m-%d", time.localtime(time.time() if now is None else now))
+    return any(str(entry.get("date") or "") == today for entry in _read_entries())
+
+
+def recent_titles(days: int = WINDOW_DAYS, now: float | None = None) -> list[dict]:
+    """最近 N 天每天最后一条记录的待办标题（情报周报的「和工单的关系」用）。"""
+    days = max(1, int(days or WINDOW_DAYS))
+    current = time.time() if now is None else now
+    today = time.strftime("%Y-%m-%d", time.localtime(current))
+    start = time.strftime("%Y-%m-%d", time.localtime(current - (days - 1) * 86400))
+    per_day: dict[str, list] = {}
+    for entry in _read_entries():
+        date = str(entry.get("date") or "")
+        if date and start <= date <= today:
+            per_day.setdefault(date, []).append(entry)
+    out = []
+    for date in sorted(per_day):
+        records = sorted(per_day[date], key=lambda r: str(r.get("at") or ""))
+        last = records[-1]
+        out.append(
+            {
+                "date": date,
+                "titles": [
+                    str(t) for t in (last.get("items") or []) if str(t).strip()
+                ],
+            }
+        )
+    return out
+
+
 def record(run: dict, source: str = "", at: float | None = None) -> dict | None:
     """把一次工单生成的状态追加成一行；演示模式返回 None。"""
     if getattr(config, "DEMO_MODE", False):
