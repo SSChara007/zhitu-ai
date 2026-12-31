@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **90 个 unit 文件 / 862 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **91 个 unit 文件 / 865 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -231,6 +231,15 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 说明里的检查器数量与情报来源措辞同步（5 个检查器；Google News / 牛客 / GitHub）。
     - 开发者端「每日工单」页的 detail 用 `white-space: pre-line` 才把多行显示开；`test_workorder_actionable.py` 锁着。
 
+36. **模板里的 `<script>` 不能贴进 `{% block scene_mode %}` / `{% block title %}`（反馈收件箱踩过）。**
+    重叠合并把同一段 `<script>` 贴进了这两个 block，渲染成 `<body data-scene="calm<script>…`，
+    `class="dev-page"` 漏成页面正文、整页导航失去 `.dev-page` 样式——页面看起来「不太对劲」。
+    `{% block scene_mode %}calm{% endblock %}` 必须干净收尾；脚本放在 `{% block content %}` 里、DOM 元素之后
+    （IIFE 里 `getElementById('fbStats')` 在元素前取不到会直接 return）。`test_dev_pages_clean.py` 锁着：
+    每个 dev 页渲染出来的 body 必须是 `<body data-scene="calm" class="dev-page">`。
+37. **开发者端各页的「这一页回答：…」导语栏已按作者要求全部删除（2026-12-31）。**
+    15 个模板都删了；不要再加回去。页面由标题 + 表格本身说明在回答什么。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -315,7 +324,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        90 个测试文件 / 862 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        91 个测试文件 / 865 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

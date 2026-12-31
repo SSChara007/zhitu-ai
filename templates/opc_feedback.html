@@ -1,99 +1,7 @@
 {% extends "base.html" %}
 {# 反馈收件箱：bug 与建议分开两栏，靠状态机推进；顶部一个「分析反馈」按钮（真调模型）。 #}
-{% block scene_mode %}calm<script>
-/* 卡片上的操作（写进工单 / 移出 / 标状态 / 改来源）走 fetch 就地更新。
-   之前每个按钮都是整页 POST + 302，屏幕会白一下再回来——观感上就是"跳闪"。
-   现在：提交 → 服务器照旧返回整页 → 只取其中的统计卡与两栏，替换掉。
-   服务器仍然是唯一的数据来源，不在这边拼 HTML。 */
-(function () {
-  var root = document.getElementById('fbStats');
-  if (!root || !window.fetch) return;   // 没有 JS 时表单照常提交，功能不受影响
-
-  function swap(doc) {
-    [['fbStats', 'fbStats'], ['fbBugs', 'fbBugs'], ['fbIdeas', 'fbIdeas'],
-     ['fbFlash', 'fbFlash']].forEach(function (pair) {
-      var fresh = doc.getElementById(pair[1]);
-      var here = document.getElementById(pair[0]);
-      if (fresh && here) here.innerHTML = fresh.innerHTML;
-    });
-  }
-
-  document.addEventListener('submit', function (e) {
-    var form = e.target;
-    if (!form || form.getAttribute('data-inline') !== '1') return;
-
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) btn.disabled = true;
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    fetch(form.action, {
-      method: 'POST',
-      body: new FormData(form),
-      credentials: 'same-origin'
-    })
-      .then(function (r) { return r.text(); })
-      .then(function (html) {
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-        swap(doc);
-      })
-      .catch(function () {
-        // 网络异常就退回整页提交，保证这个动作不会"点了没反应"
-        form.removeAttribute('data-inline');
-        form.submit();
-      });
-  });
-})();
-</script>
-{% endblock %}
-{% block title %}反馈收件箱<script>
-/* 卡片上的操作（写进工单 / 移出 / 标状态 / 改来源）走 fetch 就地更新。
-   之前每个按钮都是整页 POST + 302，屏幕会白一下再回来——观感上就是"跳闪"。
-   现在：提交 → 服务器照旧返回整页 → 只取其中的统计卡与两栏，替换掉。
-   服务器仍然是唯一的数据来源，不在这边拼 HTML。 */
-(function () {
-  var root = document.getElementById('fbStats');
-  if (!root || !window.fetch) return;   // 没有 JS 时表单照常提交，功能不受影响
-
-  function swap(doc) {
-    [['fbStats', 'fbStats'], ['fbBugs', 'fbBugs'], ['fbIdeas', 'fbIdeas'],
-     ['fbFlash', 'fbFlash']].forEach(function (pair) {
-      var fresh = doc.getElementById(pair[1]);
-      var here = document.getElementById(pair[0]);
-      if (fresh && here) here.innerHTML = fresh.innerHTML;
-    });
-  }
-
-  document.addEventListener('submit', function (e) {
-    var form = e.target;
-    if (!form || form.getAttribute('data-inline') !== '1') return;
-
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) btn.disabled = true;
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    fetch(form.action, {
-      method: 'POST',
-      body: new FormData(form),
-      credentials: 'same-origin'
-    })
-      .then(function (r) { return r.text(); })
-      .then(function (html) {
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-        swap(doc);
-      })
-      .catch(function () {
-        // 网络异常就退回整页提交，保证这个动作不会"点了没反应"
-        form.removeAttribute('data-inline');
-        form.submit();
-      });
-  });
-})();
-</script>
-{% endblock %}
+{% block scene_mode %}calm{% endblock %}
+{% block title %}反馈收件箱{% endblock %}
 {% block content %}
 <style>
   .fb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
@@ -126,7 +34,6 @@
 <div class="fb-head">
   <div>
     <h2>反馈收件箱</h2>
-  <p class="page-q">这一页回答：用户报了什么、哪些还没处理。</p>
     <p class="hint" style="margin: 4px 0 0">
       提交时不做判断。按「分析反馈」让模型判断每条的轻重，同时给建议出一份可行性报告；
       被判为「阻塞」的 bug 会自动进每日工单；其余条目的进法，是你手动「写进工单」。
