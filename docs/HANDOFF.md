@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **111 个 unit 文件 / 1037 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **112 个 unit 文件 / 1047 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -508,6 +508,26 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 未做（记录）：P2-2 会话 dict 的并发锁（注释已说明是容器级保护）、P2-5 `decide_followup` 吞 401/余额
       异常（要改错误语义，单独排）、P2-7 测试与实现细节耦合（维护成本，逐步替换）。
 
+59. **第三轮干净评审（2027-01-02，B+ / 7.5）后的修复。**
+    - 说明：干净的 `claude --bare` 评审在 A-（8.0）与 B+（7.5）间波动，三次都无 P0；
+      每轮都会找到更深一层的 P1。收敛标准定为「无 P0 且不再出现新 P1」。
+    - P1-1 输入版本（epoch）：`thinking` 加 `_EPOCH`，简历/JD 内容一变就 +1
+      （`session_keys.invalidate` 对 resume/build/jd 且带 sid 时；`flow_actions.match` 换 JD 时）；
+      `new_task` 记 `epoch`；`task_is_stale` 同时判：同 (sid, action) 代数、epoch 不一致、
+      status 已是 error（看门狗判死后线程跑完也不许写）。`bump_epoch` 会把**当前线程正在跑的
+      那个任务**记录的 epoch 一起更新——它是改输入的一方，不能把自己判过期（否则异步
+      「保存并去诊断」/build/换 JD 的 match 会自爆）。
+    - P2-2 围栏 JSON：`llm.chat` 判截断前先剥 ```json 围栏（合法围栏输出不再白翻倍预算）；
+      `MAX_TASK_SECONDS` 公式改为 `LLM_TIMEOUT × LLM_MAX_RETRIES × 4 + 60`（600s）：
+      覆盖输出预算翻倍的额外调用 + 外层评估重试。
+    - P2-4 预取：`Sec-Purpose` / `Purpose` 含 prefetch/prerender 的 GET 直接 403（同源也不触发）。
+    - P2-5 文档：ARCHITECTURE 模块表的行数改「总行数」并全部刷新（44 行），新增
+      `docs_stale` 校对（行数与实测/文件存在性）；「先读 app.py 第 355–382 行」改成按符号定位。
+    - 未做（backlog）：会话 dict 的并发锁（P2-1）、全局 config/客户端与缓存键含 base_url/provider
+      （P2-3）、副作用 GET 改 POST、`web/opc.py` 2082 行拆分、源码模式 KB 写盘、过程注释/死代码清理。
+    - 测试：`tests/unit/test_clean_review_fixes_4.py`（10 条）——epoch/看门狗/自更/换 JD、
+      围栏 JSON、预取 403、任务预算、ARCHITECTURE 表校对。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -592,7 +612,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        111 个测试文件 / 1037 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        112 个测试文件 / 1047 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

@@ -66,6 +66,16 @@ def invalidate(data: dict, source: str, sid: str | None = None) -> list[str]:
     except KeyError as e:
         # 拼错来源不应静默失效（否则又回到「漏清理但没人发现」的老问题）
         raise ValueError(f"未知的会话失效来源：{source}") from e
+    if sid and source in ("resume", "build", "jd"):
+        # 输入内容变了 → 会话输入版本 +1：正在跑的异步任务（哪怕动作不同）写回时
+        # 会被判 stale，不会把旧输入的结果盖到新会话上（2027-01-02 第三轮评审 P1-1）。
+        # 不看 removed：输入变了就算下游恰好为空，版本也必须变。
+        try:
+            from thinking import bump_epoch
+
+            bump_epoch(sid)
+        except Exception:  # noqa: BLE001 —— 纯内存计数器，失败不能影响失效本身
+            pass
     removed = []
     for key in keys:
         if key in data:

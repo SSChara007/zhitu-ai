@@ -146,6 +146,13 @@ def match(data: dict, sid: str | None, jd: str) -> tuple[dict, bool]:
         # 清缓存之前先判 stale（2027-01-02 验收修复 P1-2）：被取代的旧任务不能
         # 把新任务刚写进缓存的匹配结果顺手删掉。
         ensure_not_stale(sid)
+        # JD 内容变了 → 会话输入版本 +1：其它动作正在跑的任务也不能再写回。
+        try:
+            import thinking
+
+            thinking.bump_epoch(sid)
+        except Exception:  # noqa: BLE001
+            pass
         # 先清缓存再计算：旧岗位的匹配/问答结果已无复用价值，且必须赶在 compute
         # 之前清——否则刚写进去的新结果会被后面的 invalidate 顺手连锅端掉。
         cache_util.drop_sid(sid)

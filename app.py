@@ -444,6 +444,12 @@ def _reject_cross_site_write():
     if request.method in _SAFE_METHODS:
         if site and site not in _ALLOWED_FETCH_SITES:
             return _deny_page("这个请求来自别的网页，已拒绝。请直接在程序窗口里操作。")
+        # 浏览器预取/预渲染（同源也会发）：不能让它顺手触发一次模型调用。
+        purpose = (
+            request.headers.get("Sec-Purpose") or request.headers.get("Purpose") or ""
+        ).lower()
+        if "prefetch" in purpose or "prerender" in purpose:
+            return _deny_page("预取请求不会触发分析，请回到程序窗口里操作。")
         return None
     origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
     if not origin:

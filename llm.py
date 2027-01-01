@@ -233,7 +233,10 @@ def chat(
                 #      对诊断提示词直接返回空串（同样提示词 1600 才出结果）。
                 #   2) JSON 被截断：结尾没有 } 或 ]，解析必然失败（长报告最容易踩）。
                 empty = not (text or "").strip()
-                truncated = bool(json_mode and text) and not text.strip().endswith(("}", "]"))
+                # 有些模型在 json_mode 下仍会带 ```json 围栏；extract_json 兼容它，
+                # 截断判定也要先剥围栏，否则合法输出会被当成截断白花预算（2027-01-02）。
+                body = _strip_code_fence(text)
+                truncated = bool(json_mode and text) and not body.endswith(("}", "]"))
                 if (empty or truncated) and budget < 4000:
                     last_err = RuntimeError("模型输出被截断或为空（输出预算不足）")
                     kwargs["max_tokens"] = min(budget * 2 or 2000, 4000)
@@ -370,6 +373,17 @@ def chat_stream(system: str, user: str, *, max_tokens: int = 800, temperature: f
 
 
 # ---------- 公共工具：JSON 兜底解析 ----------
+
+def _strip_code_fence(text: str) -> str:
+    """去掉 ```json ... ``` / ``` ... ``` 围栏（只用于截断判定，不改返回值）。"""
+    value = (text or "").strip()
+    if not value.startswith("```"):
+        return value
+    lines = value.splitlines()
+    if len(lines) >= 2 and lines[-1].strip() == "```":
+        return "\n".join(lines[1:-1]).strip()
+    return value
+
 
 def extract_json(text: str):
     """从模型输出中解析 JSON。优先直接解析，其次剥离 ```json 代码块，

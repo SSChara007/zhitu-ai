@@ -40,6 +40,11 @@ _GENERATIONS: dict[str, int] = {}
 # 后台线程里记着「我正在替哪个任务干活」，用来判定自己是否已被新任务取代。
 _LOCAL = threading.local()
 
+# 会话「输入版本」：简历 / JD 内容一变就 +1。任务建时记下 epoch，写回前比对——
+# 2027-01-02 第三轮评审 P1-1：代数只按 (sid, action) 记，挡不住「换了输入但没起
+# 同动作新任务」的迟到写回（后台诊断跑旧简历，用户上传新简历后旧诊断仍写回）。
+_EPOCH: dict[str, int] = {}
+
 # 任务存储锁：保护 _TASKS 的所有读写/遍历/清理（后台线程 + 轮询线程并发访问）。
 # 用 RLock 允许嵌套调用（run_task 的 _go -> complete_task 等重入）。
 # 锁内只做内存操作（µs 级），LLM/网络等耗时调用绝不持锁。
@@ -56,7 +61,7 @@ MAX_TASK_SECONDS = max(
     300,
     int(getattr(config, "LLM_TIMEOUT_SECONDS", 60))
     * int(getattr(config, "LLM_MAX_RETRIES", 4))
-    * 2
+    * 4
     + 60,
 )
 
@@ -98,6 +103,8 @@ def new_task(action: str, sid: str = "", fingerprint: str = "") -> str:
             "fingerprint": fingerprint or "",
             # 建任务时该 sid 的代数：写回会话前拿它和 _GENERATIONS 比对。
             "gen": gen,
+            # 建任务时的输入版本：写回前还要和 _EPOCH 比对（简历/JD 变了就过期）。
+            "epoch": _EPOCH.get(sid, 0) if sid else 0,
             "status": "pending",
             "stage": steps[0] if steps else "🧠 正在分析…",
             "steps": steps,
@@ -149,16 +156,44 @@ def task_is_stale(sid) -> bool:
         rec = _TASKS.get(tid)
         if not rec:
             return False
+        # 看门狗已经把任务判成 error：线程晚点跑完也不许再写会话。
+        if rec.get("status") == "error":
+            return True
+        # 简历/JD 换过（输入版本 +1）→ 旧输入算出的结果一律作废。
+        if (rec.get("epoch") or 0) != _EPOCH.get(sid, 0):
+            return True
         gen = rec.get("gen") or 0
         if not gen:
             return False
         return gen != _GENERATIONS.get((sid, rec.get("action") or ""), 0)
 
 
+def bump_epoch(sid) -> int:
+    """会话的输入版本 +1（简历 / JD 内容变了就调）。返回新的 epoch。
+
+    如果当前线程正在替这个会话跑任务（例如异步「保存并去诊断」改了简历、异步 build
+    生成了新简历），同步把这个任务记录的 epoch 也更新到新版本——它是改输入的
+    那一方，不能把自己判过期；其它正在跑的旧任务则全部过期。
+    """
+    sid = str(sid or "")
+    if not sid:
+        return 0
+    with _TASKS_LOCK:
+        val = _EPOCH.get(sid, 0) + 1
+        _EPOCH[sid] = val
+        tid = current_task_id()
+        if tid:
+            rec = _TASKS.get(tid)
+            if rec and (rec.get("sid") or "") == sid:
+                rec["epoch"] = val
+        return val
+
+
 def forget_session(sid) -> None:
-    """会话被回收 / 清空时顺手删掉该 sid 的代数记录（长跑进程里不越积越多）。"""
+    """会话被回收 / 清空时顺手删掉该 sid 的代数与输入版本记录。"""
     sid = str(sid or "")
     with _TASKS_LOCK:
+        _EPOCH.pop(sid, None)
         for key in [k for k in _GENERATIONS if isinstance(k, tuple) and k[0] == sid]:
             _GENERATIONS.pop(key, None)
 

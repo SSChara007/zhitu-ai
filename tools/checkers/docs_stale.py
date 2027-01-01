@@ -91,4 +91,38 @@ def run(root: Path) -> list[dict]:
                 }
             )
 
+    items.extend(_arch_table_issues(root))
     return items
+
+
+_ARCH_ROW = re.compile(r"^\| `([^`]+)` \| (\d+) \|", re.M)
+
+
+def _arch_table_issues(root: Path) -> list[dict]:
+    """ARCHITECTURE 模块表的「行数」列与实测总行数对不上。"""
+    path = root / "docs" / "ARCHITECTURE.md"
+    if not path.is_file():
+        return []
+    text = read_text(path)
+    stale = []
+    for rel, written in _ARCH_ROW.findall(text):
+        parts = [x.strip() for x in rel.split(" / ")]
+        missing = [x for x in parts if not (root / x).is_file()]
+        if missing:
+            stale.append(f"{rel}（文件不存在：{'、'.join(missing)}）")
+            continue
+        actual = sum(
+            len(read_text(root / x).splitlines()) for x in parts
+        )
+        if int(written) != actual:
+            stale.append(f"{rel} 写 {written}，实际 {actual}")
+    if not stale:
+        return []
+    return [{
+        "title": "docs/ARCHITECTURE.md 模块表的行数与实测总行数不符",
+        "detail": "共 {} 处：{}".format(
+            len(stale), "；".join(stale[:6]) + ("；…" if len(stale) > 6 else "")
+        ),
+        "files": ["docs/ARCHITECTURE.md"],
+        "verify": "python -c \"from tools.checkers import docs_stale; print(docs_stale.run('.'))\"",
+    }]
