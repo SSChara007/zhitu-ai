@@ -38,6 +38,26 @@ from web.common import (
 )
 
 
+def _turns_by_qid(exchanges) -> dict:
+    """报告页用：按题号取「这题的完整追问对话」+ 收尾理由。
+
+    会话里的 exchanges 在评估后仍然保留（训练对话会被清，但访谈对话不在
+    data.pop("train") 里），所以逐题卡片可以直接回放这题是怎么被追问下来的。
+    """
+    out: dict = {}
+    for ex in exchanges or []:
+        if not isinstance(ex, dict):
+            continue
+        qid = ex.get("qid")
+        turns = [t for t in (ex.get("turns") or []) if isinstance(t, dict)]
+        if qid and turns:
+            out[qid] = {
+                "turns": turns,
+                "closing_reason": str(ex.get("closing_reason") or ""),
+            }
+    return out
+
+
 def register(app, deps=None):
     """注册模拟面试全部路由。app 为已构造的 Flask 实例。
 
@@ -295,6 +315,7 @@ def register(app, deps=None):
             actions=derive_report_actions(report, questions),
             viz_strip=score_strip(report, questions),
             viz_timeline=followup_timeline(exchanges),
+            turns_by_qid=_turns_by_qid(exchanges),
         )
 
     # ---------- 面试复盘：可选的本地历史 ----------
@@ -459,6 +480,7 @@ def register(app, deps=None):
                 actions=derive_report_actions(report, questions),
                 viz_strip=score_strip(report, questions),
                 viz_timeline=followup_timeline(exchanges),
+                turns_by_qid=_turns_by_qid(exchanges),
             )
         if data.get("questions"):
             return _flash_redirect("尚未生成评估报告，请先完成面试作答。", "interview_play")

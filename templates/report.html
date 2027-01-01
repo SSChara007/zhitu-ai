@@ -98,6 +98,25 @@
           {% if p.weaknesses %}<span class="badge red">可加强</span> {{ p.weaknesses | join('；') }}{% endif %}
         </div>
       </div>
+      {% set thread = (turns_by_qid or {}).get(pid) or {} %}
+      {% if thread.get('turns') %}
+      {% set n_ask = thread['turns'] | selectattr('role', 'equalto', 'assistant') | list | length %}
+      <details class="qa-turns">
+        <summary>🔄 这题的追问过程（追问 {{ n_ask }} 轮）{% if thread.get('closing_reason') %} · {{ thread.get('closing_reason') }}{% endif %}</summary>
+        <div class="qa-turns-body">
+          {% for t in thread.get('turns') %}
+            {% if t.role == 'assistant' %}
+            <div class="chat-item interviewer">
+              <div class="chat-bubble">{{ t.text }}</div>
+              {% if t.why %}<div class="chat-meta">为什么问这个：{{ t.why }}</div>{% endif %}
+            </div>
+            {% else %}
+            <div class="chat-item candidate"><div class="chat-bubble candidate-bubble">{{ t.text }}</div></div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
       <details class="answer-demo qa-card-demo" data-qid="{{ pid }}" data-loaded="0">
         <summary>💡 看这题的高分回答示范</summary>
         <div class="answer-demo-body">展开后 AI 会写一段这道题的示范回答（约 3-6 秒）。</div>

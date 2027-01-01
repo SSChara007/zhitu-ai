@@ -1328,6 +1328,9 @@ p a, .hint a { text-decoration: underline; text-decoration-color: rgba(34, 211, 
 .qa-card-cmt { font-size: 13px; color: var(--text); }
 .qa-card .badge { font-size: 12px; }
 .qa-card-demo, .qa-card-train { margin: 0; }
+.qa-turns { margin: 0; }
+.qa-turns > summary { cursor: pointer; font-size: 13px; color: var(--text-muted); padding: 2px 0; }
+.qa-turns-body { padding: 8px 0 4px; max-height: 46vh; overflow-y: auto; }
 .qa-card-train { border-radius: 10px; }
 .qa-card-train .train-log { padding: 10px 12px; max-height: 30vh; }
 .qa-card-train .train-form { padding: 8px 12px 10px; }
