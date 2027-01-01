@@ -470,7 +470,8 @@ def check_api_key() -> tuple[bool, str]:
         hint = (
             "还没有配置 AI 服务，所以这一步做不了。\n"
             f"回到首页粘贴一把 API Key 就能用（DeepSeek 官网、硅基流动都行，自动识别）。\n"
-            f"没有 Key 的话，{info['name']} 可以免费申请：{info['console_url']}"
+            f"没有 Key 的话，{info['name']} 可以免费申请：{info['console_url']}\n"
+            "想先看看效果：打开「示例体验」页（/example），不用 Key。"
         )
         return False, hint
     return True, ""

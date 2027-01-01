@@ -60,7 +60,8 @@ Pick a category (behavioral / technical / stress) or let it choose, answer one q
 - `/interview/history` — local interview review plus the score trail; both can be deleted independently.
 - `/kb` — browse and edit the three local corpora (resume pitfalls, JD keywords, interview questions).
 - `/health` — a one-sentence model connectivity check with plain-language error explanations.
-- `/` — daily career-tip carousel, dual entry points, and first-run API-key setup.
+- `/` — daily career-tip carousel, dual entry points, and first-run API-key setup (three-step key guide + a no-key sample entry).
+- `/example` — a no-key, no-upload sample experience: one handwritten resume diagnosis and one follow-up exchange.
 
 ---
 
@@ -199,7 +200,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 94 files / 883 tests.**
+**Current baseline: 95 files / 890 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -304,7 +305,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 94 test files / 883 tests (no live model, no live network)
+tests/unit/           # 95 test files / 890 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
@@ -350,7 +351,7 @@ Provider latency varies. The same kind of call has been measured between roughly
 - [x] `web/` + `services/` + `store/` split with dependency injection
 - [ ] Re-wire front-end streaming after the end-of-stream state-switch fix
 - [ ] Demo GIF of the follow-up interaction
-- [ ] First-run onboarding with a three-step “get a key” guide
+- [x] First-run onboarding with a three-step “get a key” guide (2027-01-01: home three steps + `/example` sample readable without a key)
 - [ ] Startup CJK-font self-check for PDF export
 - [ ] Mobile-friendly interview rehearsal view
 - [ ] Additional drop-in LLM providers

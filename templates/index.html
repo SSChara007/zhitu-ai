@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}首页{% endblock %}
 {% block content %}
+<style>
+  .firstrun-steps { margin: 0 0 14px; padding-left: 1.25em; line-height: 1.9; font-size: 13.5px; color: var(--text); }
+  .firstrun-steps li { margin-bottom: 2px; }
+  .firstrun-steps code { font-size: 12.5px; }
+  .firstrun-sample { margin: 12px 0 0; font-size: 13px; }
+</style>
 {% with messages = get_flashed_messages(with_categories=True) %}
   {% if messages %}
     {% for cat, m in messages %}
@@ -34,7 +40,7 @@
   <p class="hero-practice">
     只想练练手？
     <a href="{{ url_for('train_home') }}">直接练一道面试题 →</a>
-    <span class="hero-practice-note">不用简历，答完会被追问，也能看示范</span>
+    <span class="hero-practice-note">不用简历，答完会被追问，也能看示范 · <a href="{{ url_for('example_page') }}">先看示例</a></span>
   </p>
 
   {% if can_start %}
@@ -47,11 +53,13 @@
 {% if not can_start %}
   <div class="card" id="apikey-card" style="max-width:640px;margin:0 auto">
     <h3 style="margin-bottom:6px">🔑 粘贴你的 API Key，就能开始</h3>
-    <p class="hint" style="margin:0 0 14px">
-      这是一个 AI 服务的通行证。没有的话，去
-      {% for p in provider_options %}<a href="{{ p.console_url }}" target="_blank" rel="noopener">{{ p.name }}</a>{% if not loop.last %} 或 {% endif %}{% endfor %}
-      免费申请一个（约 2 分钟），把那串 sk- 开头的字符贴进来就行。
-    </p>
+    <ol class="firstrun-steps">
+      <li>去
+        {% for p in provider_options %}<a href="{{ p.console_url }}" target="_blank" rel="noopener">{{ p.name }}</a>{% if not loop.last %} 或 {% endif %}{% endfor %}
+        注册 / 登录，在控制台里创建一把 API Key（按量付费，新号常送额度；约 2 分钟）。</li>
+      <li>复制那串 <code>sk-</code> 开头的字符。</li>
+      <li>粘贴到下面，点「开始使用」——不用选平台，会自动识别是哪家。</li>
+    </ol>
 
     {# 默认路径（没 Key 的首屏）：只有这一个输入框。#}
     {# 「其它平台」的地址/模型字段全部放进下面的 setup 区，默认不渲染，#}
@@ -65,6 +73,10 @@
 
     <p class="hint" style="margin:10px 0 0;font-size:.9em">
       不用选平台，粘进去会自动识别；用其它平台（Kimi / 智谱 / 通义 …）<a href="{{ url_for('index', setup=1) }}">点这里</a>
+    </p>
+
+    <p class="firstrun-sample">
+      还没有 Key、想先看看效果？<a href="{{ url_for('example_page') }}">看一份「示例体验」（不用 Key）→</a>
     </p>
 
     {% if setup %}

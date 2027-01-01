@@ -59,7 +59,8 @@
 - `/interview/history`：本机面试复盘 + 分数轨迹；两个文件可以分别清空。
 - `/kb`：可视化编辑三份本地语料（简历硬伤 / JD 关键词 / 高频面试题）。
 - `/health`：用一句话检查模型是否连通，缺 Key / 余额 / 网络问题都有白话解释。
-- `/`：每日求职技巧轮播、双入口，以及首次运行的 API Key 设置。
+- `/`：每日求职技巧轮播、双入口，以及首次运行的 API Key 设置（三步拿 Key 引导 + 不用 Key 的「示例体验」入口）。
+- `/example`：不用 Key、不用上传的「示例体验」——一份手写样例：简历诊断 + 模拟面试追问。
 
 ---
 
@@ -192,7 +193,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：94 个文件 / 883 条用例。**
+**当前基线：95 个文件 / 890 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -309,7 +310,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 94 个测试文件 / 883 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 95 个测试文件 / 890 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
@@ -361,7 +362,7 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 - [x] `web/` + `services/` + `store/` 分层与依赖注入
 - [ ] 前端流式接线的收尾修复
 - [ ] 面试追问演示 GIF
-- [ ] 首次运行“三步拿到 Key”引导
+- [x] 首次运行“三步拿到 Key”引导（2027-01-01：首页三步 + 不用 Key 的 `/example` 示例体验）
 - [ ] 启动时中文字体自检，导出页给白话提示
 - [ ] 移动端面试练习视图
 - [ ] 更多可切换的模型服务商

@@ -1,5 +1,8 @@
 {% extends "base.html" %}
-{% block title %}简历诊断
+{% block title %}简历诊断{% endblock %}
+{# 诊断结果需要逐条阅读：背景放慢、偏折减半 #}
+{% block scene_mode %}calm{% endblock %}
+{% block content %}
 <style>
   .basis { margin: var(--space-3) 0; border: 1px solid rgba(34,211,238,.35); border-radius: 10px; background: rgba(34,211,238,.06); }
   .basis > summary { cursor: pointer; padding: 10px 14px; font-size: 14px; color: var(--text); list-style: none; }
@@ -12,10 +15,6 @@
   .basis-words { font-size: 12.5px; color: var(--primary-dark, #67e8f9); margin-top: 4px; }
   .basis-advice { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; line-height: 1.7; }
 </style>
-{% endblock %}
-{# 诊断结果需要逐条阅读：背景放慢、偏折减半 #}
-{% block scene_mode %}calm{% endblock %}
-{% block content %}
 {{ steps_bar(current=2) }}
 
 {% with messages = get_flashed_messages() %}

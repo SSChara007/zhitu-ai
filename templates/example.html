@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}示例体验{% endblock %}
+{% block scene_mode %}calm{% endblock %}
+{% block content %}
+<style>
+  .example-wrap { max-width: 980px; margin: 0 auto; }
+  .example-resume {
+    margin: 8px 0 14px; padding: 12px 14px; border: 1px solid var(--border);
+    border-radius: 10px; background: rgba(148, 163, 184, .08); color: var(--text);
+    font-size: 13px; line-height: 1.8; white-space: pre-wrap; font-family: inherit;
+  }
+  .example-who {
+    margin: 0 0 6px; padding: 6px 12px; border-left: 3px solid var(--primary);
+    background: rgba(34, 211, 238, .06); color: var(--text-muted); font-size: 13px;
+  }
+  .example-chat { margin: 10px 0 6px; }
+  .example-next { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px dashed var(--border); }
+</style>
+
+<div class="card example-wrap">
+  <h2>示例体验 <span class="kb-sub">（不用 Key，先看它长什么样）</span></h2>
+  <p class="hint">
+    下面是两份<strong>手写样例</strong>：一份「简历诊断」、一段「模拟面试追问」。
+    <strong>不是 AI 现场跑出来的，也不是你的简历</strong>——只是让你先看看用起来是什么样子。
+  </p>
+
+  {% if not sample %}
+  <div class="err-box">示例数据读不出来（examples/sample_experience.json 缺失或格式不对）。</div>
+  {% else %}
+  <h3 style="margin-top:var(--space-3)">① 简历诊断（示例）</h3>
+  <p class="hint" style="margin-bottom:4px">假设用户上传了下面这份简历（节选）：</p>
+  <pre class="example-resume">{{ sample.resume.excerpt }}</pre>
+
+  <div class="score-box">
+    <div class="score-ring">{{ sample.diagnosis.score | score_text }}</div>
+    <div>
+      <h2>简历综合评分（示例）</h2>
+      <p>{{ sample.diagnosis.summary }}</p>
+    </div>
+  </div>
+
+  <h4 style="margin:var(--space-3) 0 6px">问题清单（{{ sample.diagnosis.issues | length }} 条）</h4>
+  <table>
+    <tr>
+      <th style="width:74px">类别</th>
+      <th>问题</th>
+      <th>简历原文引用</th>
+      <th style="width:42%">改进建议</th>
+    </tr>
+    {% for issue in sample.diagnosis.issues %}
+    <tr>
+      <td><span class="badge {% if issue.category == '缺量化' %}blue{% elif issue.category == '排版' %}amber{% else %}red{% endif %}">{{ issue.category }}</span></td>
+      <td>{{ issue.issue }}</td>
+      <td><em style="color:#64748b">“{{ issue.quote }}”</em></td>
+      <td>{{ issue.advice }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <p class="hint" style="margin:10px 0 0">
+    这次命中的判断依据（示例）：<strong>{{ sample.diagnosis.basis | map(attribute='title') | join(' · ') }}</strong>
+  </p>
+  {% for b in sample.diagnosis.basis %}
+  <div class="hint" style="margin:2px 0 0">· {{ b.title }}：{{ b.advice }}</div>
+  {% endfor %}
+
+  <h3 style="margin-top:var(--space-4)">② 模拟面试 · 自适应追问（示例）</h3>
+  <p class="hint" style="margin-bottom:0">
+    面试官会看你上一句答没答到点上，再决定要不要追问（最多 {{ sample.interview.limit }} 轮，答得具体就提前收尾）。示例里问了两轮：
+  </p>
+  <div class="example-chat">
+    {% for t in sample.interview.turns %}
+      {% if t.role == 'assistant' %}
+        {% if t.round %}<div class="chat-meta followup-round">第 {{ t.round }}/{{ sample.interview.limit }} 轮追问</div>{% endif %}
+        <div class="chat-item interviewer"><div class="chat-bubble">{{ t.text }}</div></div>
+      {% else %}
+        <div class="chat-item candidate"><div class="chat-bubble candidate-bubble">{{ t.text }}</div></div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <div class="notice-inline ok">✅ {{ sample.interview.closing }}<span class="hint">（{{ sample.interview.closing_reason }}）</span></div>
+  <div class="qa-card" style="margin-top:10px">
+    <div class="qa-card-comment">
+      <div class="qa-card-cmt">{{ sample.interview.comment }}</div>
+      {% if sample.interview.strengths %}<div style="margin-top:6px"><span class="badge green">优点</span> {{ sample.interview.strengths | join('；') }}</div>{% endif %}
+      {% if sample.interview.weaknesses %}<div style="margin-top:4px"><span class="badge red">可加强</span> {{ sample.interview.weaknesses | join('；') }}</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="example-next">
+    <h3>想试你自己的？</h3>
+    {% if has_api_key %}
+    <p>
+      <a class="btn success" href="{{ url_for('resume_page') }}">上传简历，开始诊断 →</a>
+      <a class="btn secondary" href="{{ url_for('train_home') }}">先练一道（不用简历）</a>
+    </p>
+    {% else %}
+    <p class="hint">
+      真实跑的时候，诊断和面试内容由你配置的模型生成——只要一把 API Key（DeepSeek 或硅基流动，约 2 分钟免费申请）。
+    </p>
+    <p>
+      <a class="btn success" href="{{ url_for('index') }}">去首页粘贴 Key →</a>
+      <a class="btn secondary" href="{{ url_for('train_home') }}">只想练练手？去训练场</a>
+    </p>
+    {% endif %}
+    <p class="hint" style="margin-top:10px">
+      隐私说明：真跑时，简历 / JD / 面试作答正文会以明文发给你配置的模型接口，未做脱敏；除此之外，数据只在本机。
+    </p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

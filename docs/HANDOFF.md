@@ -20,11 +20,11 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **94 个 unit 文件 / 883 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **95 个 unit 文件 / 890 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
-| 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 35 个；路由 105 条 |
+| 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 36 个；路由 105 条 |
 | 代码分层 | `web/` 11 个文件；`services/` 36 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
@@ -272,6 +272,19 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       `user_reports` 读本机反馈池；`web/opc.py` 的「四个检查器」提示也改成不写死数字。
     - 测试：`tests/unit/test_run_actions.py`（4 条）。
 
+41. **首次运行体验（2027-01-01，P0-1）：三步拿 Key + 不用 Key 的「示例体验」。**
+    - 首页无 Key 卡片：3 步引导（去哪申请 → 复制 sk- → 粘贴，自动识别平台），
+      还有「示例体验」入口（`/example`，`templates/example.html` + `examples/sample_experience.json`，
+      手写的诊断 + 追问样例；`config.resource_path` 读，打包后也在；读不出来页面会说明，不 500）。
+    - 示例页写明「不是 AI 现场跑出来的，也不是你的简历」；有 Key / 没 Key 两个 CTA；
+      训练场入口仍写着「不用简历」；`/example` 是不用 Key 就能看的唯一产品页。
+    - `config.check_api_key()` 的 no_key 提示多指向「示例体验」；失败白话提示本来就有（invalid/quota/timeout/network）。
+    - 顺手修了真实 bug：`templates/diagnosis.html` 的 `{% block title %}` 没闭合，把 `<style>` 吞进 `<title>`
+      （标题带出 CSS 文本、`.basis` 样式全部失效）→ title 块闭合，style 移进 content 块；加测试锁住。
+    - 注意：`templates/opc_pipeline.html` 那个 `{% block scene_mode %}` / `{% block title %}` 的坑（第 36 条）同源，
+      改模板后至少要查一次渲染出来的 `<head>` 和 `<body>`。
+    - 测试：`tests/unit/test_first_run.py`（7 条）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -356,7 +369,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        94 个测试文件 / 883 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        95 个测试文件 / 890 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

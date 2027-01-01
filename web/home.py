@@ -5,10 +5,24 @@
 URL、endpoint 名与处理逻辑均保持不变。
 """
 
+import json
+import os
+
 import config
 from flask import flash, redirect, render_template, request, url_for
 
 from web.common import unpack_deps
+
+
+def _load_sample_experience() -> dict | None:
+    """用户端「示例体验」的静态样例（examples/sample_experience.json，手写、不调模型）。"""
+    try:
+        path = config.resource_path(os.path.join("examples", "sample_experience.json"))
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except Exception:  # noqa: BLE001 —— 示例读不出来不该 500 整页，模板会说明
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def register(app, deps=None):
@@ -37,6 +51,11 @@ def register(app, deps=None):
             # 只想粘贴 DeepSeek/硅基流动 Key 的大多数用户。
             setup=force_setup,
         )
+
+    @app.route("/example")
+    def example_page():
+        """示例体验：不用 Key、不上传简历，先看一份诊断 + 一段追问（静态手写样例）。"""
+        return render_template("example.html", sample=_load_sample_experience())
 
     @app.route("/health")
     def health():
