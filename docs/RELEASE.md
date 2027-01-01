@@ -71,6 +71,7 @@
 
 ## 九、2027-01-02 发布收尾记录（冻结代码 HEAD `d45bc63` 期间）
 
+- exe SHA256 `493ABF463F93A7D1ECE230C3DBC2546E5C80E4E5DE138358161A8B661E6D57EE`（82,098,331 字节；dist 与桌面 exe 一致，由 02:00 的同一份代码 HEAD 构建）。
 - 冻结：不再改功能与结构；本轮只新增/更新发布材料（`requirements.lock`、本文件、`docs/HANDOFF.md`、`docs/reviews/`、`.gitignore` 白名单）。exe 仍是 02:00 用同一份代码 HEAD 构建的 82,098,331 字节产物，**不需要重打**。
 - 评审证据归档：`docs/reviews/`（维护者评价 / 独立评审 cc 原文 / 发布前总审查意见），索引 `docs/reviews/README.md`。
 - 依赖：新增 `requirements.lock`（33 个运行时组件，与 `THIRD_PARTY_NOTICES.md` 第 1 节和构建环境一致）；`requirements.txt` 保留版本范围。

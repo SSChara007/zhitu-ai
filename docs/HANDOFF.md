@@ -566,6 +566,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       评估 5.2s → 优化 26.1s → 导出报告 Word 37,142B / 优化稿 Word 36,867B；10 步全过（脚本与结果在
       `D:\builds\zhitu-ai\real_key_flow.py` / `real_key_flow_result.json`）。
     - RELEASE.md 勾选：主流程、干净环境复跑、许可/依赖版本核对、examples 隐私复核；并新增第九节收尾记录。
+    - exe SHA256 `493ABF463F93A7D1ECE230C3DBC2546E5C80E4E5DE138358161A8B661E6D57EE`（82,098,331 字节；dist 与桌面 exe 一致，由 02:00 的同一份代码 HEAD 构建）。
     - 仍未做：`git tag v3.0.0`、GitHub Release / exe 上传 / SHA256、演示视频、试点数据、发布后 24h。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
