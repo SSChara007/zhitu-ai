@@ -20,12 +20,12 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **112 个 unit 文件 / 1047 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **113 个 unit 文件 / 1058 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 36 个；路由 105 条 |
-| 代码分层 | `web/` 11 个文件；`services/` 37 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest` / `balance`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
+| 代码分层 | `web/` 11 个文件；`services/` 40 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest` / `balance`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 
@@ -528,6 +528,29 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_clean_review_fixes_4.py`（10 条）——epoch/看门狗/自更/换 JD、
       围栏 JSON、预取 403、任务预算、ARCHITECTURE 表校对。
 
+60. **收口决定（2027-01-02，第四轮干净评审后）：修 4 条 + 记已知限制，不再无限重审。**
+    - 也请干净评审（cc）对收敛标准发表意见：同意大方向；指出 4 条「真实 bug 必须修」——
+      跨服务商 Key 回退、换 Key 先验后写、异步错误结构化、去重指纹带输入版本（本批已全部修）；
+      并提醒 `SILICONFLOW_BASE_URL/MODEL` 环境变量对所有服务商生效 → 已在 README 写明口径。
+    - 本批修复：① `config.resolve_provider` 两家历史内置不再回退异家 `cfg_key`/`ds_key`；
+      ② `/api_key` 保存前快照整份配置，验证 auth/no_key 失败时写回快照（不再 clear、不再写 api_key_reset），
+      回滚失败会明说；③ `thinking.fail_task`/`get_task` 支持 `error_link`/`error_link_text`，KB 为空给
+      纯文本 message + `/kb` 链接，`base.html` 用 DOM 生成 `<a>`（不再把 `<a>` 拼进 message）；
+      ④ `/api/analyze` 去重指纹加 epoch；HANDOFF 第九节数字与描述同步（40 个 services / 11 个 web / 600s）。
+    - 停的规则（与 cc 一致）：不再以「评审再无发现」为终点；阻断条件只认 ①密钥/隐私泄露、
+      ②默认流程可达的数据写错、③上一批修复的回归；其余进 backlog。本批修完只做一次干净评审。
+    - **已知限制（v3.0.0 接受，v3.1 处理）**
+      · 双标签页跨动作并发写回：epoch 只覆盖输入变更，questions 替换与运行中的 evaluate 仍可能交错；
+        复现：两个标签页同时出题与评估；后果：展示可能对不上（数据不丢、可重跑）；
+        可接受：本地单用户、单标签页使用假设；护栏：`test_clean_review_fixes_4`（epoch/stale）、
+        `test_clean_review_fixes_2`（任务代数）；v3.1：会话 `data_rev` + 写回 CAS。
+      · 面试/训练 POST 无轮次令牌：刷新或返回重提会多判定一次、或把同一段答案记到下一题；
+        后果可见、可重答；护栏：提交即禁按钮（base.html）；v3.1：`turn_token`。
+      · 付费/改状态的 GET（/interview/start、/resume/extract、/resume/optimize、/resume/diagnosis、/health）：
+        已有跨站/同站/预取 403，同输入命中缓存；同源刷新仍会重跑（可能覆盖手工编辑或追加轨迹点）；
+        v3.1：改 POST + 303。
+      · 会话 data 的锁是容器级的（单用户单标签页可接受）；v3.1：per-sid 锁。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -579,13 +602,13 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 3. **首次运行引导**：没 Key 时首页只有输入框，可加一句“3 步拿到 Key”的说明，降低劝退率。
 4. **导出 PDF 的字体自检**：启动时探测中文字体，缺字体在导出页给出人话提示，而不是输出方块。
 5. **移动端面试练习视图**：逐题对话页在窄屏下的输入与追问切换还可以更顺手。
-6. **更多可切换的模型服务商**：现在 `config.resolve_provider()` 已支持两家，新增一家主要是补默认值、错误文案和 Key 引导。
+6. **更多可切换的模型服务商**：现在 `config.resolve_provider()` 已支持 5 家内置 + 自定义平台（硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问 / 其它平台）；新增一家主要改 `PROVIDER_DEFAULTS` / `provider_info` / `PROVIDER_CHOICES`。
 
 > 已完成、不要再当待办：首页 6 张截图重拍、面试历史本地留存、训练场、题库出题管线、报告三条动作、会话级缓存、分数轨迹。
 
 ## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
 
-1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**463 条必须全过**）
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**113 个文件 / 1058 条必须全过**）
 2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
 3. 走一遍 `docs/RELEASE.md` 的清单（架构图 / README / 截图 / 隐私表述 / 许可证 / 第三方声明 / 试点数据 / 演示视频）
 4. `git tag v3.0.0` + GitHub Release 上传 exe（tag 仍未打，保持未勾）
@@ -595,24 +618,22 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 ```
 D:\我的项目\zhitu-ai\
   app.py             Flask 入口、依赖注入装配、内存会话与锁、context_processor、端口自检
-  web/               9 个文件：home / resume / flow / interview / report / trainer / system / common
+  web/               11 个文件：__init__ / home / resume / flow / interview / feedback / report / trainer / system / common / opc
   routes_analyze.py  异步思考流：POST /api/analyze + 轮询 GET + 后台 handler
   config.py          环境变量 + 服务商解析 + APP_VERSION（版本唯一来源）
   llm.py             模型调用封装：超时 / 重试 / 错误归一化 / JSON 兜底 / 流式
-  thinking.py        异步任务状态机 + 看门狗（MAX_TASK_SECONDS=300）
+  thinking.py        异步任务状态机 + 看门狗（MAX_TASK_SECONDS 按 LLM 预算推导，当前 600）
   resume_parser.py   PDF/DOCX/TXT → 文本 → 清洗 → 体积上限（内存解析）
   kb.py              知识库注入提示词
   store/             本机 JSON 存储层：paths / jsonfile / history（面试复盘）/ trail（分数轨迹）
-  services/          17 个文件：interview / interview_flow / question_bank / viz / report_actions /
-                     trainer / diagnosis / matching / optimize / schema / session_keys / cache_util /
-                     export / extract / kb_admin / build_resume
+  services/          40 个文件（清单与职责见 docs/ARCHITECTURE.md 4.3）
   sitecustomize.py   盘根 Python 的 site-packages 补丁
   tools/workplan.py  每日工单生成器（仓库驱动，零网络零模型）
   tools/shot.py      HTML 快照 → PNG（Edge 无头，内联 CSS 后离线渲染）
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        112 个测试文件 / 1047 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        113 个测试文件 / 1058 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

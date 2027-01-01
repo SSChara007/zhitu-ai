@@ -320,14 +320,14 @@ def resolve_provider(env: dict, cfg: dict) -> dict:
         # 服务商的凭据，套到这个端点等于把 A 家的 Key 发给 B 家。
         key = cfg_key
     elif provider == "siliconflow" or provider == "deepseek":
-        # 两家历史内置：环境变量优先，保持旧行为。
-        if sf_env:
-            key = sf_env
-        elif provider == "deepseek":
-            # 老配置：环境变量优先；没有环境变量才用配置里那把（可能是遗留的，历史行为）
-            key = ds_key or cfg_key
+        # 两家历史内置：环境变量优先。配置里那把 Key 只在「配置的 provider 就是这家
+        # （或旧配置没写 provider）」时才可用——2027-01-02 评审 P1-1：以前
+        # siliconflow 分支会回退 cfg_key 或 ds_key、deepseek 分支回退 cfg_key，
+        # 环境变量选了 A 家、配置存的是 B 家 Key 时会把 B 家 Key 发给 A 家。
+        if provider == "siliconflow":
+            key = sf_env or (cfg_key if cfg_provider in ("", "siliconflow") else "")
         else:
-            key = cfg_key or ds_key
+            key = ds_key or (cfg_key if cfg_provider in ("", "deepseek") else "")
     else:
         # 2027-01-01 新增内置（zhipu / moonshot / dashscope）：没有历史环境变量，
         # 只认「明确存给这一家的 Key」（或旧配置没有 provider 字段时那把）。

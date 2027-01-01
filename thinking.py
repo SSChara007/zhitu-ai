@@ -128,13 +128,21 @@ def start_task(action: str, sid: str = "", fingerprint: str = "") -> tuple[str, 
     with _TASKS_LOCK:
         if fingerprint:
             for tid, rec in _TASKS.items():
-                if (
+                if not (
                     rec.get("sid") == (sid or "")
                     and rec.get("action") == action
                     and rec.get("fingerprint") == fingerprint
                     and rec.get("status") in ("pending", "running")
                 ):
-                    return tid, False
+                    continue
+                # 2027-01-02 评审 P1-2：在途任务若已经过期（输入版本变了 / 同动作代数被
+                # 新任务取代），不能复用它——复用了它，旧任务随后被判 stale，新请求
+                # 等于没跑。过期就继续找/新建。
+                if (rec.get("epoch") or 0) != _EPOCH.get(sid, 0):
+                    continue
+                if rec.get("gen") and rec.get("gen") != _GENERATIONS.get((sid, action), 0):
+                    continue
+                return tid, False
         return new_task(action, sid=sid, fingerprint=fingerprint), True
 
 
@@ -166,6 +174,11 @@ def task_is_stale(sid) -> bool:
         if not gen:
             return False
         return gen != _GENERATIONS.get((sid, rec.get("action") or ""), 0)
+
+
+def epoch_of(sid) -> int:
+    """该会话当前的输入版本（没有则 0）。"""
+    return _EPOCH.get(str(sid or ""), 0)
 
 
 def bump_epoch(sid) -> int:
@@ -217,6 +230,8 @@ def get_task(task_id: str) -> dict | None:
             "step_index": rec.get("step_index", 0),
             "result_url": rec.get("result_url"),
             "message": rec.get("message"),
+            "error_link": rec.get("error_link") or "",
+            "error_link_text": rec.get("error_link_text") or "",
             "cached": rec.get("cached", False),  # 是否命中缓存（前端据此显示「缓存命中」）
         }
 
@@ -272,13 +287,17 @@ def set_stage(task_id: str, index: int):
             _log(f"set_stage task_id={task_id} index={index} stage={steps[index]}")
 
 
-def fail_task(task_id: str, message: str):
+def fail_task(task_id: str, message: str, link: str = "", link_text: str = ""):
+    """把任务置为 error。link/link_text 是可选的结构化动作（前端用 DOM 生成链接，
+    不再把 <a> 拼进 message 里 —— 2027-01-02 评审 P2-2）。"""
     with _TASKS_LOCK:
         rec = _TASKS.get(task_id)
         if rec is None:
             return
         rec["status"] = "error"
         rec["message"] = message
+        rec["error_link"] = link or ""
+        rec["error_link_text"] = link_text or ""
         # 记下结束时刻：看板展示「已耗时」时，已完成任务应停在结束那一刻，
         # 而不是随着页面刷新一直涨到 TTL 过期。
         rec["finished_at"] = time.time()
@@ -350,7 +369,12 @@ def run_task(task_id: str, runner, app=None):
             else:
                 _body()
         except BaseException as e:  # 任何错误（含边缘 BaseException）都转 error
-            fail_task(task_id, str(e))
+            fail_task(
+                task_id,
+                str(e),
+                link=str(getattr(e, "link", "") or ""),
+                link_text=str(getattr(e, "link_text", "") or ""),
+            )
         finally:
             _LOCAL.task_id = ""
             # 清理过期任务（惰性，顺带回收旧任务）

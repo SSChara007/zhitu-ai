@@ -40,7 +40,9 @@ class TestResolveProvider(unittest.TestCase):
     def test_unknown_provider_falls_back(self):
         r = config.resolve_provider({}, {"provider": "openrouter", "api_key": "sk-x"})
         self.assertEqual(r["provider"], "siliconflow")
-        self.assertEqual(r["key"], "sk-x")
+        # 2027-01-02（跨服务商回退修复）：provider 认不出来时，那把 Key 不知道是谁家的，
+        # 不能发给硅基流动；没有 provider 字段的旧配置仍然可用（单独有用例）。
+        self.assertEqual(r["key"], "")
 
     def test_explicit_env_overrides_base_url_and_model(self):
         r = config.resolve_provider(

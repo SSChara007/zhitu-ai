@@ -357,6 +357,16 @@
           errHead.textContent = '⚠️ 出错了';
           errLine.appendChild(errHead);
           errLine.appendChild(document.createTextNode(' — ' + (err.message || '分析失败')));
+          if (err && err.link) {
+            // 服务端给的是结构化 link（不是拼在 message 里的 HTML）
+            errLine.appendChild(document.createTextNode(' '));
+            var errLink = document.createElement('a');
+            errLink.href = err.link;
+            errLink.textContent = err.link_text || '打开';
+            errLink.style.color = 'inherit';
+            errLink.style.textDecoration = 'underline';
+            errLine.appendChild(errLink);
+          }
           linesSink.appendChild(errLine);
           btn.disabled = false;
           btn.textContent = btn.dataset.origin;
@@ -402,7 +412,15 @@
               .then(function (t) {
                 if (!t) return;                // 404 已在上一段处理掉
                 console.log('轮询返回:', t);   // 诊断：确认轮询能拿到后端数据
-                if (t.status === 'error') { clearInterval(timer); clearInterval(stallTimer); reject(new Error(t.message || '分析失败')); return; }
+                if (t.status === 'error') {
+                  clearInterval(timer);
+                  clearInterval(stallTimer);
+                  var taskErr = new Error(t.message || '分析失败');
+                  taskErr.link = t.error_link || '';
+                  taskErr.link_text = t.error_link_text || '';
+                  reject(taskErr);
+                  return;
+                }
                 var steps = t.steps || [];
                 var stepsTop = steps.length - 1;
                 if (steps.length && !panel._stepTotal) panel._stepTotal = steps.length; // E4：缓存阶段总数供进度条用

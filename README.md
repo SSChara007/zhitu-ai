@@ -197,6 +197,8 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 **Provider resolution order:** explicit environment variables → local `config.json` (`api_key`, `provider`, `base_url`, `model`) → provider defaults. Saving a key in the UI writes `api_key`, `provider` and that provider's `base_url`/`model` into `config.json` (for "Other platform" these are the ones you filled in); you may also edit it by hand.
 
+**Note:** `SILICONFLOW_BASE_URL` / `SILICONFLOW_MODEL` are legacy names: they take highest precedence and apply to *every* provider (explicit env > local config > provider defaults). To change the endpoint/model for one provider only, use "Other platform" in the UI or set `base_url` / `model` in `config.json`.
+
 **Model choice:** use a non-reasoning model. Reasoning models add a 40–100 s thinking chain and break the interaction budget. Latency is variable even on the recommended models: the same kind of call has been measured anywhere from about 11 s to 27 s, so allow demo headroom.
 
 ---
@@ -205,7 +207,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 112 files / 1047 tests.**
+**Current baseline: 113 files / 1058 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -312,7 +314,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 112 test files / 1047 tests (no live model, no live network)
+tests/unit/           # 113 test files / 1058 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/

@@ -190,6 +190,8 @@ python app.py
 
 **服务商解析顺序**：显式环境变量 → 本机 `config.json`（`api_key` / `provider` / `base_url` / `model`）→ 服务商默认值。网页保存 Key 时会把 `api_key`、`provider` 和对应服务商的 `base_url` / `model` 一起写进 `config.json`（选「其它平台」时就是你填的那一对）；要固定服务商，也可设置 `ZHITU_PROVIDER` 或手工改 `config.json`。
 
+**注意**：`SILICONFLOW_BASE_URL` / `SILICONFLOW_MODEL` 是历史变量名，优先级最高且对**所有**服务商生效（显式环境变量 > 本机配置 > 服务商默认值）；只想给某一家配地址/模型时，请用首页「换平台」或在 `config.json` 里写 `base_url` / `model`。
+
 **模型选择**：不要用带长思考链的推理模型。实测同类型调用耗时波动很大（约 11–27 秒都出现过），演示要留余量；推荐非推理的 DeepSeek-V3 / `deepseek-flash`。
 
 ---
@@ -198,7 +200,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：112 个文件 / 1047 条用例。**
+**当前基线：113 个文件 / 1058 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -317,7 +319,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 112 个测试文件 / 1047 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 113 个测试文件 / 1058 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/

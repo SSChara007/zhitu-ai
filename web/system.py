@@ -259,6 +259,10 @@ def register(app, deps=None):
         model = (request.form.get("model") or "").strip()
         if not key:
             return _flash_redirect("API Key 不能为空。", "index")
+        # 保存前的整份配置快照：验证失败时原样写回去（2027-01-02 评审 P2-1：
+        # 以前 401 会 clear_api_key()，把上一份能用的配置和环境变量回落一起毁掉，
+        # 提示却写“没有保存”）。
+        old_cfg = config._load_local_config()
         # 把「Key 是哪家申请的」和 Key 一起存：只存 Key 的话 resolve_provider
         # 会默认按硅基流动发请求，DeepSeek 官网的 Key 必然 401。
         # 旧的单参数调用保持不变（不传 provider 时不动已有服务商）。
@@ -323,13 +327,15 @@ def register(app, deps=None):
         if kind in ("auth", "no_key"):
             # 服务商明确说这个 Key 无效：不要留在配置里。
             # 留着的话用户会看到"开始"按钮，然后每一步都失败——比当场拒绝更难懂。
-            config.clear_api_key()
+            # 但也不能把上一份能用的配置删掉：写回保存前的整份快照。
+            restored = config._write_config(old_cfg)
             config.reload_api_key()
             reset_client()
+            restore_note = "" if restored else "（本机配置回滚失败，请检查 config.json 是否可写）"
             if provider == "custom":
                 return _flash_redirect(
                     f"这个 Key 没通过 {_endpoint_label(base_url)} 的验证，没有保存："
-                    f"{_sentence(message)}是不是地址或模型名填错了？",
+                    f"{_sentence(message)}是不是地址或模型名填错了？{restore_note}",
                     "index",
                     category="error",
                 )
@@ -342,7 +348,9 @@ def register(app, deps=None):
                 "回到首页点「换平台」选对平台再试。"
             )
             return _flash_redirect(
-                "这个 Key 没通过验证，没有保存：" + message + pick_hint, "index", category="error"
+                "这个 Key 没通过验证，没有保存：" + message + pick_hint + restore_note,
+                "index",
+                category="error",
             )
         # 网络/超时这类不确定的失败：Key 留着，但说清"能不能用还不确定"。
         if provider == "custom":

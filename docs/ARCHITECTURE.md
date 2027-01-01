@@ -96,10 +96,10 @@ graph TD
 | `app.py` | 819 | Flask 实例、`_APP_DEPS` 装配、内存会话与锁、模板全局变量、端口自检；不写路由业务 |
 | `config.py` | 556 | 版本号、服务商解析（硅基流动 / DeepSeek 官网 / 智谱 / Kimi / 通义 / 自定义）、超时与 TTL、`resource_path()`、本机 Key 读写 |
 | `llm.py` | 425 | OpenAI 兼容客户端；超时 / 重试 / 错误归一化 / JSON 兜底；同步与流式调用；用户数据唯一出站层 |
-| `thinking.py` | 398 | 异步任务状态机、阶段推进、会话级代数/输入版本（`gen` / `epoch`）、看门狗（`MAX_TASK_SECONDS` 按 LLM 预算推导，当前 600s）、过期清理 |
+| `thinking.py` | 422 | 异步任务状态机、阶段推进、会话级代数/输入版本（`gen` / `epoch`）、看门狗（`MAX_TASK_SECONDS` 按 LLM 预算推导，当前 600s）、过期清理 |
 | `resume_parser.py` | 174 | PDF / DOCX / TXT 字节 → 文本 → 清洗；体积与长度上限；不写临时文件 |
 | `kb.py` | 141 | 本地知识库读取与提示词片段（简历硬伤 / JD 关键词 / 面试题） |
-| `routes_analyze.py` | 395 | `POST /api/analyze` 建后台任务（在途去重），`GET /api/analyze/<task_id>` 轮询；`_run_*` 只推进阶段/返回 URL，真正干活的是 `services/flow_actions.py` |
+| `routes_analyze.py` | 400 | `POST /api/analyze` 建后台任务（在途去重），`GET /api/analyze/<task_id>` 轮询；`_run_*` 只推进阶段/返回 URL，真正干活的是 `services/flow_actions.py` |
 
 ### 4.2 控制器层 `web/`
 
@@ -112,7 +112,7 @@ graph TD
 | `web/interview.py / web/feedback.py` | 522 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
 | `web/report.py` | 245 | 报告页逐题深度训练、按需范文、Word/PDF 导出（含 SSE 接口） |
 | `web/trainer.py` | 235 | 训练场：选题、单题作答、跳过、看示范、再来一遍 / 换一题 |
-| `web/system.py` | 541 | 会话重置、网页设置 / 重置 API Key、知识库可视化 CRUD |
+| `web/system.py` | 549 | 会话重置、网页设置 / 重置 API Key、知识库可视化 CRUD |
 | `web/common.py` | 72 | 依赖解包、SSE 帧、附件响应；岗位名/轨迹写入已挪到 `services/trail_util.py`（保留 re-export） |
 
 ### 4.3 领域层 `services/`
@@ -165,7 +165,7 @@ graph TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `templates/base.html` | 614 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本 |
+| `templates/base.html` | 632 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本 |
 | `templates/index.html` | 292 | 首页：求职头条轮播、双入口、无 Key 引导 |
 | `templates/upload.html` | 68 | 上传 / 粘贴简历 |
 | `templates/resume_view.html` | 115 | 结构化简历查看与手工修正 |
@@ -248,4 +248,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（112 个文件 / 1047 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（113 个文件 / 1058 条，全部离线）。

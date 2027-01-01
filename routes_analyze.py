@@ -229,17 +229,20 @@ def register(app, deps=None):
         import thinking
         from llm import LLMError
         from services import flow_actions
-        from services.interview import KB_EMPTY_DETAIL
+        from services.interview import KB_EMPTY_DETAIL, KB_EMPTY_MESSAGE
 
         data = _session_data(sid)
         thinking.set_stage(task_id, 1)
         try:
             _qs, _cached = flow_actions.questions(data, sid)
         except LLMError as e:
-            # 异步思考流用 innerHTML 展示 message：换成带 /kb 链接的版本，
-            # 与同步路由的 flash 保持同一句话。
+            # 2027-01-02 评审 P2-2：错误展示改 textContent 之后，message 里再塞
+            # <a> 会被当成源码显示。改成纯文本 message + 结构化 link，前端用 DOM 生成链接。
             if getattr(e, "detail", "") == KB_EMPTY_DETAIL:
-                raise LLMError(kb_empty_html(), kind="error") from e
+                err = LLMError(KB_EMPTY_MESSAGE, kind="error", detail=KB_EMPTY_DETAIL)
+                err.link = "/kb"
+                err.link_text = "打开知识库"
+                raise err from e
             raise
         if _cached:
             thinking.mark_cached(task_id)
@@ -367,6 +370,8 @@ def register(app, deps=None):
             h.update(b"\x00file:")
             h.update(key.encode("utf-8"))
             h.update(hashlib.sha256(files[key]["data"]).digest())
+        # 去重只看输入本身；「在途任务是否还有效」由 thinking.start_task 按
+        # epoch/gen 判定（任务自己改输入会把自身 epoch 同步更新，不会误杀自己的去重）。
         fingerprint = h.hexdigest()
         task_id, created = thinking.start_task(action, sid=sid, fingerprint=fingerprint)
         if created:

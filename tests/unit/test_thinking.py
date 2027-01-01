@@ -58,7 +58,7 @@ class TestGetTask(ThinkingTestCase):
         task_id = thinking.new_task("extract")
         snap = thinking.get_task(task_id)
         expected = {"status", "stage", "steps", "step_index", "result_url",
-                    "message", "cached"}
+                    "message", "error_link", "error_link_text", "cached"}
         self.assertEqual(set(snap.keys()), expected)
         self.assertFalse(snap["cached"])
 
