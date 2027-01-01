@@ -140,9 +140,7 @@ def save_api_key(
             cfg["base_url"] = PROVIDER_DEFAULTS[provider]["base_url"]
             cfg["model"] = PROVIDER_DEFAULTS[provider]["model"]
         # else: 非法值忽略，cfg["provider"] 保持原值（可能本来就没有）
-    with open(_config_file(), "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-    return True
+    return _write_config(cfg)
 
 
 def clear_api_key() -> bool:
@@ -165,12 +163,7 @@ def clear_api_key() -> bool:
     # 下一次解析会立刻回落到它，首页继续显示「已配置」，用户看到的现象就是
     # 「点了重置，什么都没发生，也没有输入框」。
     cfg["api_key_reset"] = True
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, ensure_ascii=False, indent=2)
-    except Exception:
-        return False
-    return True
+    return _write_config(cfg)
 
 
 # ---------- 服务商配置 ----------
@@ -231,6 +224,44 @@ CUSTOM_PRESETS = [
     {"key": "ollama",   "name": "本地 Ollama",       "base_url": "http://127.0.0.1:11434/v1", "model": "llama3.1"},
     {"key": "custom",   "name": "其它（自己填地址）", "base_url": "", "model": ""},
 ]
+
+
+def _write_config(cfg: dict) -> bool:
+    """原子写 config.json：同目录临时文件 + fsync + os.replace，失败返回 False。
+
+    2027-01-02 干净评审 P2-5：这是唯一存明文 API Key 的文件，以前直接
+    open(..., "w") 覆盖——崩溃/被占用时可能留下半截 JSON（下次读到空配置 = Key
+    丢失）。store/jsonfile.py 有同类实现，但 store.paths 依赖 config（反向会成环），
+    所以这里自备一个最小版本：写临时文件 → os.replace，Windows 上被短暂占用时
+    重试几次。
+    """
+    import tempfile
+    import time
+
+    path = _config_file()
+    folder = os.path.dirname(path) or "."
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    for _ in range(3):
+        tmp = None
+        try:
+            fd, tmp = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=folder)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+            return True
+        except Exception:  # noqa: BLE001 —— 占用/权限：退避重试
+            if tmp:
+                try:
+                    os.remove(tmp)
+                except Exception:  # noqa: BLE001
+                    pass
+            time.sleep(0.15)
+    return False
 
 
 def _load_local_config() -> dict:

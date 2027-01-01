@@ -199,6 +199,12 @@ def register(app, deps=None):
                 cache_util.drop_sid(sid)
             except Exception:  # noqa: BLE001 —— 清缓存失败不能挡住"重新开始"
                 pass
+            try:
+                from thinking import forget_session as _forget_task_gen
+
+                _forget_task_gen(sid)
+            except Exception:  # noqa: BLE001
+                pass
             flask_session.pop("sid", None)
         return redirect(url_for("index"))
 
@@ -274,10 +280,17 @@ def register(app, deps=None):
                     "index",
                     setup=1,
                 )
-        elif provider:
-            config.save_api_key(key, provider)
         else:
-            config.save_api_key(key)
+            saved = config.save_api_key(key, provider) if provider else config.save_api_key(key)
+            if not saved:
+                # 写盘失败（磁盘满/权限/被占用）：不能说「已保存」——用户会以为
+                # 下次还能用（2027-01-02 干净评审 P2-5）。
+                return _flash_redirect(
+                    "保存失败：本机 config.json 写不进去（检查磁盘空间 / 权限，或文件是否被别的程序占用）。",
+                    "index",
+                    category="error",
+                    setup=1,
+                )
         config.reload_api_key()
         # llm._get_client() 会按创建时的 Key 缓存客户端；不重置的话，填错 Key 触发 401
         # 后再改成正确的 Key 仍然是 401，直到重启进程。这里必须无条件重置。
@@ -429,6 +442,10 @@ def register(app, deps=None):
                 return {"ok": False, "error": "索引越界"}
             return {"ok": True, "item": it}
         if action in ("add", "update", "delete", "move"):
+            # 2027-01-02 干净评审 P2-4：修改必须是 POST。以前 GET 也放行，外部页面
+            # 一个链接就能改知识库（会改变后续诊断/出题的判断依据）。
+            if request.method != "POST":
+                return {"ok": False, "error": "知识库的修改操作必须用 POST。"}
             payload = request.get_json(silent=True) or {}
             if action == "add":
                 ok, msg = kb_admin.add_item(lib, payload, dry=dry)

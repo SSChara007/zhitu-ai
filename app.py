@@ -117,6 +117,13 @@ def _cleanup_expired():
             # 缓存与 _SESSIONS 同生命周期，但存在两个独立的 dict 里：只回收会话
             # 会让该 sid 的缓存变成再也拿不到的孤儿，长跑进程里越积越多。
             drop_sid(sid)
+            # 任务代数表（thinking._GENERATIONS）同理，顺手清掉（2027-01-02）。
+            try:
+                from thinking import forget_session as _forget_task_gen
+
+                _forget_task_gen(sid)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _flash_redirect(msg: str, endpoint: str, *, category: str = "error", **kwargs):
@@ -381,6 +388,11 @@ def inject_globals():
 #     解析到 127.0.0.1 后能让浏览器把本机服务当成同源站点读/写。
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# 会真的调用模型 / 改会话的「GET 页面」（进程里的第 1-2 步：诊断、抽取、优化）。
+# 2027-01-02 干净评审 P2-4：这些页面用 GET 打开就会触发一次计费调用；外部网页的
+# 链接/预取带 Sec-Fetch-Site: cross-site 时直接拒绝。用户自己地址栏/书签进来是
+# none，不受影响。
+_SIDE_EFFECT_GET_PATHS = {"/resume/diagnosis", "/resume/extract", "/resume/optimize"}
 
 
 def _url_port(url: str, default: int = 0) -> int:
@@ -429,6 +441,10 @@ def _reject_cross_site_write():
         )
 
     if request.method in _SAFE_METHODS:
+        if request.path in _SIDE_EFFECT_GET_PATHS and (
+            request.headers.get("Sec-Fetch-Site") or ""
+        ).lower() == "cross-site":
+            return _deny_page("这个请求来自别的网页，已拒绝。请直接在程序窗口里操作。")
         return None
     origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
     if not origin:

@@ -87,14 +87,10 @@ class TestClearApiKey(ConfigFileCase):
     def test_clear_returns_false_when_write_fails(self):
         """写盘失败时明文 Key 还在文件里，必须返回 False，不能报「已重置」。"""
         config.save_api_key("sk-keep", "deepseek")
-        real_open = builtins.open
 
-        def fake_open(file, mode="r", *args, **kwargs):
-            if "w" in mode:
-                raise OSError("disk full")
-            return real_open(file, mode, *args, **kwargs)
-
-        with mock.patch("builtins.open", side_effect=fake_open):
+        # 原子写走「临时文件 + os.replace」：模拟换名失败（等价于写盘失败），
+        # 原文件必须保持不动、clear_api_key 必须如实返回 False。
+        with mock.patch("config.os.replace", side_effect=OSError("disk full")):
             self.assertFalse(config.clear_api_key())
 
         # 写失败没有破坏原文件：Key 仍然在

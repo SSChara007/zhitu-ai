@@ -33,6 +33,13 @@ def _log(msg):
 #  message: 错误信息, created_at: 时间戳}
 _TASKS: dict[str, dict] = {}
 
+# 会话级「代」（generation）：每次新建任务给该 sid 的代数 +1。
+# 2027-01-02 干净评审 P2-3：看门狗判死、或同一会话又起了新任务之后，旧线程
+# 就算跑完也不许把结果写回会话——否则新旧两次结果谁覆盖谁看谁先结束。
+_GENERATIONS: dict[str, int] = {}
+# 后台线程里记着「我正在替哪个任务干活」，用来判定自己是否已被新任务取代。
+_LOCAL = threading.local()
+
 # 任务存储锁：保护 _TASKS 的所有读写/遍历/清理（后台线程 + 轮询线程并发访问）。
 # 用 RLock 允许嵌套调用（run_task 的 _go -> complete_task 等重入）。
 # 锁内只做内存操作（µs 级），LLM/网络等耗时调用绝不持锁。
@@ -72,6 +79,10 @@ def new_task(action: str, sid: str = "", fingerprint: str = "") -> str:
     task_id = _gen_task_id()
     steps = STAGES.get(action, ["🧠 正在分析…", "✅ 完成"])
     with _TASKS_LOCK:
+        gen = 0
+        if sid:
+            gen = _GENERATIONS.get(sid, 0) + 1
+            _GENERATIONS[sid] = gen
         _TASKS[task_id] = {
             # action 是任务看板唯一能显示「这是什么任务」的字段：阶段文案
             # （“正在读取你的简历…”）在诊断/优化/出题里是重复的，没有它
@@ -81,6 +92,8 @@ def new_task(action: str, sid: str = "", fingerprint: str = "") -> str:
             # 正在跑时，重复提交复用同一个 task_id，不再重复扣一次模型费）。
             "sid": sid or "",
             "fingerprint": fingerprint or "",
+            # 建任务时该 sid 的代数：写回会话前拿它和 _GENERATIONS 比对。
+            "gen": gen,
             "status": "pending",
             "stage": steps[0] if steps else "🧠 正在分析…",
             "steps": steps,
@@ -112,6 +125,36 @@ def start_task(action: str, sid: str = "", fingerprint: str = "") -> tuple[str, 
                 ):
                     return tid, False
         return new_task(action, sid=sid, fingerprint=fingerprint), True
+
+
+def current_task_id() -> str:
+    """当前线程正在替哪个异步任务干活（同步请求线程里是空串）。"""
+    return getattr(_LOCAL, "task_id", "")
+
+
+def task_is_stale(sid) -> bool:
+    """当前线程跑的任务是否已被同一会话的新任务取代。
+
+    同步路由（没有任务上下文）恒为 False；后台线程的 gen 比对 _GENERATIONS。
+    """
+    tid = current_task_id()
+    sid = str(sid or "")
+    if not tid or not sid:
+        return False
+    with _TASKS_LOCK:
+        rec = _TASKS.get(tid)
+        if not rec:
+            return False
+        gen = rec.get("gen") or 0
+        if not gen:
+            return False
+        return gen != _GENERATIONS.get(sid, 0)
+
+
+def forget_session(sid) -> None:
+    """会话被回收 / 清空时顺手删掉该 sid 的代数记录（长跑进程里不越积越多）。"""
+    with _TASKS_LOCK:
+        _GENERATIONS.pop(str(sid or ""), None)
 
 
 def _gen_task_id() -> str:
@@ -249,6 +292,7 @@ def run_task(task_id: str, runner, app=None):
             if rec is None:
                 return
             rec["status"] = "running"
+        _LOCAL.task_id = task_id
 
         def _body():
             result_url = runner(task_id)
@@ -267,6 +311,7 @@ def run_task(task_id: str, runner, app=None):
         except BaseException as e:  # 任何错误（含边缘 BaseException）都转 error
             fail_task(task_id, str(e))
         finally:
+            _LOCAL.task_id = ""
             # 清理过期任务（惰性，顺带回收旧任务）
             cleanup_expired()
 
