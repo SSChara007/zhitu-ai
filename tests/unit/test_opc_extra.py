@@ -215,7 +215,7 @@ class TestReports(OpcExtraTestCase):
     def test_empty_reports_explain_next_step(self):
         html = self._html("/__dev/reports")
         self.assertIn("还没有工单", html)
-        self.assertIn("立即重跑", html)
+        self.assertIn("只重新自查", html)
         self.assertIn("还没有历史报告", html)
 
     def test_reads_writable_then_packaged_and_writable_wins(self):

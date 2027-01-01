@@ -157,7 +157,7 @@
     <div>
       <strong>每天自动跑</strong>
       <div class="opc-autorun-desc">
-        登录时 + 每天 08:00 兜底；一天只跑一次（今天跑过就跳过）；跑完整条自检流程并写工单，不改任何东西。
+        登录时 + 每天 08:00 兜底；一天只跑一次（今天跑过就跳过）；跑完整条流水线并写工单，不改任何东西。
         当前：{{ '已开启' if autorun.enabled else '未开启' }}
         {% if autorun.error %}<br>上次失败：{{ autorun.error }}{% endif %}
       </div>
@@ -189,7 +189,7 @@
     </div>
     <div class="opc-demo-first-actions">
       <a class="btn" href="{{ url_for('dev_daily_home') }}">去看工单 →</a>
-      <a class="btn secondary" href="{{ url_for('dev_pipeline_home') }}">跑一次自检流程</a>
+      <a class="btn secondary" href="{{ url_for('dev_pipeline_home') }}">打开流水线</a>
       <a class="btn secondary" href="{{ url_for('dev_precheck') }}">开演自检</a>
       <a class="btn secondary" href="{{ url_for('dev_demo_script') }}">演示脚本</a>
     </div>
@@ -257,8 +257,8 @@
     </div>
     <div class="opc-entries">
     <a class="opc-entry" href="/__dev/pipeline">
-      <div class="opc-entry-title">每日自检流程</div>
-      <div class="opc-entry-desc">点一下真跑，节点会从灰到黄到绿；筛选和自查是并行的。</div>
+      <div class="opc-entry-title">每日流水线</div>
+      <div class="opc-entry-desc">点「跑一次」真跑：采集→筛选 ∥ 自查→工单；节点会从灰到黄到绿。</div>
       {% if entries.pipeline %}<div class="opc-entry-tag" style="color:var(--primary-dark,#67e8f9)">{{ entries.pipeline }}</div>{% endif %}
     </a>
     <a class="opc-entry" href="/__dev/daily">
@@ -326,7 +326,7 @@
     <div class="opc-entries">
       <a class="opc-entry" href="{{ url_for('dev_demo_script') }}">
         <div class="opc-entry-title">演示脚本</div>
-        <div class="opc-entry-desc">约 2 分钟的四步时间线：看工单 → 跑自检流程 → 修掉 → 归零。照着念即可。</div>
+        <div class="opc-entry-desc">约 2 分钟的四步时间线：看工单 → 跑流水线 → 修掉 → 归零。照着念即可。</div>
         <div class="opc-entry-tag" style="color:var(--warn-text)">演示模式专用</div>
       </a>
     </div>

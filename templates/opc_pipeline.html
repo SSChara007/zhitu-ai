@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# 控制台整页切 calm 背景：读数字/工单时背景流速降到 1/3，不抢注意力。 #}
 {% block scene_mode %}calm{% endblock %}
-{% block title %}每日自检流程{% endblock %}
+{% block title %}每日流水线{% endblock %}
 {% block content %}
 <style>
   /* 每日自检流程页：SVG 由 services/viz.py 生成，这里只负责外框、状态条与轮询。
@@ -111,19 +111,22 @@
 <div class="card">
   <div class="pipe-head">
     <div>
-      <h2>每日自检流程</h2>
+      <h2>每日流水线</h2>
       <p class="hint" style="margin:6px 0 0">
-        开发者每天走的一圈：先采集，再筛选和自查并行，最后一起汇成工单。
+        开发者每天走的一圈，四步：① 采集 → ② 筛选 ∥ ③ 自查 → ④ 工单。
         它不是用户流程，那条七步链在「用户流程」页。
       </p>
     </div>
     <div class="pipe-head-links">
       {# data-stream="1"：跳过全局提交拦截器的「AI 正在分析中」转圈。
-   这是自检流程运行，不是模型分析；进度已经由拓扑图和状态条自己表达了，
+   这是流水线运行，不是模型分析；进度已经由拓扑图和状态条自己表达了，
    再叠一个转圈只会挡住按钮、并让人以为在等模型。 #}
 <form class="pipe-run-form" method="post" action="{{ url_for('dev_pipeline_run') }}"
       id="pipeRunForm" data-stream="1">
-        <button type="submit" class="btn" id="pipeRunBtn"{% if status.running %} disabled{% endif %}>{% if status.running %}运行中…{% else %}跑一次自检流程{% endif %}</button>
+        <button type="submit" class="btn" id="pipeRunBtn"{% if status.running %} disabled{% endif %}>{% if status.running %}运行中…{% else %}跑一次{% endif %}</button>
+      </form>
+      <form method="post" action="{{ url_for('dev_daily_run') }}" style="display:inline">
+        <button type="submit" class="btn secondary" title="只跑 5 个检查器并刷新工单，不抓情报、不调模型">只重新自查</button>
       </form>
       {# 只在运行中出现：不能让人对着一个永远转的页面无从下手。 #}
       <button type="button" class="btn secondary" id="pipeCancelBtn"{% if not status.running %} hidden{% endif %}>取消</button>
@@ -156,7 +159,7 @@
   </div>
   {% endif %}
 
-  <div class="pipe-reader">这条自检流程是并行的：筛选和自查同时跑，结果一起交给工单。</div>
+  <div class="pipe-reader">这条流水线是并行的：先采集再筛选，这条链和「自查」同时跑，最后一起交给「工单」。</div>
 
   <div class="pipe-graph{% if status.run_id %} is-live{% endif %}">{{ graph|safe }}</div>
 
@@ -228,7 +231,7 @@
   }
   function setRunningUi(isRunning) {
     btn.disabled = !!isRunning;
-    btn.textContent = isRunning ? '运行中…' : '跑一次自检流程';
+    btn.textContent = isRunning ? '运行中…' : '跑一次';
     // 取消按钮只在运行中出现；恢复时保持可用，避免上一次点击把它永久禁用。
     if (cancelBtn) {
       cancelBtn.hidden = !isRunning;

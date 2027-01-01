@@ -46,7 +46,7 @@ from services import workplan as workplan_service
 from store import paths as store_paths
 from web.common import download_bytes, unpack_deps
 
-# 每日工单缓存：dev 启动时跑一次，之后 /__dev/daily 直接读；点「立即重跑」才刷新。
+# 每日工单缓存：dev 启动时跑一次，之后 /__dev/daily 直接读；点「只重新自查」才刷新。
 # 检查器都是只读小文件，跑一次几十毫秒，但没必要每刷新一次页面就重扫仓库。
 _DAILY_LOCK = threading.Lock()
 _DAILY_RUN: dict | None = None
@@ -55,7 +55,7 @@ _DAILY_RUN: dict | None = None
 def _sync_daily_run(run: dict) -> None:
     """流水线跑完后把刚生成的工单接进日报缓存。
 
-    以前只有启动时 warm_daily() 与「立即重跑」会写 _DAILY_RUN；流水线跑完
+    以前只有启动时 warm_daily() 与「只重新自查」会写 _DAILY_RUN；流水线跑完
     后拓扑图是新的、/__dev/daily 还是旧的。这里通过 pipeline_run 的完成
     回调同步，避免 services 反向 import web。
     """
@@ -560,12 +560,12 @@ def _pipeline_filter(intel_data: dict | None) -> dict:
 
 
 def _pipeline_selfcheck(run: dict | None, deep: dict | None) -> dict:
-    """③ 自查：四个检查器的问题总数；跑过完整自检时补上单元测试结果。"""
+    """③ 自查：5 个检查器的问题总数；跑过完整自检时补上单元测试结果。"""
     today = time.strftime("%Y-%m-%d")
     if not run or not str(run.get("generated_at") or "").startswith(today):
         return {
             "number": "③", "label": "自查", "level": "idle",
-            "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
+            "headline": "今天还没跑过", "lines": [], "note": "检查器都还没跑",
         }
     results = {
         name: result
@@ -575,19 +575,19 @@ def _pipeline_selfcheck(run: dict | None, deep: dict | None) -> dict:
     if not results:
         return {
             "number": "③", "label": "自查", "level": "idle",
-            "headline": "今天还没跑过", "lines": [], "note": "四个检查器都还没跑",
+            "headline": "今天还没跑过", "lines": [], "note": "检查器都还没跑",
         }
 
     # 和流水线节点共用同一个判定函数：页面不能自己再写一套「failed/skipped
     # 都当绿灯」的逻辑，否则拓扑图和工单会给出相反的结论。
     summary = workplan_service.summarize_results(results)
     level = summary["level"]
-    # 基础结论只在不绿时单独写；全绿时的「四个检查器正常」与下面的
+    # 基础结论只在不绿时单独写；全绿时的「检查器正常」与下面的
     # 「未含单元测试」叠在一起会变成一句话里两个结论。
     base = "" if level == "ok" else summary["detail"]
     note = f"{base} · 未含单元测试" if base else "未含单元测试"
 
-    # 完整自检是按钮触发的内存结果，重启就没了；没跑过时不能把四个绿勾
+    # 完整自检是按钮触发的内存结果，重启就没了；没跑过时不能把绿勾
     # 说成「测试也过了」。
     if isinstance(deep, dict):
         health = (
@@ -981,7 +981,7 @@ def _save_daily_report(run: dict) -> str:
     name = f"{prefix}workplan_{time.strftime('%Y%m%d')}.md"
     path = os.path.join(directory, name)
     payload = dict(run)
-    # 点击「立即重跑」也是一次独立的生成：没有流水线 run_id 时用时间戳
+    # 点击「只重新自查」也是一次独立的生成：没有流水线 run_id 时用时间戳
     # 造一个可追溯的标识，文件头至少能分清是哪一次覆盖的。
     payload.setdefault(
         "run_id", f"daily-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -1572,10 +1572,10 @@ def register(app, deps=None):
         # 多出文件，属于「看起来有用、实际没用」。写失败不影响页面上的工单。
         try:
             name = _save_daily_report(run)
-            flash(f"已重新跑完四个检查器，工单已更新并保存为 {name}。", "ok")
+            flash(f"已重新自查（5 个检查器，不抓情报不调模型），工单已更新并保存为 {name}。", "ok")
         except Exception as exc:  # noqa: BLE001 —— 保存是附加动作，不能把工单页打挂
             flash(
-                "已重新跑完四个检查器，工单已更新；但保存失败："
+                "已重新自查（5 个检查器），工单已更新；但保存失败："
                 f"{type(exc).__name__}: {exc}",
                 "error",
             )
@@ -1612,7 +1612,7 @@ def register(app, deps=None):
             return redirect(url_for("dev_daily_home"))
         feedback.queue_for_workplan(created["id"])
         flash(
-            "已写进工单：%s。点「立即重跑」后它会出现在「要动手的事」里。" % created["id"],
+            "已写进工单：%s。点「只重新自查」后它会出现在「要动手的事」里。" % created["id"],
             "ok",
         )
         return redirect(url_for("dev_daily_home"))

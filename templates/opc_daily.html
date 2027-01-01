@@ -75,8 +75,8 @@
       <div class="hint" style="margin-top:var(--space-1)">生成时间：{{ run.generated_at or '—' }}</div>
     </div>
     <p class="hint" style="margin:0;max-width:360px">
-      今天最该动手改哪几件事？四个检查项并行跑：文档过时、调用变慢、隐私表述、本机数据。
-      零网络、零模型调用，只读仓库。
+      今天最该动手改哪几件事？5 个检查器并行跑：用户反馈、文档过时、调用变慢、隐私表述、本机数据。
+      零网络、零模型调用，只读本机。
     </p>
   </div>
 
@@ -91,7 +91,7 @@
       {% for row in pending_queue %}<li>{{ row.title }}</li>{% endfor %}
     </ul>
     <form method="post" action="{{ url_for('dev_daily_run') }}">
-      <button type="submit" class="btn small">重新生成工单</button>
+      <button type="submit" class="btn small">只重新自查</button>
     </form>
   </div>
   {% endif %}
@@ -104,7 +104,7 @@
       <li><strong>改</strong>：「改哪个文件」那列写的就是要动的地方；不确定就先只改一处。</li>
       <li><strong>验证</strong>：把「怎么自己验证」里的命令原样跑一遍，跑过才算改完。</li>
       <li><strong>收尾</strong>：来自用户反馈的条目，去「用户反馈」把那条标为「已修复」；
-          然后点上面的「立即重跑」，看它从这张表里消失。</li>
+          然后点上面的「只重新自查」，看它从这张表里消失。</li>
     </ol>
   </div>
 
@@ -119,8 +119,11 @@
   {% endif %}
 
   <div class="daily-actions">
+    <form method="post" action="{{ url_for('dev_pipeline_run') }}" data-stream="1">
+      <button type="submit" class="btn" title="整条流水线：采集 → 筛选 ∥ 自查 → 工单（会抓情报、调模型）">跑一次</button>
+    </form>
     <form method="post" action="{{ url_for('dev_daily_run') }}">
-      <button type="submit" class="btn">立即重跑</button>
+      <button type="submit" class="btn secondary" data-loading="正在自查…（不调模型）" title="只跑 5 个检查器并刷新工单，不抓情报、不调模型">只重新自查</button>
     </form>
     <a class="btn secondary" href="{{ url_for('dev_daily_markdown') }}">导出成文件</a>
     {# 闭环的最后一段：把工单变成一份能直接交给 AI 的任务书。 #}
@@ -281,7 +284,7 @@
   {% elif suggestions and suggestions['error'] %}
   <p class="daily-empty">（这次没生成建议：{{ suggestions['error'] }}）</p>
   {% else %}
-  <p class="daily-empty">（还没有建议：跑一次自检流程后会生成；模型失败时这里会写原因。）</p>
+  <p class="daily-empty">（还没有建议：跑一次流水线后会生成；模型失败时这里会写原因。）</p>
   {% endif %}
 
   {# 自迭代记录：每次生成工单追加一行（services/iteration_log.py），这里只读。
@@ -319,7 +322,7 @@
   <p class="hint" style="margin:var(--space-2) 0 0">{{ iterations.verdict }}</p>
   {% else %}
   <p class="daily-empty">
-    最近 7 天还没有记录。每天在「自检流程」跑一次，或在上面点「立即重跑」，这份记录就会自动多一行。
+    最近 7 天还没有记录。每天在「流水线」页跑一次，或在上面点「只重新自查」，这份记录就会自动多一行。
   </p>
   {% endif %}
 </div>

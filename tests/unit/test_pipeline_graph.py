@@ -143,7 +143,7 @@ class TestPipelinePage(PipelineTestCase):
 
         for label in ("采集", "筛选", "自查", "工单"):
             self.assertIn(label, texts)
-        self.assertIn("这条自检流程是并行的：筛选和自查同时跑，结果一起交给工单。", html)
+        self.assertIn("这条流水线是并行的：先采集再筛选，这条链和「自查」同时跑，最后一起交给「工单」。", html)
         self.assertIn("查看每个环节的明细", html)
         self.assertIn('href="/__dev/intel"', html)
         self.assertIn('href="/__dev/daily"', html)

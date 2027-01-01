@@ -115,7 +115,7 @@ class DevPagesInDemoModeTest(unittest.TestCase):
         html = self.pages["/__dev"]
         self.assertIn("今天它自己查出来的", html)
         self.assertIn("条待办", html)
-        for label in ("去看工单", "跑一次自检流程", "开演自检", "演示脚本"):
+        for label in ("去看工单", "打开流水线", "开演自检", "演示脚本"):
             self.assertIn(label, html)
 
 

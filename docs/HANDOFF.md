@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **93 个 unit 文件 / 879 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **94 个 unit 文件 / 883 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -98,7 +98,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 ### 4.4 开发者端
 
 控制台共 **9 个页签**，用两道竖线分成三组：
-`用户流程 · 用户反馈` ｜ `总览 · 自检流程 · 每日工单 · 报告` ｜ `行业动态 · 知识库 · 预编辑知识库`。
+`用户流程 · 用户反馈` ｜ `总览 · 流水线 · 每日工单 · 报告` ｜ `行业动态 · 知识库 · 预编辑知识库`。
 「出题质量」页功能保留但不给入口（导航与总览卡片都已移除，直连 `/__dev/quality` 仍可用）；
 「任务看板」已并入「用户流程」，`/__dev/tasks` 变成 302 重定向。
 
@@ -189,7 +189,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     引用都已移除，测试断言两边都不得再出现 `selfwork`。模块本身还在，开发者端将来
     要做 7 天自迭代记录时可复用，但**用之前先把每个数的口径写对**。
 32. **自迭代记录在 `opc_reports/iteration_history.jsonl`，每天生成工单时自动追加一行。**
-    两个写入点：每日页「立即重跑」（`web/opc.py::_save_daily_report`）和流水线 ④ 工单
+    两个写入点：每日页「只重新自查」（`web/opc.py::_save_daily_report`）和流水线 ④ 工单
     （`services/pipeline_run.py::write_workplan`）。演示模式（`DEMO_MODE`）不记——
     样例数据混进 7 天趋势就不可信。读在开发者端「每日工单」页底部「最近 7 天（自迭代记录）」：
     同一天取最后一条；「消失」= 上一个有记录的日子里出现过、这次没有再出现（多半修掉了），
@@ -256,10 +256,21 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       放在「行业动态」之后、「说明」之前——**绝不进 merged**。
     - 开发者端「每日工单」页有同名一栏 + 每条一个「写进工单」：POST `/__dev/daily/suggest/accept`
       → 从当天列表拿走这条 → `feedback.create(kind="idea", source="dev")` + `queue_for_workplan`
-      → 点「立即重跑」后才以「用户建议」身份进「要动手的事」。
+      → 点「只重新自查」后才以「用户建议」身份进「要动手的事」。
     - 周报「和工单的关系」措辞：`workorder_days`（有记录的工单天数）与 `workorder_total`（待办条数）分开；
       有记录但 0 条待办写「最近 7 天有 N 天工单记录，但都是 0 条待办」，不再说成「没有工单记录」。
     - 测试：`tests/unit/test_intel_suggest.py`（10 条）。
+
+40. **叫法统一（2027-01-01 作者确认）：整条叫「流水线」，按钮两个：「跑一次」/「只重新自查」。**
+    - 整条 4 阶段运行（采集→筛选 ∥ 自查 → 工单）一律叫 **流水线**：导航、页面标题、按钮、文档里的
+      「自检流程」都改掉了；第 ③ 阶段仍叫「自查」，5 个检查器叫「检查器」；
+      「完整自检（含单元测试）」是另一个按钮（5 个检查器 + 单元测试），保留原名。
+    - 动作只有两个：**「跑一次」** = 整条流水线（`POST /__dev/pipeline/run`，会抓情报、调两次模型）；
+      **「只重新自查」** = 只跑 5 个检查器并刷新工单（`POST /__dev/daily/run`，不抓情报、不调模型）。
+      每日工单页与流水线页都有这两个按钮（旧「立即重跑」「重新生成工单」都并到「只重新自查」）。
+    - 顺手修的事实错误：每日工单页抬头还写「四个检查项并行跑…只读仓库」——实际是 5 个检查器 +
+      `user_reports` 读本机反馈池；`web/opc.py` 的「四个检查器」提示也改成不写死数字。
+    - 测试：`tests/unit/test_run_actions.py`（4 条）。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
@@ -345,7 +356,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        93 个测试文件 / 879 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        94 个测试文件 / 883 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

@@ -94,7 +94,7 @@
       <a class="dev-tab{% if _p.startswith('/__dev/feedback') %} active{% endif %}" href="{{ url_for('dev_feedback_home') }}">用户反馈{% if feedback_unread %}<span class="dev-tab-dot" aria-label="有 {{ feedback_unread }} 条未读">{{ feedback_unread if feedback_unread < 100 else '99+' }}</span>{% endif %}</a>
       <span class="dev-nav-sep" aria-hidden="true"></span>
       <a class="dev-tab{% if _p == '/__dev' %} active{% endif %}" href="{{ url_for('dev_opc_home') }}">总览</a>
-      <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">自检流程</a>
+      <a class="dev-tab{% if _p.startswith('/__dev/pipeline') %} active{% endif %}" href="{{ url_for('dev_pipeline_home') }}">流水线</a>
       <a class="dev-tab{% if _p.startswith('/__dev/daily') %} active{% endif %}" href="{{ url_for('dev_daily_home') }}">每日工单</a>
       <a class="dev-tab{% if _p.startswith('/__dev/reports') %} active{% endif %}" href="{{ url_for('dev_reports_home') }}">报告</a>
       <span class="dev-nav-sep" aria-hidden="true"></span>
@@ -106,7 +106,7 @@
     {# 演示脊柱只在 --demo 出现：日常开发不需要「下一步」这种讲稿节奏。 #}
     <div class="dev-spine">
       <div class="dev-spine-steps">
-        {% for n, label in [(1, '看工单'), (2, '跑自检流程'), (3, '修掉它'), (4, '看归零')] %}
+        {% for n, label in [(1, '看工单'), (2, '跑流水线'), (3, '修掉它'), (4, '看归零')] %}
         <a class="dev-step{% if _step == n %} active{% endif %}"
            href="{{ _spine_links[n] }}"{% if _step == n %} aria-current="step"{% endif %}>
           <span class="dev-step-dot">{{ n }}</span>{{ label }}
@@ -322,7 +322,7 @@
         stuck.className = 'thinking-line error';
         stuck.innerHTML =
           '<strong>⚠️ 启动超时</strong> — 25 秒没有响应。' +
-          '可能上一个任务（完整自检 / 自检流程）还在跑，等它结束再点一次；' +
+          '可能上一个任务（完整自检 / 流水线）还在跑，等它结束再点一次；' +
           '<a href="#" id="retrySamePage" style="color:inherit;text-decoration:underline">重新加载本页</a>';
         sink.appendChild(stuck);
         var link = stuck.querySelector('#retrySamePage');

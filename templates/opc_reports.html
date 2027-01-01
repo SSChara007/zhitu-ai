@@ -56,7 +56,7 @@
 
   <section class="reports-section">
     <h3>每日工单</h3>
-    <p class="hint">文件名 <code>workplan_YYYYMMDD.md</code>，由每日工单页的「立即重跑」生成。</p>
+    <p class="hint">文件名 <code>workplan_YYYYMMDD.md</code>，由每日工单页的「跑一次」或「只重新自查」生成。</p>
     {% if listing.daily %}
     {% if not listing.has_today %}
     {# 列表里本来就有仓库自带的历史文件；不说明的话，评委看到 10 月的工单
@@ -85,7 +85,7 @@
     </table>
     {% else %}
     <div class="reports-empty">
-      还没有工单。去每日工单点一次「立即重跑」就会生成一份。
+      还没有工单。去每日工单点一次「跑一次」或「只重新自查」就会生成一份。
     <a class="btn secondary" href="{{ url_for('dev_daily_home') }}" style="margin-left:var(--space-2)">去生成一份 →</a>
     </div>
     {% endif %}
