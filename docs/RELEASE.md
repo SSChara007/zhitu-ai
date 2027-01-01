@@ -47,7 +47,7 @@
 ## 六、合规与许可
 
 - [x] 入库文件扫描不到 API Key：`git grep -n -I -E "sk-[0-9A-Za-z]{20,}"` 无输出
-- [x] `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`licenses/` 齐全且与依赖版本对得上——2027-01-02 核对：THIRD_PARTY_NOTICES.md 第 1 节 33 个运行时组件与本机构建环境（Flask 3.1.3 / openai 3.13.0 / pdfplumber 0.11.10 / python-docx 1.2.0 / reportlab 5.0.1 / pillow 12.3.0 等）逐一相符；新增 `requirements.lock` 锁定同一套版本，`licenses/` 32 个目录与第 1 节组件对应
+- [x] `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`licenses/` 齐全且与依赖版本对得上——2027-01-02 核对：THIRD_PARTY_NOTICES.md 第 1 节 33 个运行时组件与本机构建环境（Flask 3.1.3 / openai 3.13.0 / pdfplumber 0.11.10 / python-docx 1.2.0 / reportlab 5.0.1 / pillow 12.3.0 等）逐一相符；新增 `requirements.lock` 锁定同一套版本，`licenses/` 33 个目录与第 1 节组件对应（2027-01-02 核对时发现并补齐了缺失的 `pypdfium2-5.13.0`）
 - [x] 隐私表述复核：本地优先但**非离线**；简历/JD/作答正文会发给所配模型且**未脱敏**；输入只在内存；落盘仅四类白名单；无账号、无遥测
 - [x] 页面“AI 生成内容仅供参考，请人工复核”仍在
 - [x] 示例数据（`examples/`）不含任何真实个人信息——2027-01-02 复核：全部为虚构样例（李四 / 139-0000-5678 / lisi@example.com）

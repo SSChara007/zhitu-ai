@@ -565,6 +565,8 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       sample_jd_ops.txt）：上传粘贴 → 抽取 3.9s → 诊断 7.8s → JD 匹配 4.7s → 出题 3.2s → 答题 0.8s →
       评估 5.2s → 优化 26.1s → 导出报告 Word 37,142B / 优化稿 Word 36,867B；10 步全过（脚本与结果在
       `D:\builds\zhitu-ai\real_key_flow.py` / `real_key_flow_result.json`）。
+    - 许可核对时发现 `licenses/` 缺 `pypdfium2-5.13.0/`（THIRD_PARTY_NOTICES 第 1 节有它、第 4 节也说了要带）——
+      已从安装的 wheel 元数据原样拷贝（19 个文件：`LICENSES/` + `data/windows_x64/BUILD_LICENSES/`），并更新 notices 日期/说明。
     - RELEASE.md 勾选：主流程、干净环境复跑、许可/依赖版本核对、examples 隐私复核；并新增第九节收尾记录。
     - exe SHA256 `493ABF463F93A7D1ECE230C3DBC2546E5C80E4E5DE138358161A8B661E6D57EE`（82,098,331 字节；dist 与桌面 exe 一致，由 02:00 的同一份代码 HEAD 构建）。
     - 仍未做：`git tag v3.0.0`、GitHub Release / exe 上传 / SHA256、演示视频、试点数据、发布后 24h。
