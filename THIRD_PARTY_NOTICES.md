@@ -6,8 +6,8 @@ This file lists the third-party components that are included in, or redistribute
 distributions (the source tree and the PyInstaller-built `职途AI.exe`), together with their licenses.
 Those licenses apply to the listed components; they do not change the license of ZhiTu AI's own code.
 
-> Versions below match the environment recorded in `requirements.txt` and verified on 2026-10-21.
-> **Regenerate this file whenever dependencies change** (see “How this file was produced” at the end).
+> Versions below match the build environment and `requirements.lock` (the versions bundled in the v3.0.0 exe), verified on 2027-01-02.
+> **Regenerate this file and the lock whenever dependencies change** (see “How this file was produced” at the end).
 
 ---
 
@@ -91,7 +91,9 @@ licenses/<component>-<version>/LICENSE*
 
 `pypdfium2` publishes its licensing information in a `LICENSES/` directory (including the licenses of
 its bundled third-party dependencies) rather than a single `LICENSE` file; include that whole
-directory when redistributing a binary.
+directory when redistributing a binary. Its copy under `licenses/pypdfium2-5.13.0/` keeps the original
+layout from the wheel (`LICENSES/` and `data/windows_x64/BUILD_LICENSES/`). 2027-01-02: this directory
+was added (the other 32 components were already there), after the release-dependency check found it missing.
 
 When distributing `dist/职途AI.exe`, ship this file **and** the `licenses/` directory alongside it
 (e.g. in the same archive or folder). MIT, BSD and Apache-2.0 all require that copyright notices and
