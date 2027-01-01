@@ -37,7 +37,7 @@ The top step bar tracks five steps; the evaluation report is produced inside ste
 |---|---|
 | **1. Upload** | Paste text or upload PDF / DOCX / TXT. Parsing happens in memory; oversized inputs are rejected with a readable message. |
 | **2. Diagnose** | The model returns a scored list of issues (quantification, layout, keywords, phrasing), each with a quote from the resume and a fix. |
-| **3. Match** | Paste a JD; get a match score, missing keywords, and a direction for improvement. |
+| **3. Match** | Let the AI recommend directions and positions from your resume and draft a typical JD (editable), or upload/paste your own JD; get a match score, missing keywords, and a direction for improvement. |
 | **4. Interview** | Generate six personalized questions (two behavioral, two technical, two stress). Answer one at a time with adaptive multi-round follow-ups. The evaluation then returns per-question feedback, expression/logic analysis, professional advice, and an overall score. |
 | **5. Optimize** | One-click rewrite of key sections; export `.txt` / `.docx` / `.pdf`. |
 
@@ -161,7 +161,7 @@ The repository ships five paired resume + JD sample sets under `examples/` (plus
 
 1. Home → **Upload resume** → paste `examples/sample_resume.txt` (or upload the matching PDF).
 2. **Diagnose** → inspect the scored findings.
-3. **Paste JD** → paste `examples/sample_jd.txt` → inspect the match score and missing keywords.
+3. **Choose a job direction** → let the AI recommend directions/positions from your resume (or paste `examples/sample_jd.txt`) → inspect the match score and missing keywords.
 4. **Mock interview** → answer or skip the questions; the report button appears after all questions have been handled.
 5. **Optimize** → export `.txt` / `.docx` / `.pdf`.
 
@@ -200,7 +200,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 99 files / 921 tests.**
+**Current baseline: 100 files / 945 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -307,7 +307,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 99 test files / 921 tests (no live model, no live network)
+tests/unit/           # 100 test files / 945 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/

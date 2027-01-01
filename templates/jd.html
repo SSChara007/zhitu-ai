@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}粘贴岗位 JD{% endblock %}
+{% block title %}选岗位方向{% endblock %}
 {% block content %}
 {{ steps_bar(current=3) }}
 
@@ -8,8 +8,61 @@
 {% endwith %}
 
 <div class="card">
-  <h2>步骤 3 · 目标岗位 JD</h2>
-  <p class="hint">上传岗位 JD 文件（PDF / Word .docx）或从招聘网站复制职位描述（岗位职责 + 任职要求）粘贴到下方，AI 会对比你的简历给出匹配度分析。文件仅在你的电脑本机解析、处理完立即删除不保存；解析后的 JD 正文会发送给你配置的 AI 服务做分析，未做脱敏。</p>
+  <h2>步骤 3 · 选岗位方向</h2>
+  <p class="hint">不用先准备 JD：让 AI 看你的简历，推荐几个适合你的方向和具体岗位（推荐理由会引用你简历里的词）；选中岗位后，它会写一份「这个岗位的典型要求」帮你先跑通匹配。也随时可以自己上传 / 粘贴真实的岗位 JD。</p>
+
+  <h3>🧭 按你的简历推荐岗位</h3>
+  {% if reco and reco.directions %}
+    <p class="hint" style="margin:0 0 6px">
+      点一个方向里的岗位 → 生成「典型要求」并填进下面的 JD 框（可改）。
+      {% if reco.at %}<span class="hint">（生成于 {{ reco.at }}）</span>{% endif %}
+    </p>
+    <div class="reco-list">
+      {% for d in reco.directions %}
+      <div class="reco-dir">
+        <div class="reco-dir-head"><strong>{{ d.name }}</strong><span class="hint">{{ d.why }}</span></div>
+        <div class="reco-pos">
+          {% for pos in d.positions %}
+          <form method="post" action="{{ url_for('jd_typical') }}" class="reco-pos-form">
+            <input type="hidden" name="direction" value="{{ d.name }}">
+            <input type="hidden" name="position" value="{{ pos }}">
+            <button type="submit" class="btn secondary reco-pos-btn{% if choice and choice.direction == d.name and choice.position == pos %} active{% endif %}"
+                    data-loading="AI 正在写这个岗位的典型要求（约 6 秒）…">{{ pos }}</button>
+          </form>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <form method="post" action="{{ url_for('jd_recommend') }}" style="margin:8px 0 0">
+      <button type="submit" class="btn-link" data-loading="AI 正在看你的简历，重新推荐方向（约 6 秒）…">🔄 重新推荐</button>
+    </form>
+  {% else %}
+    <p class="hint">还没推荐过。让 AI 读一遍你的简历，给出 3 个适合你的方向和具体岗位。</p>
+    <form method="post" action="{{ url_for('jd_recommend') }}" style="margin:6px 0 0">
+      <button type="submit" class="btn" data-loading="AI 正在看你的简历，推荐岗位方向（约 6 秒）…">让 AI 根据我的简历推荐方向 →</button>
+    </form>
+  {% endif %}
+
+  {% if choice %}
+  <div class="reco-choice">
+    已选：{{ choice.direction }} · {{ choice.position }}
+    {% if choice.caveat %}<div class="hint">{{ choice.caveat }}</div>{% endif %}
+    <div class="hint">👉 建议去真实招聘平台搜索对应岗位的真实招聘信息，获取JD{% if search_links %}（点下面的链接直接搜「{{ choice.position }}」）{% endif %}。</div>
+    {% if search_links %}
+    <div class="reco-links">
+      {% for l in search_links %}<a class="btn-link" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.name }} ↗</a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <h3>📋 或者：自己上传 / 粘贴岗位 JD</h3>
+  <p class="hint">
+    上传岗位 JD 文件（PDF / Word .docx）或从招聘网站复制职位描述（岗位职责 + 任职要求）粘贴到下方，AI 会对比你的简历给出匹配度分析。
+    文件仅在你的电脑本机解析、处理完立即删除不保存；解析后的 JD 正文会发送给你配置的 AI 服务做分析，未做脱敏。
+    <br>没有现成的 JD？<strong>建议去真实招聘平台搜索对应岗位的真实招聘信息，获取JD</strong>，再粘贴到这里。
+  </p>
 
   <form action="{{ url_for('jd_match') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="match">
     <label for="jd_file">① 上传 JD 文件（PDF / Word .docx）</label>

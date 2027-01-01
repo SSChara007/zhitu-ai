@@ -2084,3 +2084,16 @@ tr:hover td { background: rgba(255,255,255,.03); }
   .table-cards td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-muted); letter-spacing: .02em; }
   .table-cards tr:hover td { background: transparent; }
 }
+
+/* 步骤 3：AI 按简历推荐的岗位方向（2027-01-01） */
+.reco-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 6px; }
+.reco-dir { background: rgba(11,16,38,.45); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.reco-dir-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.reco-dir-head strong { color: var(--primary-dark, #67e8f9); font-size: 15px; }
+.reco-pos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.reco-pos-form { display: inline; margin: 0; }
+.reco-pos-btn { font-size: 13px; padding: 6px 12px; }
+.reco-pos-btn.active { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(34,211,238,.25); }
+.reco-choice { margin: 8px 0 0; font-size: 13px; color: var(--text); }
+.reco-platform { margin-top: 10px; }
+.reco-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }

@@ -249,6 +249,8 @@ ACTION_LABELS = {
     "upload": "上传简历",
     "extract": "解析简历",
     "diagnose": "简历诊断",
+    "job_reco": "岗位推荐",
+    "job_typical": "岗位要求",
     "match": "岗位匹配",
     "questions": "生成面试题",
     "followup": "追问",

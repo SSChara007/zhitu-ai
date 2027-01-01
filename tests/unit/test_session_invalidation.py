@@ -52,6 +52,10 @@ class TestInvalidateHelper(unittest.TestCase):
             "train": {},
             "demo_answers": {},
             "optimized": "旧稿",
+            # 步骤 3（2027-01-01）：推荐/选择/草稿都依赖简历
+            "job_reco": {},
+            "job_choice": {},
+            "jd_draft": "draft",
             # 与简历无关的键不能被误删
             "followup_mode": "deep",
         }
@@ -75,12 +79,18 @@ class TestInvalidateHelper(unittest.TestCase):
             "train": {},
             "demo_answers": {},
             "optimized": "旧稿",
+            # 步骤 3（2027-01-01）：换 JD 清掉选择/草稿，但推荐（只依赖简历）保留
+            "job_reco": {"directions": []},
+            "job_choice": {"position": "x"},
+            "jd_draft": "draft",
         }
         removed = invalidate(data, "jd")
         self.assertEqual(set(removed), set(DEPENDS_ON_JD))
         # 诊断只依赖简历，换 JD 不应把它清掉
         self.assertIn("diagnosis", data)
         self.assertIn("structured", data)
+        # 推荐方向只依赖简历 → 换 JD 不清
+        self.assertIn("job_reco", data)
         self.assertEqual(data["jd"], "new")
 
     def test_unknown_source_raises(self):

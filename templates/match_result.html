@@ -54,7 +54,7 @@
     <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
       <button type="submit" class="btn success" data-loading="AI 正在按你的简历出题（约 6 秒）…">我准备好了，开始吧 →</button>
     </form>
-    <a href="{{ url_for('jd_page') }}" class="btn secondary">换一个 JD</a>
+    <a href="{{ url_for('jd_page') }}" class="btn secondary">换岗位 / 换 JD</a>
   </div>
 </div>
 <div class="timing" {% if not elapsed %}hidden{% endif %}>本次匹配分析耗时 {{ elapsed }} 秒</div>

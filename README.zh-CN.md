@@ -36,7 +36,7 @@
 |---|---|
 | **1. 上传简历** | 粘贴文本，或上传 PDF / DOCX / TXT。文件在内存中解析；超长或格式不支持会给可读提示。 |
 | **2. 简历诊断** | 输出评分与问题清单（缺量化 / 排版 / 关键词 / 表达），每条带原文引用与可执行建议。 |
-| **3. 岗位匹配** | 粘贴 JD，得到匹配度、缺失关键词与改进方向。 |
+| **3. 岗位匹配** | 让 AI 按简历推荐方向和岗位、生成「典型要求」（可改），或自己上传/粘贴真实 JD；得到匹配度、缺失关键词与改进方向。 |
 | **4. 模拟面试** | 生成 6 道针对性问题（行为面 / 专业面 / 压力面各 2 道），一题一题作答并接受自适应多轮追问；全部处理完后生成逐题点评、表达与逻辑分析、专业建议和总分。 |
 | **5. 简历优化** | 一键重写关键段落，导出 `.txt` / `.docx` / `.pdf`。 |
 
@@ -154,7 +154,7 @@ python app.py
 
 1. 首页 →「上传简历」→ 粘贴 `examples/sample_resume.txt`（或上传对应 PDF）。
 2.「诊断」→ 查看评分与问题清单。
-3.「粘贴 JD」→ 粘贴 `examples/sample_jd.txt` → 查看匹配度与缺失关键词。
+3.「选岗位方向」→ 让 AI 按简历推荐方向/岗位（或粘贴 `examples/sample_jd.txt`）→ 查看匹配度与缺失关键词。
 4.「模拟面试」→ 逐题回答或跳过 → 全部处理完后生成评估报告。
 5.「优化简历」→ 导出 `.txt` / `.docx` / `.pdf`。
 
@@ -193,7 +193,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：99 个文件 / 921 条用例。**
+**当前基线：100 个文件 / 945 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -312,7 +312,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 99 个测试文件 / 921 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 100 个测试文件 / 945 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/

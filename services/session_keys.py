@@ -20,6 +20,10 @@ DEPENDS_ON_RESUME = (
     "train",
     "demo_answers",
     "optimized",
+    # 2027-01-01 步骤 3：AI 推荐方向/岗位 + 典型要求草稿 都依赖简历
+    "job_reco",
+    "job_choice",
+    "jd_draft",
 )
 
 # JD 变了：只作废依赖 JD 分析结果的项；structured / diagnosis 仍然有效。
@@ -32,6 +36,9 @@ DEPENDS_ON_JD = (
     "train",
     "demo_answers",
     "optimized",
+    # 换了 JD：上一个「选中的岗位 / 典型要求草稿」不再对应，清掉
+    "job_choice",
+    "jd_draft",
 )
 
 # 问卷生成简历和上传新简历对下游的影响相同（build 额外保证 jd 也失效）。

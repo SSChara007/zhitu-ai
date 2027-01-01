@@ -126,12 +126,13 @@ graph TD
 | `services/trainer.py` | 181 | 训练场单题状态机，状态只写 `data["trainer"]` |
 | `services/diagnosis.py` | 83 | 简历诊断：评分 + 问题清单 |
 | `services/matching.py` | 59 | 简历 × JD 匹配：匹配度、缺失关键词、改进方向 |
+| `services/job_reco.py` | 164 | 步骤 3：模型按简历推荐方向/岗位；选中岗位后写「典型要求」（非实时；禁止公司/薪资/时间断言）；平台搜索链接（只带岗位名） |
 | `services/optimize.py` | 35 | 一键改写关键段落（不缓存） |
 | `services/build_resume.py` | 49 | 问卷式问答 → 规范文本简历 |
 | `services/extract.py` | 114 | 简历纯文本 → 结构化 JSON |
 | `services/export.py` | 193 | 优化稿 / 评估报告 → DOCX / PDF；只读会话，不调模型 |
 | `services/cache_util.py` | 106 | 会话级 LLM 缓存：判定型 action、sha256 键、单会话 32 条、`drop_sid()` |
-| `services/session_keys.py` | 72 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
+| `services/session_keys.py` | 79 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
 | `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
 | `services/kb_admin.py` | 654 | `knowledge_base/*.json` 的 CRUD、排序、字段校验与就地写回 |
 | `services/intel.py` | 1191 | 仅开发者端：公开求职/职场来源（RSS/Atom + 牛客 + GitHub，免登录）抓取、规则打分去重、一次模型摘要（含每日速览与主题）、当天缓存与规则降级；DEV_MODE 关闭时不联网/不写盘 |
@@ -166,7 +167,7 @@ graph TD
 | `templates/resume_view.html` | 108 | 结构化简历查看与手工修正 |
 | `templates/build.html` | 41 | 问卷式简历生成表单 |
 | `templates/build_result.html` | 24 | 问卷生成的简历结果 |
-| `templates/jd.html` | 48 | 粘贴岗位 JD |
+| `templates/jd.html` | 101 | 选岗位方向：AI 推荐方向/岗位 + 典型要求草稿；也保留上传/粘贴 JD |
 | `templates/diagnosis.html` | 48 | 诊断结果 |
 | `templates/match_result.html` | 57 | 岗位匹配结果 |
 | `templates/interview.html` | 160 | 逐题面试：回答、追问、跳过、模式切换 |
@@ -239,4 +240,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（99 个文件 / 921 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（100 个文件 / 945 条，全部离线）。

@@ -10,10 +10,11 @@ import time
 import config
 from flask import redirect, render_template, request, session as flask_session, url_for
 
-from services import cache_util, runlog
+from services import cache_util, job_reco, runlog
 from services.session_keys import invalidate
 from services.viz import health_card
 from web.common import safe_append_trail, unpack_deps
+from web.system import _sentence
 
 
 def register(app, deps=None):
@@ -76,10 +77,87 @@ def register(app, deps=None):
 
     @app.route("/jd")
     def jd_page():
-        """粘贴岗位 JD。"""
+        """步骤 3：AI 按简历推荐方向/岗位，或自己粘贴 JD。
+
+        页面里两块并列：上面是「根据简历推荐方向 → 选岗位 → 典型要求（可改）」，
+        下面仍是原来的「上传/粘贴 JD」。下游的 /jd/match 完全没变。
+        """
         data = _get_session()
-        jd = data.get("jd", "")
-        return render_template("jd.html", jd=jd)
+        choice = data.get("job_choice") or None
+        return render_template(
+            "jd.html",
+            jd=data.get("jd_draft") or data.get("jd", ""),
+            reco=data.get("job_reco") or None,
+            choice=choice,
+            search_links=job_reco.platform_links((choice or {}).get("position") or ""),
+        )
+
+    @app.route("/jd/recommend", methods=["POST"])
+    def jd_recommend():
+        """模型读简历 → 推荐 3 个方向（每个方向 2~3 个岗位）。"""
+        data = _get_session()
+        ok, hint = config.check_api_key()
+        if not ok:
+            return _flash_redirect(hint, "index", category="error", setup=1)
+        plain = data.get("resume_plain") or data.get("resume_raw", "")
+        if not plain.strip():
+            return _flash_redirect("请先上传简历，再来推荐岗位方向。", "resume_page")
+        from llm import LLMError
+
+        try:
+            with runlog.action("job_reco"):
+                reco, error = job_reco.recommend(plain)
+        except LLMError as e:
+            return _flash_redirect(str(e), "jd_page", category="error")
+        if error or not reco:
+            return _flash_redirect(
+                "AI 这次没给成推荐：" + _sentence(error or "原因不明"), "jd_page", category="error"
+            )
+        data["job_reco"] = {"at": time.strftime("%Y-%m-%d %H:%M"), "directions": reco["directions"]}
+        return _flash_redirect(
+            "已按你的简历推荐了 3 个方向：点一个方向里的岗位，看看它的典型要求。", "jd_page", category="ok"
+        )
+
+    @app.route("/jd/typical", methods=["POST"])
+    def jd_typical():
+        """选中的岗位 → 模型写典型要求（不是实时招聘信息），填进 JD 草稿框。"""
+        data = _get_session()
+        ok, hint = config.check_api_key()
+        if not ok:
+            return _flash_redirect(hint, "index", category="error", setup=1)
+        plain = data.get("resume_plain") or data.get("resume_raw", "")
+        if not plain.strip():
+            return _flash_redirect("请先上传简历。", "resume_page")
+        direction = (request.form.get("direction") or "").strip()[:40]
+        position = (request.form.get("position") or "").strip()[:60]
+        if not position:
+            return _flash_redirect("还没选岗位：从推荐方向里点一个岗位。", "jd_page", category="error")
+        from llm import LLMError
+
+        try:
+            with runlog.action("job_typical"):
+                result, error = job_reco.typical(position, direction)
+        except LLMError as e:
+            return _flash_redirect(str(e), "jd_page", category="error")
+        if error or not result:
+            return _flash_redirect(
+                "AI 这次没写成岗位要求：" + _sentence(error or "原因不明"), "jd_page", category="error"
+            )
+        data["jd_draft"] = result["jd"]
+        data["job_choice"] = {
+            "direction": direction,
+            "position": position,
+            "jd_source": "ai_typical",
+            "confidence": result.get("confidence") or "",
+            "caveat": result.get("caveat") or "",
+            "at": time.strftime("%Y-%m-%d %H:%M"),
+        }
+        return _flash_redirect(
+            "已把「" + position + "」的典型要求填到下面的 JD 框（可改）。"
+            "这不是实时招聘信息，投递前请去平台核对真实 JD。",
+            "jd_page",
+            category="ok",
+        )
 
     @app.route("/jd/match", methods=["POST"])
     def jd_match():

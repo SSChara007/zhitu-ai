@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **99 个 unit 文件 / 921 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **100 个 unit 文件 / 945 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -343,6 +343,24 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       桌面端不变（≥641px 仍按表格滚）。
     - 测试：`tests/unit/test_mobile_view.py` 增 2 条（模板带 table-cards/data-label/thead；CSS 规则）。
 
+48. **步骤 3 改版（2027-01-01）：AI 按简历推荐方向/岗位，选岗位生成「典型要求」；保留粘贴 JD。**
+    - 作者确认的方案（B+C）：不内置岗位库；模型只给「典型/通用要求」（非实时招聘信息）；
+      「去平台搜」只拼搜索链接（只带岗位名，不带简历）；自己粘贴/上传 JD 永远保留。
+    - 新模块 `services/job_reco.py`：`recommend()`（3 个方向 + 每方向 2~3 个岗位，理由引用简历）
+      与 `typical()`（岗位职责/任职要求/加分项 + confidence + caveat）；
+      提示词硬约束：不许编公司、薪资、人数、时间、「正在招聘/急招」；命中这类词时补一句「请以实际招聘页为准」；
+      `platform_links()` 生成 实习僧/牛客/BOSS直聘/猎聘/智联/前程无忧/应届生 的搜索链接。
+    - 路由（web/flow.py）：`POST /jd/recommend` → 存 `data['job_reco']`；`POST /jd/typical` → 存
+      `data['jd_draft']` + `data['job_choice']`（jd_source=ai_typical；confidence/caveat）；均先过 `check_api_key`；
+      `GET /jd` 传 reco / choice / search_links，取 `jd_draft or jd` 预填文本框。
+    - 模板 `jd.html` 重写：步骤 3 · 选岗位方向；方向卡片（理由）+ 岗位按钮；已选行 + 「建议去真实招聘平台搜索
+      对应岗位的真实招聘信息，获取JD」+ 七个平台链接；「或者：自己上传/粘贴岗位 JD」保留原表单与示例按钮。
+      diagnosis.html 的按钮改「下一步：选岗位方向 →」；match_result 的「换一个 JD」→「换岗位 / 换 JD」。
+    - `services/session_keys.py`：换简历清 `job_reco/job_choice/jd_draft`；换 JD 清 `job_choice/jd_draft`（保留推荐）。
+      `runlog.ACTION_LABELS` 加 job_reco=岗位推荐 / job_typical=岗位要求。
+    - 下游 `/jd/match` 及之后（匹配/面试/优化）零改动：JD 还是同一个文本框提交。
+    - 测试：`tests/unit/test_job_reco.py`（24 条）：推荐/典型要求解析与失败路径、平台链接、失效表、/jd 路由渲染。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -427,7 +445,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        99 个测试文件 / 921 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        100 个测试文件 / 945 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续
