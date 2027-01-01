@@ -183,6 +183,16 @@
     </p>
   </div>
 
+  {# 看完/练完别让人滚回顶部找出口：折叠区末尾再给一次「下一步」和下载。
+     和首屏那排按钮是同一组动作（同一 url / endpoint），不是新的入口。 #}
+  <div class="btn-group" style="margin-top:18px">
+    <a href="{{ url_for('report_download_docx') }}" class="btn">⬇️ 下载报告 (Word)</a>
+    <a href="{{ url_for('report_download_pdf') }}" class="btn">⬇️ 下载报告 (PDF)</a>
+    <form action="{{ url_for('resume_optimize') }}" method="get" data-async="true" data-action="optimize">
+      <button type="submit" class="btn success" data-loading="AI 正在按目标岗位重写简历（约 12 秒）…">下一步：优化简历 →</button>
+    </form>
+  </div>
+
   </details>
 </div>
 <div class="timing" {% if not elapsed %}hidden{% endif %}>本次评估耗时 {{ elapsed }} 秒</div>
@@ -339,6 +349,13 @@
       box.open = true;
       var parent = box.parentElement;
       box = parent ? parent.closest('details') : null;
+    }
+    /* 动作卡跳到某道题（#qa-N）时顺手把这题的「深度训练」打开：
+       点了「把第 N 题练透」还要再点一次折叠条才看到输入框，不合「练透」的预期。
+       只开训练框（不自动开「看示范」——那会立刻触发一次模型调用）。 */
+    if (el.classList && el.classList.contains('qa-card')) {
+      var trainBox = el.querySelector('.train-box');
+      if (trainBox) trainBox.open = true;
     }
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });

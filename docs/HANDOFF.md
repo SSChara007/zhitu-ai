@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **101 个 unit 文件 / 952 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **102 个 unit 文件 / 956 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -372,6 +372,19 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_pdf_font_notice.py`（7 条）：探测/缓存/回退 Helvetica、候选覆盖三平台、
       三页缺字体有提示 / 字体正常无提示、模板含变量。
 
+50. **P1 闭环走查（2027-01-01）：报告三条动作 → 逐题训练 → 优化简历 → 导出。**
+    - 走查结论：链路本身是通的（动作卡锚点都在；/report/answer、/report/train、
+      /api/analyze?action=optimize → /optimize、四份导出的 200 都验过；
+      「再来一遍」也会清掉旧 answers/report/train）。修了三个不顺手点：
+    - ① 动作卡跳到 #qa-N 时，JS 里顺手把这题的「深度训练」折叠框打开（只开训练框，
+      不开「看示范」——那会立刻触发一次模型调用）；
+    - ② `.qa-card:has(.answer-demo[open])` / `.qa-card:has(.train-box[open])` 也横跨整行
+      （和追问过程同一套写法）：示范长回答与训练输入框不再挤在 340px 格子里；
+    - ③ 「展开完整报告」折叠区末尾（保存到本机之后）再放一组「下载报告 Word/PDF + 下一步：优化简历」：
+      在底部练完/看完不用滚回顶部找出口。
+    - 测试：`tests/unit/test_report_loop.py`（4 条）：动作卡锚点、底部出口重复同一组动作、
+      JS 自动开训练框、CSS 横跨整行。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -456,7 +469,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        101 个测试文件 / 952 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        102 个测试文件 / 956 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

@@ -1335,6 +1335,9 @@ p a, .hint a { text-decoration: underline; text-decoration-color: rgba(34, 211, 
 /* 追问过程展开时，这张卡横跨整行（气泡不至于挤在 300 多像素里）；收起就回到原来的格子 */
 .qa-card:has(.qa-turns[open]) { grid-column: 1 / -1; }
 .qa-card:has(.qa-turns[open]) .qa-turns-body { max-height: 55vh; }
+/* 示范回答 / 深度训练展开时同理：长回答和训练输入框也需要整行宽，不挤在 340px 的格子里 */
+.qa-card:has(.answer-demo[open]),
+.qa-card:has(.train-box[open]) { grid-column: 1 / -1; }
 .qa-card-train { border-radius: 10px; }
 .qa-card-train .train-log { padding: 10px 12px; max-height: 30vh; }
 .qa-card-train .train-form { padding: 8px 12px 10px; }
