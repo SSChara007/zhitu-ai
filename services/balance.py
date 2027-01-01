@@ -15,6 +15,7 @@ import json
 import threading
 import time
 import urllib.request
+from urllib.parse import urlsplit
 
 import config
 
@@ -28,15 +29,23 @@ _CACHE: dict[str, tuple[float, dict]] = {}
 
 
 def _endpoint(base_url: str) -> tuple[str, str] | None:
-    """base_url → (哪家, 余额接口地址)；不是认识的两家就 None。"""
+    """base_url → (哪家, 余额接口地址)；不是认识的两家就 None。
+
+    主机名必须**恰好相等**（2027-01-01 审核修复）：以前用 `"api.deepseek.com" in low`
+    做子串判断，一个自定义地址 `https://api.deepseek.com.evil.example/v1` 也会被认成
+    DeepSeek，然后带着用户保存的 Key 去请求它——余额查询成了 Key 外发的口子。
+    """
     base = str(base_url or "").strip().rstrip("/")
     if not base:
         return None
-    low = base.lower()
-    if "api.deepseek.com" in low:
-        root = base[:-3] if low.endswith("/v1") else base
+    try:
+        host = (urlsplit(base).hostname or "").lower()
+    except Exception:
+        return None
+    if host == "api.deepseek.com":
+        root = base[:-3] if base.lower().endswith("/v1") else base
         return "deepseek", root + "/user/balance"
-    if "api.siliconflow.cn" in low:
+    if host == "api.siliconflow.cn":
         return "siliconflow", base + "/user/info"
     return None
 

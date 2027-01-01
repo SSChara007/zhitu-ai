@@ -220,7 +220,8 @@ def chat(
             kwargs["response_format"] = {"type": "json_object"}
 
         last_err = None
-        for attempt in range(retry_budget):
+        attempt = 0
+        while True:
             try:
                 resp = client.chat.completions.create(**kwargs)
                 text = _parse_content(resp.choices[0].message)
@@ -236,6 +237,9 @@ def chat(
                     last_err = RuntimeError("模型输出被截断或为空（输出预算不足）")
                     kwargs["max_tokens"] = min(budget * 2 or 2000, 4000)
                     retries += 1
+                    # 预算翻倍是「输出不够」，不是瞬时失败：不消耗网络重试次数
+                    # （2027-01-01：否则把重试次数从 4 调成 3 后，700→1400→2800
+                    # 就到顶了，预算永远翻不到 4000）。
                     continue
 
                 if empty:
@@ -268,11 +272,12 @@ def chat(
                     raise _normalize_error(
                         e, provider=override_provider, base_url=override_base_url
                     )
-                if attempt < retry_budget - 1:
-                    time.sleep(1.5 * (attempt + 1))
-        raise _normalize_error(
-            last_err, provider=override_provider, base_url=override_base_url
-        )
+                attempt += 1
+                if attempt >= retry_budget:
+                    raise _normalize_error(
+                        last_err, provider=override_provider, base_url=override_base_url
+                    )
+                time.sleep(1.5 * attempt)
     except LLMError as e:
         # 失败也记一行：error_kind 从 LLMError 的 kind/detail 与文案收敛，
         # 账本只留分类，不留模型返回的正文。
@@ -340,6 +345,12 @@ def chat_stream(system: str, user: str, *, max_tokens: int = 800, temperature: f
     except LLMError as e:
         ok = False
         error_kind = runlog.error_kind_for(e)
+        raise
+    except GeneratorExit:
+        # 2027-01-01 审核修复：调用方提前停止消费 / 关闭生成器（用户关页面、跳走），
+        # 这次流没有跑完——账本记 aborted，别把它算成一次成功的模型调用。
+        ok = False
+        error_kind = "aborted"
         raise
     except Exception as exc:  # 网络/鉴权/超时统一归一化
         ok = False

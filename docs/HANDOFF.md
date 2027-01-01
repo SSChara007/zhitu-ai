@@ -14,14 +14,14 @@
 
 **不是离线应用**：简历、JD、面试作答的正文会明文发给你配置的模型（默认硅基流动，或 DeepSeek 官网）。
 
-## 二、当前状态（2026-11-01）
+## 二、当前状态（2027-01-01）
 
 | 项 | 值 |
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **105 个 unit 文件 / 981 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
-| 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
+| 测试 | **107 个 unit 文件 / 1001 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 36 个；路由 105 条 |
@@ -426,6 +426,25 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 截图：`shots_20270101/mobile_resume_edit.png`、`mobile_history.png`、`mobile_basis.png`（390 宽裁剪）。
     - 测试：`tests/unit/test_mobile_leftovers.py`（5 条：三条 CSS 规则 + 简历编辑页全字段渲染 + 复盘页渲染）。
 
+54. **审核修复（2027-01-01，Claude Code 只读评审 B+ 后的第一批 P1/P2）。**
+    - P1-1 会话清理可达：`app._get_session()` 开头调 `_cleanup_expired()`（以前只有两个同步路由调，
+      而它们被 data-async 拦到 /api/analyze 了）——任何页面/接口摸过会话就顺手回收（含缓存）。
+    - P1-4 跨站：`/reset`、`/api_key/reset` 改 POST（base / optimized / progress 三处改 form 按钮；
+      相关测试改 post）；`_reject_cross_site_write` 覆盖所有非 GET/HEAD/OPTIONS、比对 Origin 端口
+      （只认当前请求端口或程序端口），并新增 Host 校验（只认 127.0.0.1 / localhost / ::1，防 DNS 重绑定）。
+    - P1-2 预算：`LLM_TIMEOUT_SECONDS` 60→45、`LLM_MAX_RETRIES` 4→3（单次 chat 最坏 ~140s）；
+      `thinking.MAX_TASK_SECONDS` 改为按预算推导（45×3×2+60=330s）；`complete_task` 不再把 error 翻成 done；
+      `llm.chat` 的「输出预算翻倍」不消耗网络重试次数（否则 3 次到不了 4000）；评估外层重试只对
+      「输出解析失败」类错误，不再对 network/timeout/auth/quota 再试；前端 90s stall 不再停轮询
+      （只提醒一次、继续等），并在 error/404 分支清掉 stallTimer。
+    - 重复扣费：`thinking.start_task(action, sid, fingerprint)` 在途去重；`/api/analyze` 对表单+文件算
+      sha256 指纹，同一 sid + action + 输入 正在跑时复用 task_id。
+    - P2-6：`balance._endpoint` 改 `urlsplit(...).hostname ==` 精确比较（防 `api.deepseek.com.evil` 这类伪装）。
+    - P2-8/9：app.py 头注释改为准确的「默认不落盘 + 白名单」；轮询不再每次 print；
+      docs/RELEASE.md 与 HANDOFF 状态表数字/日期更新（107 文件 / 1001 条 / exe 82MB）。
+    - 未做（记录在案）：同步/异步三份实现合并（P2-5）；把 tests/ 移出 exe（dev 的「完整自检（含单元测试）」还要用）；
+      「文案锁」测试的大规模改写（只补行为测试：清理可达、流中断、双击并发）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -510,7 +529,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        105 个测试文件 / 981 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        107 个测试文件 / 1001 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

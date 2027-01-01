@@ -14,6 +14,8 @@ import logging
 import threading
 import time
 
+import config
+
 # 思考流调试日志：肉眼观察 task_store 状态流转（用户/开发排查用）。
 # 仅监听模块级 logger，不污染全局；打包后默认 INFO，可通过环境变量关闭。
 _logger = logging.getLogger("zhitu.thinking")
@@ -39,9 +41,17 @@ _TASKS_LOCK = threading.RLock()
 # 一次性任务最长存活（秒）：思考流通常 10-30s，完成后足够前端拿到即可回收
 _TASK_TTL_SECONDS = 10 * 60
 
-# 任务执行超时硬上限（秒）：LLM 最坏 4 次重试 × 60s = 240s，留余量取 300。
+# 任务执行超时硬上限（秒）：按当前 LLM 预算推导，别再写死一个和调用预算打架的数字。
+# 单次 chat 最坏 = LLM_TIMEOUT_SECONDS × LLM_MAX_RETRIES（+ 少量退避）；评估类
+# 任务还会外层再试一轮 → ×2，再留 60 秒余量。默认 45×3×2+60 = 330 秒。
 # 看门狗用它把「卡在 running」的僵尸任务强制置为 error，杜绝前端永久轮询。
-MAX_TASK_SECONDS = 300
+MAX_TASK_SECONDS = max(
+    300,
+    int(getattr(config, "LLM_TIMEOUT_SECONDS", 60))
+    * int(getattr(config, "LLM_MAX_RETRIES", 4))
+    * 2
+    + 60,
+)
 
 # 阶段进度文案（action -> [阶段文案...]），前端逐个动画展示。
 # 语义契约（勿改段数与每段含义，app.py handler 按此下标推进 set_stage）：
@@ -58,7 +68,7 @@ STAGES = {
 }
 
 
-def new_task(action: str) -> str:
+def new_task(action: str, sid: str = "", fingerprint: str = "") -> str:
     task_id = _gen_task_id()
     steps = STAGES.get(action, ["🧠 正在分析…", "✅ 完成"])
     with _TASKS_LOCK:
@@ -67,6 +77,10 @@ def new_task(action: str) -> str:
             # （“正在读取你的简历…”）在诊断/优化/出题里是重复的，没有它
             # 页面上只能看到一条条长得一样的进度。
             "action": action,
+            # sid + fingerprint 用于在途任务去重（同一会话、同一输入、同一动作
+            # 正在跑时，重复提交复用同一个 task_id，不再重复扣一次模型费）。
+            "sid": sid or "",
+            "fingerprint": fingerprint or "",
             "status": "pending",
             "stage": steps[0] if steps else "🧠 正在分析…",
             "steps": steps,
@@ -78,6 +92,26 @@ def new_task(action: str) -> str:
         }
     _log(f"new_task action={action} task_id={task_id} steps={steps}")
     return task_id
+
+
+def start_task(action: str, sid: str = "", fingerprint: str = "") -> tuple[str, bool]:
+    """（去重后）新建任务。返回 (task_id, 是否新建)。
+
+    同一 sid + action + fingerprint（输入内容的哈希）已有 pending/running 中的任务时，
+    直接复用那个 task_id——用户双击「生成」不会再并发跑两份付费调用。
+    fingerprint 为空时不做去重（测试/旧调用方）。
+    """
+    with _TASKS_LOCK:
+        if fingerprint:
+            for tid, rec in _TASKS.items():
+                if (
+                    rec.get("sid") == (sid or "")
+                    and rec.get("action") == action
+                    and rec.get("fingerprint") == fingerprint
+                    and rec.get("status") in ("pending", "running")
+                ):
+                    return tid, False
+        return new_task(action, sid=sid, fingerprint=fingerprint), True
 
 
 def _gen_task_id() -> str:
@@ -181,6 +215,12 @@ def complete_task(task_id: str, result_url: str):
     with _TASKS_LOCK:
         rec = _TASKS.get(task_id)
         if rec is None:
+            return
+        if rec.get("status") == "error":
+            # 看门狗（或外层异常）已经把这个任务标成 error，前端也已经看到错误。
+            # 后台线程晚些跑完时不能偷偷改回 done：用户可能已经重试，两次结果谁算数
+            # 说不清。只记日志、保留 error。
+            _log(f"complete_task ignored (task already error) task_id={task_id}")
             return
         steps = rec.get("steps", [])
         # 关键：把 step_index 同步推进到最后一个阶段，让 task_store 内部状态一致，

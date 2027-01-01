@@ -57,7 +57,7 @@
       <a href="{{ url_for('report_download_pdf') }}" class="btn">⬇️ 下载面试评估报告</a>
     </div>
     <p class="hint" style="margin-top:var(--space-3)">
-      要投别的岗位？<a href="{{ url_for('reset') }}">清空重新开始</a>（当前结果会被清掉）
+      要投别的岗位？<form action="{{ url_for('reset') }}" method="post" style="display:inline;margin:0"><button type="submit" class="btn-link" style="padding:0">清空重新开始</button></form>（当前结果会被清掉）
       ，或者直接<a href="{{ url_for('jd_page') }}">换一份 JD</a>——诊断结果会保留。
     </p>
   </div>

@@ -2,12 +2,15 @@
 """职途 AI —— 大学生求职面试与简历优化 Agent（Flask 入口）。
 
 数据合规设计（隐私边界见 README「Privacy & Compliance」）：
-- 所有用户数据只保存在服务器内存（会话 dict）与临时目录（瞬时文件，处理完即删除），
-  不落盘、不持久化、不收集身份信息。
-- 仅向你配置的模型服务（硅基流动，或 DeepSeek 官网 —— 见 config.PROVIDER）发起
-  语义分析调用，结果即为生成内容回传；不接第三方、无遥测。唯一的额外出站是
-  开发者端（--dev / ZT_DEV=1）的行业动态抓取（services/intel.py）：只拉公开求职
-  资讯源，不携带简历、JD 或任何本机数据；普通模式不加载该模块、不发请求。
+- 简历 / JD / 作答正文只保存在服务器内存（会话 dict）与临时目录（瞬时文件，处理完
+  即删除）；**默认不落盘**，但有几类白名单数据会写在本机 `~/.zhitu_ai/`：API Key
+  与 provider（config.json）、主动点「保存到本机」的面试复盘（history.json）、分数
+  轨迹（trail.json）、知识库编辑，以及开发者端的工单/情报/反馈。白名单与字段过滤
+  见 store/ 与 docs/ARCHITECTURE.md；不收集身份信息、无账号、无遥测。
+- 仅向你配置的模型服务（硅基流动 / DeepSeek 官网 / 智谱 / Kimi / 通义 / 自定义 ——
+  见 config.PROVIDER）发起语义分析调用，结果即为生成内容回传；不接第三方、无遥测。
+  唯一的额外出站是开发者端（--dev / ZT_DEV=1）的行业动态抓取（services/intel.py）：
+  只拉公开求职资讯源，不携带简历、JD 或任何本机数据；普通模式不加载该模块、不发请求。
 - 页面全局展示“AI 生成内容仅供参考，请人工复核”警示。
 
 本文件为「入口 + 装配」层（瘦身版）：
@@ -67,7 +70,14 @@ def _new_session() -> dict:
 
 
 def _get_session() -> dict:
-    """取当前会话数据。不存在则新建（锁内 get-or-create，避免并发首次访问覆盖）。"""
+    """取当前会话数据。不存在则新建（锁内 get-or-create，避免并发首次访问覆盖）。
+
+    顺手做一次过期清理（2027-01-01 审核修复）：以前只有 /resume/process 与
+    /resume/build/process 两个**同步**路由会调 `_cleanup_expired()`，可它们在前端
+    都被 data-async 拦到 /api/analyze 了——正常用下来清理永远走不到，`_SESSIONS`
+    与缓存随使用天数单调增长。挂在这里后，任何页面/接口只要摸过会话就会顺便回收。
+    """
+    _cleanup_expired()
     sid = flask_session.get("sid")
     if not sid:
         sid = secrets.token_hex(8)
@@ -357,35 +367,83 @@ def inject_globals():
     }
 
 
-# ---------- 跨站防护 ----------
+# ---------- 跨站防护 + Host 校验 ----------
 # 这个应用跑在 127.0.0.1 上，没有登录、没有 CSRF token。浏览器里任何一个网页
 # 都可以向 localhost 提交表单——实测能改写保存的接口地址，之后用户的简历就会被
 # 发到那台服务器。这不是理论风险，是"打开一个恶意网页就中招"。
 #
-# 这里只做一件事：带 Origin/Referer 的写请求，必须来自本机。
-# 没有这两个头的请求（curl、测试、脚本）放行——它们不是浏览器发起的，
-# 而本次防护针对的恰恰是浏览器。
-_BROWSER_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+# 2027-01-01 审核修复：
+#  1) 写请求（除 GET/HEAD/OPTIONS 外全部）带 Origin/Referer 时，必须来自本机，
+#     而且端口要是本程序在用的端口——以前只比主机名，同机的 localhost:8080
+#     之类的页面也能发写请求；也没有 Origin/Referer 的请求（curl、测试、脚本）
+#     仍放行：它们不是浏览器发起的，防护针对的恰恰是浏览器。
+#  2) 校验 Host：只接受 127.0.0.1 / localhost / ::1。防 DNS 重绑定——恶意域名
+#     解析到 127.0.0.1 后能让浏览器把本机服务当成同源站点读/写。
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _url_port(url: str, default: int = 0) -> int:
+    """从 URL 取端口；缺省时按 scheme 给 80/443。取不到返回 default。"""
+    try:
+        p = urlparse(url)
+    except Exception:
+        return default
+    try:
+        if p.port:
+            return p.port
+    except ValueError:
+        return default
+    if p.scheme == "https":
+        return 443
+    if p.scheme == "http":
+        return 80
+    return default
+
+
+def _app_running_port() -> int:
+    """本程序实际在用的端口（与 inject_globals 的取值口径一致）。"""
+    try:
+        return int(app.config.get("PORT") or app_port or 5000)
+    except Exception:
+        return 5000
+
+
+def _deny_page(msg: str, code: int = 403):
+    return (
+        render_template("error.html", msg=msg, code=code),
+        code,
+    )
 
 
 @app.before_request
 def _reject_cross_site_write():
-    if request.method not in _BROWSER_METHODS:
+    # Host 校验：只认本机主机名（无 Host 头按本机处理——测试客户端可能不带）。
+    try:
+        req_host = (urlparse("//" + (request.host or "")).hostname or "").lower()
+    except Exception:
+        req_host = ""
+    if req_host and req_host not in _LOCAL_HOSTS:
+        return _deny_page(
+            "这个地址不对：职途 AI 只在本机运行，请用 127.0.0.1 或 localhost 访问。"
+        )
+
+    if request.method in _SAFE_METHODS:
         return None
     origin = request.headers.get("Origin") or request.headers.get("Referer") or ""
     if not origin:
         return None
-    host = (urlparse(origin).hostname or "").lower()
-    if host in ("127.0.0.1", "localhost", "::1"):
-        return None
-    return (
-        render_template(
-            "error.html",
-            msg="这次请求来自别的网页，已拒绝。请直接在程序窗口里操作。",
-            code=403,
-        ),
-        403,
-    )
+    try:
+        origin_host = (urlparse(origin).hostname or "").lower()
+    except Exception:
+        origin_host = ""
+    if origin_host in _LOCAL_HOSTS:
+        # 端口也要对：只接受「当前这次请求的端口」或「程序在用的端口」。
+        # 同机其它端口的页面（比如本地起的另一个 dev server）不算同源。
+        origin_port = _url_port(origin, -1)
+        if origin_port in (_url_port(request.host_url, -2), _app_running_port()):
+            return None
+    return _deny_page("这次请求来自别的网页，已拒绝。请直接在程序窗口里操作。")
 
 
 # ---------- 模板过滤器 ----------

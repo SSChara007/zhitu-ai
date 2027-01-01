@@ -58,7 +58,7 @@ class TestApiKeyResetsClient(unittest.TestCase):
                 ), mock.patch.object(
                     config, "SILICONFLOW_API_KEY", remaining_key
                 ), mock.patch("llm.reset_client") as reset:
-                    r = self.client.get("/api_key/reset")
+                    r = self.client.post("/api_key/reset")
 
                 self.assertEqual(r.status_code, 302)
                 clear.assert_called_once_with()

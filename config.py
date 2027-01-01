@@ -417,8 +417,11 @@ def provider_info(provider: str | None = None) -> dict:
 SESSION_TTL_SECONDS = 30 * 60
 
 # ---------- LLM 调用参数 ----------
-LLM_TIMEOUT_SECONDS = 60
-LLM_MAX_RETRIES = 4
+# 2027-01-01 审核修复：统一超时预算。实测同类调用 11~27 秒，45 秒留了余量；
+# 重试 3 次（含首次）→ 单次 chat 最坏约 3×45+4.5s≈140 秒；评估外层再重试一次
+# → 最坏 ~280 秒，正好落在 thinking.MAX_TASK_SECONDS 的看门狗预算内。
+LLM_TIMEOUT_SECONDS = 45
+LLM_MAX_RETRIES = 3
 
 # ---------- 打包环境 ----------
 def resource_path(relative: str) -> str:

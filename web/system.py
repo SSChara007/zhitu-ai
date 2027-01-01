@@ -185,7 +185,7 @@ def register(app, deps=None):
     _SESSIONS = d._SESSIONS
     _flash_redirect = d._flash_redirect
 
-    @app.route("/reset")
+    @app.route("/reset", methods=["POST"])
     def reset():
         """清空会话，重新开始。"""
         sid = flask_session.get("sid")
@@ -372,7 +372,7 @@ def register(app, deps=None):
             message, "index", category="ok" if ok else "error", **extra
         )
 
-    @app.route("/api_key/reset")
+    @app.route("/api_key/reset", methods=["POST"])
     def api_key_reset():
         """重置 API Key：删除本机 config.json 中保存的 Key，回到首页重新填写。
 

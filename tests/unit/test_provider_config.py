@@ -230,7 +230,7 @@ class ApiKeyRouteCase(ConfigFileCase):
 
     def test_reset_write_failure_is_reported_as_failure(self):
         with mock.patch.object(config, "clear_api_key", return_value=False):
-            resp = self.client.get("/api_key/reset", follow_redirects=True)
+            resp = self.client.post("/api_key/reset", follow_redirects=True)
 
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)

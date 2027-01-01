@@ -61,7 +61,7 @@ class WatchdogStillPresentTest(unittest.TestCase):
     def test_startup_watchdog(self):
         src = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
         self.assertIn("启动超时", src)
-        self.assertIn("好像卡住了", src)
+        self.assertIn("这一步比平时久", src)
 
 
 if __name__ == "__main__":

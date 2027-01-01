@@ -55,15 +55,24 @@ def register(app, deps=None):
 
         def gen():
             acc = []
+            finished = False
             try:
-                with runlog.action("train"):
-                    for piece in generate_train_reply_stream(q, turns):
-                        acc.append(piece)
-                        yield sse({"delta": piece})
-            except LLMError as e:
-                turns.pop()          # 回滚这句，避免留下没人答的问题
-                yield sse({"error": str(e)})
-                return
+                try:
+                    with runlog.action("train"):
+                        for piece in generate_train_reply_stream(q, turns):
+                            acc.append(piece)
+                            yield sse({"delta": piece})
+                    finished = True
+                except LLMError as e:
+                    yield sse({"error": str(e)})
+                    return
+            finally:
+                # 2027-01-01 审核修复：没跑完就回滚这句提问。除了 LLMError，
+                # 客户端断开（GeneratorExit）也算——否则会留下一条没人回答的
+                # user turn，直接污染下一轮训练的 prompt。
+                if not finished:
+                    # 回滚这句提问（空的 turns 结构保留，与旧行为一致）
+                    turns.pop()
             turns.append({"role": "assistant", "text": "".join(acc)})
             data["train"] = trains
             yield sse({"done": True})

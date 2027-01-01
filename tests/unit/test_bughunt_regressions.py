@@ -73,7 +73,7 @@ class ResetFromEnvTest(_Base):
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "sk-envonly-0000000000000000000000"}):
             config.reload_api_key()
             c, _ = self._client({})
-            r = c.get("/api_key/reset", follow_redirects=True)
+            r = c.post("/api_key/reset", follow_redirects=True)
             html = r.get_data(as_text=True)
             self.assertIn("粘贴你的 API Key", html)
             self.assertNotIn("请手动删除", html)

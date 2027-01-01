@@ -55,7 +55,7 @@ class UploadWatchdogTest(unittest.TestCase):
     def test_startup_and_stall_watchdogs_present(self):
         html = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
         self.assertIn("启动超时", html)
-        self.assertIn("好像卡住了", html)
+        self.assertIn("这一步比平时久", html)
         self.assertIn("25000", html, "启动看门狗 25 秒")
         self.assertIn("90000", html, "轮询看门狗 90 秒")
 

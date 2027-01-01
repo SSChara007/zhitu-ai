@@ -493,7 +493,6 @@ def register(app, deps=None):
                     return {
                         "error": f"粘贴的简历过长（{len(pasted)} 字，上限 {_rp.MAX_RESUME_CHARS} 字）。请精简后重试。"
                     }, 400
-        task_id = thinking.new_task(action)
         # 用 MultiDict.copy() 而不是 dict()：简历编辑表单里 edu_*[]/exp_*[]/
         # skills[] 是重复字段，dict() 只会保留最后一个值；后台线程组装正文时
         # 必须能 getlist() 拿到全部行。copy() 是脱离请求对象的独立快照，后台
@@ -506,25 +505,45 @@ def register(app, deps=None):
         for _k, _v in request.files.items():
             if _v and _v.filename:
                 files[_k] = {"name": _v.filename, "data": _v.read()}
-        thinking.run_task(
-            task_id,
-            lambda tid: _ANALYZE_ACTIONS[action](tid, sid, form, files),
-            app,
-        )
-        # 诊断：确认后台线程已被启动、task_id 已创建
-        print(f"[analyze] 已启动 action={action} task_id={task_id} -> 返回前端", flush=True)
+
+        # 在途任务去重（2027-01-01 审核修复）：同一会话 + 同一动作 + 同一份输入
+        # 正在跑时复用 task_id。以前双击「生成」会并发跑两份付费调用，还互相覆盖会话。
+        import hashlib
+
+        h = hashlib.sha256()
+        h.update(action.encode("utf-8"))
+        for key in sorted(set(form.keys())):
+            h.update(b"\x00")
+            h.update(key.encode("utf-8"))
+            h.update(b"=")
+            h.update("\x01".join(form.getlist(key)).encode("utf-8"))
+        for key in sorted(files):
+            h.update(b"\x00file:")
+            h.update(key.encode("utf-8"))
+            h.update(hashlib.sha256(files[key]["data"]).digest())
+        fingerprint = h.hexdigest()
+        task_id, created = thinking.start_task(action, sid=sid, fingerprint=fingerprint)
+        if created:
+            thinking.run_task(
+                task_id,
+                lambda tid: _ANALYZE_ACTIONS[action](tid, sid, form, files),
+                app,
+            )
+            # 诊断：确认后台线程已被启动、task_id 已创建
+            print(f"[analyze] 已启动 action={action} task_id={task_id} -> 返回前端", flush=True)
+        else:
+            print(f"[analyze] 复用进行中的任务 action={action} task_id={task_id}", flush=True)
         return {"task_id": task_id}
 
     @app.route("/api/analyze/<task_id>")
     def analyze_status(task_id):
         """轮询任务状态：status / stage / steps / result_url / message。"""
         rec = thinking.get_task(task_id)
-        # 诊断：确认轮询拿到的数据（与前端 console.log 对照）。
+        # 诊断日志：只在任务不存在时记一行。2027-01-01 审核修复——以前每次轮询都
+        # 打印一行（每秒 1-2 次、贯穿整次分析），把控制台刷成了日志垃圾。
         # 注意：切不可打印 stage 原文——它含 emoji（如 🔍），在 --windowed 打包的 exe 里
-        # stderr 走 Windows GBK 控制台编码，会抛 UnicodeEncodeError，把整个轮询视图打成 500，
-        # 前端便以为没数据而卡在「正在启动 AI 分析…」。只打印 ASCII 状态/下标即可。
+        # stderr 走 Windows GBK 控制台编码，会抛 UnicodeEncodeError，把整个轮询视图打成 500。
         if rec is None:
             print(f"[analyze] poll task_id={task_id} absent", flush=True)
             return {"error": "任务不存在"}, 404
-        print(f"[analyze] poll task_id={task_id} status={rec['status']} step_index={rec.get('step_index')}", flush=True)
         return jsonify(rec)

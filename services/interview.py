@@ -472,6 +472,10 @@ def evaluate_answers(
             break
         except LLMError as e:
             last_err = e
+            # 2027-01-01 审核修复：network / timeout / 鉴权 / 余额 这类不是「输出格式
+            # 不对」——API 层已经重试过了，再在外面套一轮只会把等待拉长一倍，直接抛。
+            if getattr(e, "kind", "") in ("no_key", "auth", "quota", "network", "timeout"):
+                raise
             # 第一次解析失败 → 下面还会再试一次，这条只记「重试过」，
             # 不区分最终成败（最终失败会抛异常，报告本身不会产生）。
             if stats is not None and attempt == 0:

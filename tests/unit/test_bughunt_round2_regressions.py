@@ -122,7 +122,7 @@ class ResetDropsCacheTest(_Base):
         c, sid = self._client({})
         cache_util.cached(sid, "diagnose", ("简历",), lambda: {"score": 70})
         self.assertIn(sid, cache_util._CACHE)
-        c.get("/reset", follow_redirects=False)
+        c.post("/reset", follow_redirects=False)
         self.assertNotIn(sid, cache_util._CACHE)
 
 
