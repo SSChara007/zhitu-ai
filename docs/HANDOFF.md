@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **98 个 unit 文件 / 916 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **99 个 unit 文件 / 919 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -319,6 +319,21 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       `.qa-card:has(.qa-turns[open]) { grid-column: 1 / -1; }`（展开追问过程时这张卡横跨整行）；
       展开时 `.qa-turns-body` 的 max-height 46vh → 55vh。测试加了 CSS 断言。
 
+45. **T4 窄屏/手机能做完一轮面试（2027-01-01）。**
+    - 验证方法有个坑：Windows 无头 Edge/Chrome 的最小窗口宽约 492px，直接 `--window-size=390`
+      会把布局按 492 渲染再裁图 → 看起来像「整页溢出」；**把快照塞进 390px 的 iframe（srcdoc，CSS 先内联）再截图**，
+      页面里读 `documentElement.clientWidth/scrollWidth` 也能看到实际视口。
+    - 实测 360 / 390 下：面试页三种状态（首次作答 / 待答追问 / 全部答完）clientWidth = scrollWidth，
+      无横向溢出，按钮可点；训练场首页也正常。
+    - 新加 `@media (max-width: 480px)`：`.mode-switch` 允许换行、`.mode-pill` 不拆词（nowrap、12px）、
+      标题/步骤条/气泡略收、小屏按钮等分、textarea 最小高度 120px、页脚 12px。
+    - 测试：`tests/unit/test_mobile_view.py`（3 条）。Roadmap 的「移动端面试练习视图」打勾（浏览器打开即可，不是原生 App）。
+46. **T5 追问演示 GIF（2027-01-01）。**
+    - `docs/screenshots/followup.gif`（960×645，3 帧，约 8 秒）：提问+回答 → 追问（带「为什么问这个」）→
+      下一题（顶部「上一题：…」）。帧由真/模拟快照经 `tools/shot.py` 截出，Pillow 合成；
+      README 中英在 Screenshots 表后引用；Roadmap 的「面试追问演示 GIF」打勾。
+    - 注意：GIF 不是交互录屏，只是三个状态的顺序切换；生成脚本在会话工作区，不在仓库。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -403,7 +418,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        98 个测试文件 / 916 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        99 个测试文件 / 919 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

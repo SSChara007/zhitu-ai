@@ -1926,6 +1926,21 @@ tr:hover td { background: rgba(255,255,255,.03); }
    步骤条和表格原来是硬撑开的，整页会横向溢出、右边被切掉，
    连隐私提示都读不全。这里不重做布局，只让它们各自横向滚动——
    页面本身不再溢出。 */
+/* 手机（≤480px）上的面试/练习细节：模式切换的胶囊不再从词中间折行；
+   标题、步骤条、气泡略收一点，按钮在小屏上平分一行。只收紧，不改结构。 */
+@media (max-width: 480px) {
+  .card h2 { font-size: 18px; }
+  .interview-head { gap: 8px; }
+  .mode-switch { flex-wrap: wrap; }
+  .mode-pill { font-size: 12px; padding: 5px 10px; white-space: nowrap; }
+  .steps { gap: 6px; }
+  .step { font-size: 11px; padding: 6px 3px; }
+  .step .num { font-size: 13px; }
+  .chat-bubble { max-width: 94%; font-size: 13.5px; }
+  .answer-form textarea { min-height: 120px; }
+  .qa-actions .btn { flex: 1 1 auto; }
+  .footer { font-size: 12px; }
+}
 @media (max-width: 760px) {
   /* .steps 是 flex 且每项 min-width:90px，5 步硬算 450px+，比视口还宽；
      它会把整个 .container 撑开，于是整页被切。这里允许它自己滚，

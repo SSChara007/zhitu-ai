@@ -200,7 +200,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 98 files / 916 tests.**
+**Current baseline: 99 files / 919 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -288,6 +288,8 @@ Output: `dist/职途AI.exe` — currently **81,949,252 bytes (≈78 MB)**, built
   </tr>
 </table>
 
+<p align="center"><img src="docs/screenshots/followup.gif" alt="Adaptive follow-up with a why and a closing reason" width="640"/><br/><sub>Adaptive follow-up: each question says why it is asked; the closing reason is shown when a question ends (GIF, ~8s)</sub></p>
+
 ---
 
 ## Project layout
@@ -305,7 +307,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 98 test files / 916 tests (no live model, no live network)
+tests/unit/           # 99 test files / 919 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
@@ -350,10 +352,10 @@ Provider latency varies. The same kind of call has been measured between roughly
 - [x] Local interview review and score trail, both independently removable
 - [x] `web/` + `services/` + `store/` split with dependency injection
 - [ ] Re-wire front-end streaming after the end-of-stream state-switch fix
-- [ ] Demo GIF of the follow-up interaction
+- [x] Demo GIF of the follow-up interaction (2027-01-01: docs/screenshots/followup.gif, 3 frames)
 - [x] First-run onboarding with a three-step “get a key” guide (2027-01-01: home three steps + `/example` sample readable without a key)
 - [ ] Startup CJK-font self-check for PDF export
-- [ ] Mobile-friendly interview rehearsal view
+- [x] Mobile-friendly interview rehearsal view (2027-01-01: usable at 390/360px; browser, not a native app)
 - [ ] Additional drop-in LLM providers
 
 ---

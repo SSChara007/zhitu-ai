@@ -193,7 +193,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：98 个文件 / 916 条用例。**
+**当前基线：99 个文件 / 919 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -280,6 +280,8 @@ python -m PyInstaller --noconfirm 职途AI.spec
   </tr>
 </table>
 
+<p align="center"><img src="docs/screenshots/followup.gif" alt="自适应追问与收尾理由" width="640"/><br/><sub>自适应追问：每条追问带「为什么问这个」，本题收尾时说清理由（GIF，约 8 秒）</sub></p>
+
 ---
 
 ## 演示顺序建议
@@ -310,7 +312,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 98 个测试文件 / 916 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 99 个测试文件 / 919 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
@@ -361,10 +363,10 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 - [x] 本机面试复盘与分数轨迹（可分别清空）
 - [x] `web/` + `services/` + `store/` 分层与依赖注入
 - [ ] 前端流式接线的收尾修复
-- [ ] 面试追问演示 GIF
+- [x] 面试追问演示 GIF（2027-01-01：docs/screenshots/followup.gif，3 帧：提问 → 追问+为什么 → 上一题收尾理由）
 - [x] 首次运行“三步拿到 Key”引导（2027-01-01：首页三步 + 不用 Key 的 `/example` 示例体验）
 - [ ] 启动时中文字体自检，导出页给白话提示
-- [ ] 移动端面试练习视图
+- [x] 移动端面试练习视图（2027-01-01：390/360 宽度下可答完一轮；浏览器打开即可，不是原生 App）
 - [ ] 更多可切换的模型服务商
 
 ---
