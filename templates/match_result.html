@@ -28,14 +28,18 @@
   </div>
 
   <h3>🎯 还可以补上的关键词 / 能力（JD 提到了，简历里暂时没体现）</h3>
-  <table>
+  <table class="table-cards">
+    <thead>
     <tr><th style="width:50%">缺失关键词</th><th>可以这样补充</th></tr>
+    </thead>
+    <tbody>
     {% for kw in match.missing_keywords %}
     <tr>
-      <td><span class="badge red">{{ kw }}</span></td>
-      <td>{{ match.improvements[loop.index0] if loop.index0 < match.improvements|length else '（建议结合真实经历补充该关键词的对应经历/技能）' }}</td>
+      <td data-label="缺失关键词"><span class="badge red">{{ kw }}</span></td>
+      <td data-label="可以这样补充">{{ match.improvements[loop.index0] if loop.index0 < match.improvements|length else '（建议结合真实经历补充该关键词的对应经历/技能）' }}</td>
     </tr>
     {% endfor %}
+    </tbody>
   </table>
 
   <h3>🚀 改进方向</h3>

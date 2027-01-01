@@ -40,21 +40,25 @@
   </div>
 
   <h4 style="margin:var(--space-3) 0 6px">问题清单（{{ sample.diagnosis.issues | length }} 条）</h4>
-  <table>
+  <table class="table-cards">
+    <thead>
     <tr>
       <th style="width:74px">类别</th>
       <th>问题</th>
       <th>简历原文引用</th>
       <th style="width:42%">改进建议</th>
     </tr>
+    </thead>
+    <tbody>
     {% for issue in sample.diagnosis.issues %}
     <tr>
-      <td><span class="badge {% if issue.category == '缺量化' %}blue{% elif issue.category == '排版' %}amber{% else %}red{% endif %}">{{ issue.category }}</span></td>
-      <td>{{ issue.issue }}</td>
-      <td><em style="color:#64748b">“{{ issue.quote }}”</em></td>
-      <td>{{ issue.advice }}</td>
+      <td data-label="类别"><span class="badge {% if issue.category == '缺量化' %}blue{% elif issue.category == '排版' %}amber{% else %}red{% endif %}">{{ issue.category }}</span></td>
+      <td data-label="问题">{{ issue.issue }}</td>
+      <td data-label="简历原文引用"><em style="color:#64748b">“{{ issue.quote }}”</em></td>
+      <td data-label="改进建议">{{ issue.advice }}</td>
     </tr>
     {% endfor %}
+    </tbody>
   </table>
 
   <p class="hint" style="margin:10px 0 0">

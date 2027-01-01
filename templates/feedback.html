@@ -58,12 +58,15 @@
 
   <h3 style="margin-top:var(--space-5)">我提交过的</h3>
   {% if mine %}
-  <table style="width:100%">
+  <table class="table-cards" style="width:100%">
+    <thead>
     <tr><th style="width:120px">编号</th><th>内容</th><th style="width:110px">状态</th><th style="width:110px">提交时间</th></tr>
+    </thead>
+    <tbody>
     {% for row in mine %}
     <tr>
-      <td class="num">{{ row.id }}</td>
-      <td>
+      <td class="num" data-label="编号">{{ row.id }}</td>
+      <td data-label="内容">
         {{ row.title }}
         {% if row.count and row.count > 1 %}<span class="hint">（出现 {{ row.count }} 次）</span>{% endif %}
         {# 判定理由给提交人看：他提的问题被怎么理解，比一个状态更有信息量。 #}
@@ -75,10 +78,11 @@
         <div class="fb-my-verdict">还没做严重度判定；有结论会写在这里。</div>
         {% endif %}
       </td>
-      <td>{{ row.status }}</td>
-      <td class="num">{{ (row.created_at or "")[5:16] }}</td>
+      <td data-label="状态">{{ row.status }}</td>
+      <td class="num" data-label="提交时间">{{ (row.created_at or "")[5:16] }}</td>
     </tr>
     {% endfor %}
+    </tbody>
   </table>
   <p class="hint">状态含义：待处理 → 已确认 → 已修复；不修 / 重复表示这条不会被采纳。</p>
   {% else %}

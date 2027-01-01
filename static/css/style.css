@@ -2073,3 +2073,14 @@ tr:hover td { background: rgba(255,255,255,.03); }
   vertical-align: middle;
   box-shadow: 0 0 0 2px rgba(11, 16, 38, .9);
 }
+
+/* 手机上的宽表格（诊断问题清单 / 缺失关键词 / 示例体验 / 我提交过的）：
+   一行变一张小卡片，每格前面用小字标出列名；桌面端不变。 */
+@media (max-width: 640px) {
+  .container table.table-cards { display: block; width: 100%; overflow-x: visible; white-space: normal; }
+  .table-cards thead { display: none; }
+  .table-cards tr { display: block; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; background: rgba(255,255,255,.02); }
+  .table-cards td { display: block; border: 0; padding: 3px 0; white-space: normal; width: auto !important; }
+  .table-cards td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-muted); letter-spacing: .02em; }
+  .table-cards tr:hover td { background: transparent; }
+}

@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **99 个 unit 文件 / 919 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **99 个 unit 文件 / 921 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -334,6 +334,15 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       README 中英在 Screenshots 表后引用；Roadmap 的「面试追问演示 GIF」打勾。
     - 注意：GIF 不是交互录屏，只是三个状态的顺序切换；生成脚本在会话工作区，不在仓库。
 
+47. **手机适配补完（2027-01-01）：三个结果页 + 宽表格改卡片。**
+    - 用 390px iframe 视口验了诊断结果 / 岗位匹配 / 简历优化：整页不横向溢出；
+      但诊断的问题清单、匹配的缺失关键词表、示例体验的问题清单、反馈页的「我提交过的」
+      在手机上原来要靠横向滑（全站 `.container table` 的 nowrap+scroll 规则）。
+    - 这四张表加 `.table-cards` + `<thead>/<tbody>` + 每格 `data-label`；
+      `@media (max-width: 640px)` 下：表头隐藏、每行变一张小卡片、每格前面用 `content: attr(data-label)` 标列名；
+      桌面端不变（≥641px 仍按表格滚）。
+    - 测试：`tests/unit/test_mobile_view.py` 增 2 条（模板带 table-cards/data-label/thead；CSS 规则）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -418,7 +427,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        99 个测试文件 / 919 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        99 个测试文件 / 921 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

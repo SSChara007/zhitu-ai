@@ -39,5 +39,22 @@ class MobileViewCssTest(unittest.TestCase):
             self.assertIn(needle, html)
 
 
+class TableCardsTest(unittest.TestCase):
+    """手机上的宽表格：诊断问题清单 / 缺失关键词 / 示例体验 / 我提交过的 → 一行一张小卡片。"""
+
+    def test_templates_use_table_cards(self):
+        for name in ("diagnosis.html", "match_result.html", "example.html", "feedback.html"):
+            html = (ROOT / "templates" / name).read_text(encoding="utf-8")
+            self.assertIn('class="table-cards"', html, name)
+            self.assertIn("data-label=", html, name)
+            self.assertIn("<thead>", html, name)
+
+    def test_css_rules(self):
+        css = (ROOT / "static" / "css" / "style.css").read_text(encoding="utf-8")
+        self.assertIn("@media (max-width: 640px) {", css)
+        self.assertIn(".table-cards thead { display: none; }", css)
+        self.assertIn("content: attr(data-label);", css)
+
+
 if __name__ == "__main__":
     unittest.main()
