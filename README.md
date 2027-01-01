@@ -17,7 +17,7 @@
 These are the three claims worth checking first — and the order in which they are usually demonstrated.
 
 1. **Five layers of follow-up, not one question per answer.**
-   After each interview answer the model makes one small judgment: *is this answer specific enough, or is there a concrete thread worth pulling?* In **deep** mode it can follow up up to **5 rounds**, stopping early as soon as the answer holds up. **Fast** mode caps it at 1. The user can stop at any time. The judgment is isolated in `services/interview.decide_followup()`; the state transition is isolated in `services/interview_flow.py`.
+   After each interview answer the model makes one small judgment: *is this answer specific enough, or is there a concrete thread worth pulling?* In **deep** mode it can follow up up to **5 rounds**, stopping early as soon as the answer holds up. **Fast** mode caps it at 1. The user can stop at any time. The judgment is isolated in `services/interview.decide_followup()`; the state transition is isolated in `services/interview_flow.py`. Every follow-up carries a one-line "why this question" (what is missing from your last answer: no result, no numbers, avoided the conflict …), and when a question closes the page says why (you filled in the action and result / reached the round cap / you clicked 够了). Both come from the same judgment call (`why` / `reason`); if the model omits them they are simply not shown.
 2. **Data stays on this machine — with one explicit exception.**
    No account, no server-side database, no telemetry, no CDN. Uploaded files are parsed **in memory**, not in temp files. Persisted user data is a short whitelist under `%USERPROFILE%\.zhitu_ai\` (API key, opt-in interview review, score trail), and **none of those files contain the resume body**. The exception is deliberate and disclosed: resume / JD / answer text is sent to the model provider you configure, unredacted.
 3. **A loop from resume to retrospective, not a one-shot generator.**
@@ -200,7 +200,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 96 files / 900 tests.**
+**Current baseline: 97 files / 913 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -305,7 +305,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 96 test files / 900 tests (no live model, no live network)
+tests/unit/           # 97 test files / 913 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/

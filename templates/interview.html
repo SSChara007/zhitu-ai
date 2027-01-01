@@ -19,9 +19,15 @@
   </div>
   <p class="hint">基于你的简历和目标岗位 JD 生成。一次一题作答，答完进入下一题；这题暂时没思路，点「这题先跳过」不会卡住流程，但这题会按未作答计入本次评估（逐题 0 分）。全部答完统一生成评估报告。报告页每题下方都能「深度训练」——说出你对这道题的困惑，AI 帮你把这类题弄懂。已完成的题目，可随时到报告页回看与复盘。</p>
 
+  {% if idx > 0 and exchanges[idx - 1].closing_reason %}
+  {# 上一题为什么收尾：追问到上限 / 学生补上了具体细节 / 点了「够了」——不再让用户猜。 #}
+  <div class="hint interview-last">上一题：{{ exchanges[idx - 1].closing_reason }}</div>
+  {% endif %}
+
   {% if done %}
     {# 所有题答完：引导生成评估报告（data-async → 思考流 → 跳转报告页） #}
     <div class="notice-inline ok">🎉 所有题目都已作答。点击下方按钮生成你的评估报告。</div>
+    {% if current and current.closing_reason %}<p class="hint">最后一题：{{ current.closing_reason }}</p>{% endif %}
     <form action="{{ url_for('interview_submit') }}" method="post" data-async="true" data-action="evaluate">
       <button type="submit" class="btn success" data-loading="AI 正在逐题评估（约 10 秒）…">生成评估报告 →</button>
     </form>
@@ -55,7 +61,10 @@
           {% if current.pending and loop.last %}
             <div class="chat-meta followup-round">第 {{ current.rounds }}/{{ followup_limit }} 轮追问</div>
           {% endif %}
-          <div class="chat-item interviewer"><div class="chat-bubble">{{ t.text }}</div></div>
+          <div class="chat-item interviewer">
+            <div class="chat-bubble">{{ t.text }}</div>
+            {% if t.why %}<div class="chat-meta followup-why">为什么问这个：{{ t.why }}</div>{% endif %}
+          </div>
         {% else %}
           <div class="chat-item candidate"><div class="chat-bubble candidate-bubble">{{ t.text }}</div></div>
         {% endif %}
@@ -83,7 +92,7 @@
       {# ② 本题已收尾（追问到上限 / AI 判断无需再追问）：显示原因与「下一题」入口 #}
       <div class="notice-inline ok" style="margin-bottom:10px">✅ 本题已完成，进入下一题。</div>
       <p class="hint" style="margin-bottom:10px">
-        {% if current.rounds >= followup_limit %}已追问 {{ current.rounds }} 轮，先到这里{% else %}面试官没有再追问（这条回答已经足够具体）{% endif %}
+        {% if current.closing_reason %}{{ current.closing_reason }}{% elif current.rounds >= followup_limit %}已追问 {{ current.rounds }} 轮（上限），先到这里{% else %}面试官没有再追问{% endif %}
       </p>
       <form action="{{ url_for('interview_next') }}" method="post" class="answer-form" id="nextForm">
         <div class="qa-actions">

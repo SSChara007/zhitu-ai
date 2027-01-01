@@ -272,8 +272,9 @@ FOLLOWUP_DECIDE_PROMPT = """你是资深面试官，正在针对求职者当前�
 
 新一轮追问不得与「已问过的追问」里任何一条重复，也不要换个说法问同一件事。追问不超过 40 字，口语化，像真人在现场追问。
 
-只输出合法 JSON，不要解释文字或代码块标记：
-{"need": true, "question": "追问正文"}
+只输出合法 JSON，不要解释文字或代码块标记。两种结果二选一：
+- 需要追问：{"need": true, "question": "追问正文（不超过 40 字）", "why": "为什么问这个（不超过 30 字）：针对求职者上一句里具体的缺口，如：没说结果 / 没有数字 / 回避了冲突 / 说得太泛"}
+- 不需要追问：{"need": false, "question": "", "why": "", "reason": "为什么收尾（不超过 30 字，用对求职者说话的口气）：如：你补上了动作和结果，够具体了 / 已经追问 3 轮，没有新的角度了"}
 """
 
 
@@ -302,7 +303,12 @@ def _decide_user_prompt(question: dict, turns: list[dict], asked: list[str], rem
 
 
 def decide_followup(question: dict, turns: list[dict], asked: list[str], remaining: int) -> dict:
-    """判断是否再追问一轮。返回 {"need": bool, "question": str}。
+    """判断是否再追问一轮。
+
+    返回 {"need": bool, "question": str}，以及可选的：
+    - need=True 时 "why"：为什么问这个（≤30 字，针对求职者上一句里的具体缺口）；
+    - need=False 时 "reason"：为什么收尾（≤30 字，给求职者看的白话）。
+    这两个字段模型没给就不放进去（老调用方按两字段读也照常工作）。
 
     任何异常都按「不再追问」处理：追问是锦上添花，不能因为它卡住答题流程。
     """
@@ -311,19 +317,27 @@ def decide_followup(question: dict, turns: list[dict], asked: list[str], remaini
             FOLLOWUP_DECIDE_PROMPT,
             _decide_user_prompt(question, turns, asked, remaining),
             json_mode=True,
-            max_tokens=400,
+            max_tokens=500,
             temperature=0.4,
         )
         data = extract_json(raw)
         if not isinstance(data, dict):
             return {"need": False, "question": ""}
         text = str(data.get("question") or "").strip()
+        why = " ".join(str(data.get("why") or "").split())[:60]
+        reason = " ".join(str(data.get("reason") or "").split())[:60]
         if not data.get("need") or not text:
-            return {"need": False, "question": ""}
+            result = {"need": False, "question": ""}
+            if reason:
+                result["reason"] = reason
+            return result
         # 模型偶尔会原样重复上一轮；这条不算新角度，直接收尾。
         if any(text == str(a).strip() for a in (asked or [])):
             return {"need": False, "question": ""}
-        return {"need": True, "question": text}
+        result = {"need": True, "question": text}
+        if why:
+            result["why"] = why
+        return result
     except Exception:
         return {"need": False, "question": ""}
 

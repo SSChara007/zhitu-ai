@@ -42,14 +42,21 @@ def ensure_exchange(ex: dict) -> dict:
     ex.setdefault("rounds", max(len(ex.get("followups") or []), 1 if prompt else 0))
     ex.setdefault("followup_prompt", "")
     ex.setdefault("followup_answered", not ex["pending"])
+    # 为什么收尾（模型给的一句话 / 用户点了够了 / 这题先跳过）；空字符串 = 说不上来，不编。
+    ex.setdefault("closing_reason", "")
     return ex
 
 
-def finish_exchange(ex: dict) -> None:
-    """本题追问收尾：清掉待答状态，同时同步兼容字段，旧模板逻辑仍可推导。"""
+def finish_exchange(ex: dict, reason: str = "") -> None:
+    """本题追问收尾：清掉待答状态，同时同步兼容字段，旧模板逻辑仍可推导。
+
+    reason 会写进 ex["closing_reason"]，页面上用来回答「为什么不追问了」。
+    """
     ex["pending"] = False
     ex["followup_prompt"] = ""
     ex["followup_answered"] = True
+    if reason:
+        ex["closing_reason"] = str(reason)[:80]
 
 
 def current_index(state: dict) -> int:
@@ -91,7 +98,10 @@ def maybe_followup(data: dict, ex: dict, question: dict | None) -> bool:
     rounds = int(ex.get("rounds") or 0)
 
     if not question or rounds >= limit:
-        finish_exchange(ex)
+        if rounds >= limit:
+            finish_exchange(ex, f"已经追问到上限（{limit} 轮），先到这里")
+        else:
+            finish_exchange(ex, "这题没有可继续追问的考察点")
         return False
 
     # 判定异常时 decide_followup 自己会返回 need=False，这里再兜一层，
@@ -103,16 +113,23 @@ def maybe_followup(data: dict, ex: dict, question: dict | None) -> bool:
     except Exception:
         decision = {"need": False, "question": ""}
 
-    text = str((decision or {}).get("question") or "").strip()
-    if (decision or {}).get("need") and text:
-        ex["turns"].append({"role": "assistant", "text": text})
+    decision = decision if isinstance(decision, dict) else {}
+    text = str(decision.get("question") or "").strip()
+    why = " ".join(str(decision.get("why") or "").split())[:60]
+    reason = " ".join(str(decision.get("reason") or "").split())[:60]
+    if decision.get("need") and text:
+        turn = {"role": "assistant", "text": text}
+        if why:
+            turn["why"] = why
+        ex["turns"].append(turn)
         ex["followups"].append(text)
         ex["rounds"] = rounds + 1
         ex["pending"] = True
         ex["followup_prompt"] = text
         ex["followup_answered"] = False
+        ex["closing_reason"] = ""
         return True
-    finish_exchange(ex)
+    finish_exchange(ex, reason or "面试官没有再追问")
     return False
 
 
@@ -136,7 +153,7 @@ def submit_answer(data: dict, state: dict, text: str, skip: bool) -> bool:
 
     if skip:
         ex["turns"].append({"role": "user", "text": "（这题先跳过）"})
-        finish_exchange(ex)
+        finish_exchange(ex, "这题先跳过（按未作答计入评估）")
         advance(state, idx)
         return False
 
@@ -166,7 +183,7 @@ def submit_followup(data: dict, state: dict, text: str, skip: bool) -> bool:
     ex["turns"].append({"role": "user", "text": mark})
     if skip or not text:
         # 用户已经明确不补充了，等同于停止条件里的「表示不清楚」，不再消耗一次模型判断。
-        finish_exchange(ex)
+        finish_exchange(ex, "你点了「够了」，先到这里" if skip else "没有补充，先到这里")
         return False
 
     if maybe_followup(data, ex, _question_for(data, ex)):
@@ -184,7 +201,7 @@ def skip_followup(state: dict) -> None:
     idx = current_index(state)
     ex = ensure_exchange(exchanges[idx])
     ex["turns"].append({"role": "user", "text": "（结束追问，进入下一题）"})
-    finish_exchange(ex)
+    finish_exchange(ex, "你点了「够了」，先到这里")
     advance(state, idx)
 
 

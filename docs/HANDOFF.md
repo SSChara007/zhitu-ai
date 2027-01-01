@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **96 个 unit 文件 / 900 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **97 个 unit 文件 / 913 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -295,6 +295,17 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 实测（本机 DeepSeek，0.2 秒返回）：「余额 ¥58.66」。
     - 测试：`tests/unit/test_balance.py`（10 条：解析 / 缓存 / 兜底 / 路由 / 首页挂钩）。
 
+43. **追问打磨 T1/T2（2027-01-01）：为什么问这个 + 收尾理由。**
+    - `decide_followup` 的 JSON 多两个**可选**字段：`why`（need=True，≤30 字）、`reason`（need=False，≤30 字）；
+      模型没给就不放这两个键（旧的两键断言 / 调用方不受影响）；`max_tokens` 400 → 500。
+    - `interview_flow.maybe_followup`：追问 turn 上带 `why`（仅非空时，旧 mock 的 turn 形状不变）；
+      收尾时写 `exchanges[*].closing_reason`：模型 reason → 「已追问到上限（N 轮）」→
+      「这题没有可继续追问的考察点」→ 默认「面试官没有再追问」；用户点「够了」/「这题先跳过」/
+      「没有补充」各有自己的原因。`finish_exchange(ex, reason="")`。
+    - `interview.html`：追问气泡下「为什么问这个：…」；上一题收尾后页首「上一题：<reason>」；
+      done 时「最后一题：<reason>」；② 块用 `closing_reason`（旧的「足够具体」硬编码删了）。
+    - 测试：`tests/unit/test_followup_why.py`（13 条）。T3（报告里完整逐题对话）还没做。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -379,7 +390,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        96 个测试文件 / 900 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        97 个测试文件 / 913 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续
