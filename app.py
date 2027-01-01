@@ -388,11 +388,11 @@ def inject_globals():
 #     解析到 127.0.0.1 后能让浏览器把本机服务当成同源站点读/写。
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-# 会真的调用模型 / 改会话的「GET 页面」（进程里的第 1-2 步：诊断、抽取、优化）。
-# 2027-01-02 干净评审 P2-4：这些页面用 GET 打开就会触发一次计费调用；外部网页的
-# 链接/预取带 Sec-Fetch-Site: cross-site 时直接拒绝。用户自己地址栏/书签进来是
-# none，不受影响。
-_SIDE_EFFECT_GET_PATHS = {"/resume/diagnosis", "/resume/extract", "/resume/optimize"}
+# 浏览器给的「请求来自哪」：same-origin（自己页面里发的）与 none（地址栏/书签/程序打开）
+# 放行；cross-site / same-site（别的站点、别的端口）一律拒。2027-01-02 验收修复 P1-3：
+# 以前只按路径白名单挡了三个会调模型的页面，漏了 /interview/start、/health 等，
+# 恶意页面用 <img> 就能在用户会话里触发真实计费调用。
+_ALLOWED_FETCH_SITES = {"same-origin", "none"}
 
 
 def _url_port(url: str, default: int = 0) -> int:
@@ -440,10 +440,9 @@ def _reject_cross_site_write():
             "这个地址不对：职途 AI 只在本机运行，请用 127.0.0.1 或 localhost 访问。"
         )
 
+    site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
     if request.method in _SAFE_METHODS:
-        if request.path in _SIDE_EFFECT_GET_PATHS and (
-            request.headers.get("Sec-Fetch-Site") or ""
-        ).lower() == "cross-site":
+        if site and site not in _ALLOWED_FETCH_SITES:
             return _deny_page("这个请求来自别的网页，已拒绝。请直接在程序窗口里操作。")
         return None
     origin = request.headers.get("Origin") or request.headers.get("Referer") or ""

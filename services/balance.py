@@ -50,6 +50,18 @@ def _endpoint(base_url: str) -> tuple[str, str] | None:
     return None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """30x 不跟进（2027-01-02 验收修复 P2-3）：urlopen 默认跟随重定向并且会带着
+    请求头里的 Authorization —— 一个 302 就能把 Bearer Key 带到别的地址。
+    与 services/intel.py 的逐跳校验口径一致：不允许自动跳转。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _get(url: str, key: str, timeout: float) -> dict:
     req = urllib.request.Request(
         url,
@@ -59,7 +71,7 @@ def _get(url: str, key: str, timeout: float) -> dict:
             "User-Agent": "ZhituAI/3.0 balance-check",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _OPENER.open(req, timeout=timeout) as resp:
         raw = resp.read(200_000)
     return json.loads(raw.decode("utf-8", "replace"))
 

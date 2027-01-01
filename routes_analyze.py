@@ -158,6 +158,9 @@ def register(app, deps=None):
                 f"这份简历只有 {len(raw.strip())} 个字，可能是没粘贴完整。"
                 f"至少要 {MIN_RESUME_CHARS} 个字，AI 才有东西可分析。"
             )
+        # 2027-01-02 验收修复 P1-2：这些写入在 flow_actions.extract 的 stale 检查之前，
+        # 旧线程仍可能覆盖新简历、清掉新结果 —— 先自己判一次。
+        flow_actions.ensure_not_stale(sid)
         data["resume_raw"] = raw
         data["trunc_note"] = trunc_note(len(raw))
         # 解析成功、正文已进会话：这一步没有模型调用，账本里靠这一行才能看见。
@@ -334,8 +337,19 @@ def register(app, deps=None):
         # 线程内再 read() 会抛「I/O operation on closed file」（PDF 解析慢、线程晚于
         # 请求结束而必中；docx 偶发）。此处只存只读字节，线程不再碰底层流。
         files = {}
+        from resume_parser import MAX_UPLOAD_BYTES as _MAX_UPLOAD_BYTES
+
         for _k, _v in request.files.items():
             if _v and _v.filename:
+                # 2027-01-02 验收修复 P2-4：先看大小再整块读入 —— 以前只有 extract
+                # 预检，match 上传接近 64MB 的文件会先吃进内存再由解析器拒绝。
+                _v.seek(0, 2)
+                _size = _v.tell()
+                _v.seek(0)
+                if _size > _MAX_UPLOAD_BYTES:
+                    return {
+                        "error": f"文件超过大小上限（{_MAX_UPLOAD_BYTES // 1024 // 1024}MB），请压缩后重试或直接粘贴文本。"
+                    }, 400
                 files[_k] = {"name": _v.filename, "data": _v.read()}
 
         # 在途任务去重（2027-01-01 审核修复）：同一会话 + 同一动作 + 同一份输入

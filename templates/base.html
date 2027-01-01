@@ -351,7 +351,12 @@
           linesSink.innerHTML = '';
           var errLine = document.createElement('div');
           errLine.className = 'thinking-line error';
-          errLine.innerHTML = '<strong>⚠️ 出错了</strong> — ' + (err.message || '分析失败');
+          // 2027-01-02 验收修复 P2-1：err.message 可能来自服务端/SDK 的文本，直接拼
+          // innerHTML 是注入面；用 DOM + textContent（同 report.html 的 esc 口径）。
+          var errHead = document.createElement('strong');
+          errHead.textContent = '⚠️ 出错了';
+          errLine.appendChild(errHead);
+          errLine.appendChild(document.createTextNode(' — ' + (err.message || '分析失败')));
           linesSink.appendChild(errLine);
           btn.disabled = false;
           btn.textContent = btn.dataset.origin;

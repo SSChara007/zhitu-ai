@@ -1,72 +1,72 @@
 {
   "ok": true,
-  "fetched_at": "2026-11-02 18:06:29",
+  "fetched_at": "2027-01-02 09:12:08",
   "source_stats": [
     {
-      "name": "Glassdoor Blog",
-      "url": "https://www.glassdoor.com/blog/feed/",
+      "name": "Google News 中文：运营实习",
+      "url": "https://news.google.com/rss/search?q=%E8%BF%90%E8%90%A5+%E5%AE%9E%E4%B9%A0&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+      "ok": true,
+      "count": 10,
+      "error": ""
+    },
+    {
+      "name": "Google News 中文：校园招聘",
+      "url": "https://news.google.com/rss/search?q=%E6%A0%A1%E5%9B%AD%E6%8B%9B%E8%81%98&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+      "ok": true,
+      "count": 6,
+      "error": ""
+    },
+    {
+      "name": "牛客：校招面经",
+      "url": "https://www.nowcoder.com/search?type=all&query=%E9%9D%A2%E7%BB%8F",
+      "ok": true,
+      "count": 6,
+      "error": ""
+    },
+    {
+      "name": "GitHub：求职相关开源项目",
+      "url": "https://api.github.com/search/repositories?q=resume+interview&sort=stars",
       "ok": true,
       "count": 12,
-      "error": ""
-    },
-    {
-      "name": "Glassdoor UK",
-      "url": "https://www.glassdoor.co.uk/blog/feed/",
-      "ok": true,
-      "count": 2,
-      "error": ""
-    },
-    {
-      "name": "CareerSidekick",
-      "url": "https://careersidekick.com/feed/",
-      "ok": true,
-      "count": 10,
-      "error": ""
-    },
-    {
-      "name": "Coursera Blog",
-      "url": "https://blog.coursera.org/feed/",
-      "ok": true,
-      "count": 10,
       "error": ""
     }
   ],
   "items": [
     {
-      "title": "50 common interview questions and answers",
-      "link": "https://www.glassdoor.com/blog/common-interview-questions/",
-      "source": "Glassdoor Blog",
-      "why": "汇总50道常见面试题及答法，可直接用于面试准备。"
+      "title": "春招运营岗面经：一面到终面都问了什么",
+      "link": "https://www.nowcoder.com/discuss/1",
+      "source": "牛客：校招面经",
+      "why": "同岗位真实面经，能对照自己的回答查缺补漏。"
     },
     {
-      "title": "Answers to “What Challenges Have You Overcome?” – VA Upload",
-      "link": "https://careersidekick.com/answers-to-what-challenges-have-you-overcome-va-upload/",
-      "source": "CareerSidekick",
-      "why": "教你在面试中回答“克服过什么挑战”，属高频问题。"
+      "title": "2027 届校园招聘时间线整理（互联网/快消/金融）",
+      "link": "https://news.google.com/rss/articles/1",
+      "source": "Google News 中文：校园招聘",
+      "why": "校招节奏紧，提前知道时间线才好安排投递。"
     },
     {
-      "title": "9 must-have words to use in a resume",
-      "link": "https://www.glassdoor.com/blog/words-to-include-in-resume/",
-      "source": "Glassdoor Blog",
-      "why": "列出简历必备关键词，帮你优化简历通过筛选。"
+      "title": "运营实习生在做什么：内容、活动、数据三件事",
+      "link": "https://news.google.com/rss/articles/2",
+      "source": "Google News 中文：运营实习",
+      "why": "岗位日常写得具体，方便把经历改写成 JD 语言。"
     },
     {
-      "title": "Navigating your job search with AI: 5 key insights",
-      "link": "https://www.glassdoor.com/blog/navigating-job-search-with-ai/",
-      "source": "Glassdoor Blog",
-      "why": "用AI辅助求职的5个要点，含求职信与内推技巧。"
+      "title": "数据分析实习生面试：SQL 与 Excel 高频题",
+      "link": "https://www.nowcoder.com/discuss/2",
+      "source": "牛客：校招面经",
+      "why": "高频题清单，适合面试前 2 天集中练。"
     },
     {
-      "title": "How to keep track of job applications",
-      "link": "https://www.glassdoor.com/blog/how-to-keep-track-of-job-applications/",
-      "source": "Glassdoor Blog",
-      "why": "教你跟踪投递进度并跟进，避免错过面试机会。"
+      "title": "简历筛选通过率提升：关键词与量化结果",
+      "link": "https://news.google.com/rss/articles/3",
+      "source": "Google News 中文：校园招聘",
+      "why": "说明 HR 怎么扫简历，对应到你的改写方向。"
     },
     {
-      "title": "How to choose between two job offers: 6 tips",
-      "link": "https://www.glassdoor.com/blog/choosing-between-2-job-offers/",
-      "source": "Glassdoor Blog",
-      "why": "拿到多个offer时，教你从薪资、文化等维度取舍。"
+      "title": "开源项目：面经整理与面试题聚合",
+      "link": "https://github.com/example/interview-notes",
+      "source": "GitHub：求职相关开源项目",
+      "why": "开源题库，可补充到本地知识库里。"
     }
   ],
   "error": "",

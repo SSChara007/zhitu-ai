@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **110 个 unit 文件 / 1030 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **111 个 unit 文件 / 1037 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -492,6 +492,22 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_clean_review_fixes_2.py`（10 条）：代数取代/同步不 stale/旧任务不写入/
       回收清代数、跨站 GET 403 / 同源放行 / KB 写必须 POST、原子写无残留与失败上报。
 
+58. **干净验收评审（2027-01-02 第二轮，A- / 8.0，无 P0）后的修复。**
+    - 评分从 B+ / 7.5 升到 A- / 8.0；它指出的 3 个 P1 我逐条核过、属实（两条是上一轮修复自身的盲区）：
+      P1-1 任务代数按会话 → 同会话两个标签页跑不同动作会互相判死；P1-2 `_run_extract` 在
+      `ensure_not_stale` 之前写 `resume_raw`/`invalidate`、`match` 的 `drop_sid` 也早于守卫；
+      P1-3 跨站 GET 保护按路径白名单漏了 `/interview/start`、`/health` 等会调模型的入口。
+    - 修法：代数改按 `(sid, action)` 记（`thinking.new_task`/`task_is_stale`/`forget_session`）；
+      `match` 的 `drop_sid` 前、`_run_extract` 写 `resume_raw` 前都加 `ensure_not_stale(sid)`；
+      `app.py` 安全方法改为按 `Sec-Fetch-Site` 判：只放行 `same-origin` 与 `none`（地址栏/书签），
+      `cross-site` / `same-site` 一律 403，不再枚举路径。
+    - 快修 P2：`base.html` 错误文案改 `textContent`（不再拼 innerHTML）；`balance._get` 用
+      禁止重定向的 opener（30x 不再带着 Authorization 跑）；`analyze_start` 任何上传都先按大小预检
+      再整块读入；`docs/ARCHITECTURE.md` 目录数字改实测（36/11/40/6）；`opc_intel.html` 占位文案
+      与 `demo/snapshot/intel_cache.json` 换成当前在用的中文源（保持 4 源 / 34 条 / 6 条摘要的形状）。
+    - 未做（记录）：P2-2 会话 dict 的并发锁（注释已说明是容器级保护）、P2-5 `decide_followup` 吞 401/余额
+      异常（要改错误语义，单独排）、P2-7 测试与实现细节耦合（维护成本，逐步替换）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -576,7 +592,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        110 个测试文件 / 1030 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        111 个测试文件 / 1037 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

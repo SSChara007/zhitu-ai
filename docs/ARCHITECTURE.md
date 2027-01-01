@@ -8,19 +8,19 @@
 graph TD
   B["浏览器<br/>本地页面 + 原生表单"] --> T
 
-  subgraph PAGE["页面层 · templates/（23 个 Jinja2 模板）"]
+  subgraph PAGE["页面层 · templates/（36 个 Jinja2 模板）"]
     T["服务端渲染 HTML<br/>无前端框架、无打包步骤"]
   end
 
-  subgraph CTRL["控制器层 · web/（9 个文件）+ routes_analyze.py"]
+  subgraph CTRL["控制器层 · web/（11 个文件）+ routes_analyze.py"]
     W["解析请求 → 调服务 → 渲染 / 重定向<br/>不定义状态迁移"]
   end
 
-  subgraph DOMAIN["领域层 · services/（24 个文件）"]
+  subgraph DOMAIN["领域层 · services/（40 个文件）"]
     S["面试状态机、出题、评估、缓存、报告动作<br/>不 import Flask，可脱离请求单测"]
   end
 
-  subgraph DATA["数据层 · store/（4 个模块）"]
+  subgraph DATA["数据层 · store/（6 个模块）"]
     ST["本机 JSON 原子读写<br/>history.json / trail.json"]
     MEM["进程内会话 _SESSIONS<br/>30 分钟 TTL"]
   end
@@ -246,4 +246,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（110 个文件 / 1030 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（111 个文件 / 1037 条，全部离线）。

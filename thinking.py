@@ -81,8 +81,12 @@ def new_task(action: str, sid: str = "", fingerprint: str = "") -> str:
     with _TASKS_LOCK:
         gen = 0
         if sid:
-            gen = _GENERATIONS.get(sid, 0) + 1
-            _GENERATIONS[sid] = gen
+            # 代数按 (sid, action) 记（2027-01-02 验收修复 P1-1）：以前按 sid，
+            # 同一会话的两个标签页同时跑「诊断」与「岗位匹配」会互相判死，
+            # 合法的并发任务有一个被丢弃。
+            gen_key = (sid, action)
+            gen = _GENERATIONS.get(gen_key, 0) + 1
+            _GENERATIONS[gen_key] = gen
         _TASKS[task_id] = {
             # action 是任务看板唯一能显示「这是什么任务」的字段：阶段文案
             # （“正在读取你的简历…”）在诊断/优化/出题里是重复的，没有它
@@ -148,13 +152,15 @@ def task_is_stale(sid) -> bool:
         gen = rec.get("gen") or 0
         if not gen:
             return False
-        return gen != _GENERATIONS.get(sid, 0)
+        return gen != _GENERATIONS.get((sid, rec.get("action") or ""), 0)
 
 
 def forget_session(sid) -> None:
     """会话被回收 / 清空时顺手删掉该 sid 的代数记录（长跑进程里不越积越多）。"""
+    sid = str(sid or "")
     with _TASKS_LOCK:
-        _GENERATIONS.pop(str(sid or ""), None)
+        for key in [k for k in _GENERATIONS if isinstance(k, tuple) and k[0] == sid]:
+            _GENERATIONS.pop(key, None)
 
 
 def _gen_task_id() -> str:

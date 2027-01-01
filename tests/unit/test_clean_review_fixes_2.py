@@ -64,9 +64,20 @@ class TaskGenerationTest(unittest.TestCase):
         app_module._SESSIONS["gen-x"] = {"_created_at": old, "_last_seen": old, "data": {}}
         try:
             app_module._cleanup_expired()
-            self.assertNotIn("gen-x", thinking._GENERATIONS)
+            keys = [k for k in thinking._GENERATIONS if isinstance(k, tuple) and k[0] == "gen-x"]
+            self.assertEqual(keys, [])
         finally:
             app_module._SESSIONS.pop("gen-x", None)
+
+    def test_other_actions_do_not_supersede_each_other(self):
+        """诊断与匹配可以并发：代数按 (sid, action)，不能跨动作判死（验收 P1-1）。"""
+        t_diag, _ = thinking.start_task("diagnose", sid="gen-m", fingerprint="a")
+        t_match, _ = thinking.start_task("match", sid="gen-m", fingerprint="b")
+        self.assertNotEqual(t_diag, t_match)
+        thinking._LOCAL.task_id = t_diag
+        self.assertFalse(thinking.task_is_stale("gen-m"), "不同动作的任务不该互相判 stale")
+        thinking._LOCAL.task_id = t_match
+        self.assertFalse(thinking.task_is_stale("gen-m"))
 
 
 class SideEffectGetGuardTest(unittest.TestCase):
@@ -74,9 +85,18 @@ class SideEffectGetGuardTest(unittest.TestCase):
         self.client = app_module.app.test_client()
 
     def test_cross_site_get_to_llm_pages_is_rejected(self):
-        for path in ("/resume/diagnosis", "/resume/extract", "/resume/optimize"):
+        # 验收 P1-3：不再按路径白名单 —— 任何路径的 cross-site 请求都拒绝，
+        # 包括会调模型的 /interview/start 与 /health。
+        for path in ("/resume/diagnosis", "/resume/extract", "/resume/optimize",
+                     "/interview/start", "/health", "/"):
             r = self.client.get(path, headers={"Sec-Fetch-Site": "cross-site"})
             self.assertEqual(r.status_code, 403, path)
+
+    def test_same_site_get_is_rejected_but_none_allowed(self):
+        r = self.client.get("/", headers={"Sec-Fetch-Site": "same-site"})
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get("/", headers={"Sec-Fetch-Site": "none"})
+        self.assertEqual(r.status_code, 200)
 
     def test_same_origin_get_still_works(self):
         r = self.client.get("/resume/diagnosis", headers={"Sec-Fetch-Site": "same-origin"})

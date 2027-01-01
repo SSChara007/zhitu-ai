@@ -143,6 +143,9 @@ def match(data: dict, sid: str | None, jd: str) -> tuple[dict, bool]:
     # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
     jd_changed = (data.get("jd") or "").strip() != jd
     if jd_changed:
+        # 清缓存之前先判 stale（2027-01-02 验收修复 P1-2）：被取代的旧任务不能
+        # 把新任务刚写进缓存的匹配结果顺手删掉。
+        ensure_not_stale(sid)
         # 先清缓存再计算：旧岗位的匹配/问答结果已无复用价值，且必须赶在 compute
         # 之前清——否则刚写进去的新结果会被后面的 invalidate 顺手连锅端掉。
         cache_util.drop_sid(sid)
