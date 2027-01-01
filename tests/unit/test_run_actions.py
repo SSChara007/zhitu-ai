@@ -29,6 +29,7 @@ class RunActionNamesTest(unittest.TestCase):
         self.assertNotIn("立即重跑", html)
         self.assertNotIn("四个检查项并行跑", html)
         self.assertIn("5 个检查器并行跑", html)
+        self.assertNotIn("上面四项", html)
         self.assertIn("url_for('dev_pipeline_run')", html)
         self.assertIn("url_for('dev_daily_run')", html)
         self.assertIn(">跑一次</button>", html)
