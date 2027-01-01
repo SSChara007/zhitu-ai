@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **102 个 unit 文件 / 956 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **103 个 unit 文件 / 966 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -385,6 +385,21 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_report_loop.py`（4 条）：动作卡锚点、底部出口重复同一组动作、
       JS 自动开训练框、CSS 横跨整行。
 
+51. **前端流式接线收尾（2027-01-01）：报告页「看示范 / 深度训练」改成 SSE 真逐字。**
+    - 一接就发现 `/report/answer/<qid>/stream` 在 import 一个**从没定义过**的 `generate_model_answer_stream`
+      （同步时代没暴露）；现补上：与 `generate_model_answer` 共用 `_model_answer_user_prompt`，走 `chat_stream`
+      （max_tokens 700 / temp 0.5）。真模型实测：145 块 / 261 字，首块 3.94s，整段 4.8s。
+    - `templates/report.html`：`.train-form` 与 `.answer-demo` 都改用 `ZT.streamSSE(.../stream)` 逐块 append；
+      `onDelta` 首块时把「正在思考」气泡换真内容，`onDone/onError` 清等待气泡；旧的 `typeText` 假打字机与同步 fetch 删掉。
+      同步接口（`/report/train/<qid>`、`/report/answer/<qid>`）保留作兜底。
+    - 面试答题继续走同步页（决定）：`/interview/answer_stream` 是「同步判定完再整块吐」（无逐字收益），
+      切状态还要整页重渲染、且它把 idx 钉住与同步路由行为不同；`templates/interview.html` 里没人调的
+      `appendStream` 也清掉了（注释写明原因）。
+    - 4.3 第 12 条「跳转时机」这次用不上（两个流式流程都不跳转）；以后若接 answer_stream，用
+      「收到最后一块后 500ms 空闲定时器再跳」/服务端最后事件带地址。
+    - 测试：`tests/unit/test_report_stream.py`（10 条）；`test_typewriter_complete.py` 的报告页用例改成
+      静态检查「逐块都拼上」（typeText 已删）；共 103 文件 / 966 条。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -469,7 +484,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        102 个测试文件 / 956 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        103 个测试文件 / 966 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

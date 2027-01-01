@@ -27,9 +27,10 @@ def register(app, deps=None):
     # 只给"聊天类"上流式：追问、深度训练、满分范文本来就是一段话，适合逐字长出来；
     # 诊断/匹配/评估输出的是 JSON，要先解析成卡片，流出来是一堆括号反而难看。
     #
-    # 现状（2026-11-01）：三个接口已实现并通过后端实测（首块 2.8-3.7s，远早于整段完成），
-    # 但前端接线在真浏览器里没跑通（气泡能长出来，结束后没切到下一状态），已回滚到
-    # 同步 + 打字机的稳定路径。保留接口供下一轮重做接线用，前端当前不调用它们。
+    # 现状（2027-01-01）：前端（templates/report.html）已经接上这两个流式接口（ZT.streamSSE）——
+    # 第一块文字到达就显示，不再等整段返回再「假打字」。同步版（/report/train/<qid>、
+    # /report/answer/<qid>）继续保留（旧页面/测试兜底）。
+    # 面试答题的 /interview/answer_stream 仍不接前端：它只是「同步判定完再整块吐」，没有逐字收益。
 
     @app.route("/report/train/<qid>/stream", methods=["POST"])
     def report_train_stream(qid):

@@ -98,8 +98,9 @@ graph TD
 1. **依赖注入，禁止 `from app import ...`。**
    `python app.py` 时入口模块名是 `__main__`；路由里再 `import app` 会让 `app.py` 以 `app` 模块名再执行一遍，产生两份 `_SESSIONS`。路由写一份、`context_processor` 读另一份，顶部步骤条就永远读不到完成态。现在由 `app.py` 组装 `_APP_DEPS`，每个路由模块通过 `register(app, deps)` 拿到同一份会话和同一把锁。
 
-2. **SSE 流式只保留在后端，前端接线回滚了。**
-   `llm.chat_stream()` 和 `/stream` 接口都在、也测过（本地首块约 3 秒出现），但真实浏览器里“流结束后切换页面状态”没有稳定跑通。现在上线的交互是同步调用 + 分阶段打字机进度面板；接口留在后端，等前端方案确定后再接，不是当前路径。
+2. **SSE 流式已经接到报告页；面试答题仍是同步页。**
+   `llm.chat_stream()` 现在用在报告页的「看示范」「深度训练」上（`/report/answer/<qid>/stream`、`/report/train/<qid>/stream`，前端用 `ZT.streamSSE` 逐块显示；本地首块约 3~4 秒出现，不再等整段返回再补打字机）。这两个流程不需要切换页面状态，所以避开了之前「流结束后没切状态」的问题。
+   面试答题（`/interview/answer_stream`）继续走同步页：那个接口是「同步判定完再整块吐」，没有逐字收益，切换状态还要整页重渲染——2027-01-01 决定不接。
 
 3. **缓存按会话隔离，而且只缓存判定型动作。**
    `extract` / `diagnose` / `match` / `questions` / `answer` 的输入相同、输出应稳定，才进缓存；键是 `sha256(action + 规范化输入 + 模型名)`，换模型或改一个字就 miss。`optimize` / `build` 这类改写动作永不缓存——用户改一个字就必须重算。单会话最多 32 条，随 30 分钟会话一起回收；会话过期和真实失效时都会调用 `cache_util.drop_sid()`，不留孤儿缓存。
@@ -193,7 +194,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：102 个文件 / 956 条用例。**
+**当前基线：103 个文件 / 966 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -312,7 +313,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 102 个测试文件 / 956 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 103 个测试文件 / 966 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
@@ -363,7 +364,7 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 - [x] 训练场 `/train`、题库出题管线、报告三条规则动作、会话级缓存
 - [x] 本机面试复盘与分数轨迹（可分别清空）
 - [x] `web/` + `services/` + `store/` 分层与依赖注入
-- [ ] 前端流式接线的收尾修复
+- [x] 前端流式接线的收尾修复（2027-01-01：报告页「看示范 / 深度训练」改成 SSE 真逐字；面试答题保持同步页，原因见 HANDOFF 51）
 - [x] 面试追问演示 GIF（2027-01-01：docs/screenshots/followup.gif，3 帧：提问 → 追问+为什么 → 上一题收尾理由）
 - [x] 首次运行“三步拿到 Key”引导（2027-01-01：首页三步 + 不用 Key 的 `/example` 示例体验）
 - [x] 启动时中文字体自检，导出页给白话提示（2027-01-01：缺字体时下载按钮上方提示改用 Word）

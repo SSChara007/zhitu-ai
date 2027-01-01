@@ -198,33 +198,20 @@
 <div class="timing" {% if not elapsed %}hidden{% endif %}>本次评估耗时 {{ elapsed }} 秒</div>
 
 <script>
-/* 报告页逐题深度训练：拦截 .train-form 提交 → POST /report/train/<qid> → 打字机追加 AI 回复。
-   刻意不走 base.html 的 data-async（那是整页轮询+跳转，训练要局部 append 不跳转）；
-   也不走它的同步拦截（会把按钮改成「AI 正在分析中…」并插一个从不清除的 Spinner）。
-   这里在 submit 处理器里 e.stopPropagation() 阻断冒泡到 document——base 的全局监听器
-   收不到本表单，按钮与页面零污染。交互感 = DeepSeek 式：等待时显示呼吸点「正在思考」气泡，
-   回复返回后用打字机逐字打出，气泡在 .then（=finally）里复位清除——既有交互感，又不会转圈残留。 */
+/* 报告页逐题深度训练 / 满分示范：走流式接口（SSE），边生成边显示，首块文字一到就出现。
+   以前是同步等整段返回再用打字机补动画——看着像在打字，其实模型早写完了，长回答白等 5-10 秒。
+   提交仍 e.preventDefault() + e.stopPropagation()：不走 base.html 的整页轮询/跳转，
+   也不让它插「AI 正在分析中…」转圈。等待期先挂「正在思考」呼吸点气泡，第一块文字到达时换成真内容；
+   结束后用 onDone / onError 两个回调清掉等待气泡（不用 .finally，避免老浏览器没有 Promise.finally）。 */
 (function () {
   function esc(s) {
     var d = document.createElement('div');
     d.textContent = s;
     return d.innerHTML;
   }
-  /* 逐字打字机：复用 base.html 的节奏（每 40ms 打 2 字），把完整回复逐字打进气泡。 */
-  function typeText(bubble, text, onDone) {
-    if (text.length <= 4) { bubble.textContent = text; onDone(); return; }
-    var i = 0;
-    bubble.textContent = '';
-    var t = setInterval(function () {
-      // 每帧 2 个字符，但收尾必须画完整句：旧写法先画后加，
-      // 奇数长度的句子会永远差最后一个字。
-      i = Math.min(i + 2, text.length);
-      bubble.textContent = text.slice(0, i);
-      if (i >= text.length) { clearInterval(t); onDone(); }
-    }, 40);
-  }
-  /* 追加一个气泡容器；打字机往里写，支持多段换行。 */
-  function appendBubble(log, role, text, typeOut) {
+  /* 追加一个气泡容器，返回气泡元素（流式时调用方直接往 textContent 里加字）。
+     .chat-bubble 是 white-space: pre-wrap，换行照原样显示，所以不需要逐块转 <br>。 */
+  function appendBubble(log, role, text) {
     var isAI = role === 'assistant';
     var item = document.createElement('div');
     item.className = 'chat-item ' + (isAI ? 'interviewer' : 'candidate');
@@ -233,14 +220,10 @@
     item.appendChild(bubble);
     log.appendChild(item);
     log.scrollTop = log.scrollHeight;
-    if (typeOut) {
-      typeText(bubble, text, function () { log.scrollTop = log.scrollHeight; });
-    } else {
-      bubble.innerHTML = esc(text).replace(/\n/g, '<br>');
-    }
+    if (text) bubble.innerHTML = esc(text).replace(/\n/g, '<br>');
     return bubble;
   }
-  /* 等待中的「正在思考」呼吸点气泡（DeepSeek 式交互感，复用 .thinking-idle）。 */
+  /* 等待中的「正在思考」呼吸点气泡（复用 .thinking-idle）。 */
   function showThinking(log) {
     var idle = document.createElement('div');
     idle.className = 'chat-item interviewer';
@@ -267,28 +250,31 @@
       var msg = textarea.value.trim();
       if (!msg) return;
       textarea.value = '';
-      appendBubble(log, 'user', msg, false);
+      appendBubble(log, 'user', msg);
       showThinking(log);                              // 等待：呼吸点「正在思考」气泡
+      var bubble = null;                              // 第一块文字到达时创建，之前是等待气泡
       var fd = new FormData();
       fd.append('msg', msg);
-      fetch('/report/train/' + encodeURIComponent(qid), { method: 'POST', body: fd })
-        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-        .then(function (res) {
-          if (!res.ok) throw new Error((res.d && res.d.error) || '训练失败，请重试');
-          // 深度训练 AI 回复可能较长（拆方法+示范），逐字打出营造对话感。
-          appendBubble(log, 'assistant', res.d.reply, true);
-        })
-        .catch(function (err) {
-          alert(err && err.message ? err.message : '训练失败，请重试');
-        })
-        .then(function () {
-          hideThinking();   // 无论成/败都清掉「正在思考」气泡
-        });
+      ZT.streamSSE('/report/train/' + encodeURIComponent(qid) + '/stream', fd, {
+        onDelta: function (piece) {
+          if (!bubble) { hideThinking(); bubble = appendBubble(log, 'assistant', ''); }
+          bubble.textContent += piece;
+          log.scrollTop = log.scrollHeight;
+        },
+        onDone: function () {
+          hideThinking();
+          if (!bubble) appendBubble(log, 'assistant', '（这次没有收到回复，再发一次试试？）');
+        },
+        onError: function (err) {
+          hideThinking();
+          appendBubble(log, 'assistant', '⚠️ ' + (err || '训练失败，请重试'));
+        }
+      });
     });
   });
 
-  /* 满分示范回答按需生成：报告先出（省掉 6×200 字≈30 秒），点开哪题才请求哪题。
-     结果在会话里缓存，二次展开直接显示。 */
+  /* 满分示范回答按需生成：报告先出，点开哪题才请求哪题；结果在会话里缓存。
+     流式显示：第一块就是第一个字，不再等整段返回。 */
   var demos = document.querySelectorAll('.answer-demo[data-qid]');
   demos.forEach(function (box) {
     box.addEventListener('toggle', function () {
@@ -298,17 +284,19 @@
       body.innerHTML = '<span class="thinking-idle"><span class="pulse-dot"></span>' +
         '<span class="pulse-dot"></span><span class="pulse-dot"></span>' +
         '<span class="pulse-txt">正在写示范…</span></span>';
-      var fd = new FormData();
-      fetch('/report/answer/' + encodeURIComponent(qid), { method: 'POST', body: fd })
-        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-        .then(function (res) {
-          if (!res.ok) throw new Error((res.d && res.d.error) || '生成失败，请重试');
-          body.innerHTML = esc(res.d.answer).replace(/\n/g, '<br>');
-          box.setAttribute('data-loaded', '1');
-        })
-        .catch(function (err) {
-          body.innerHTML = esc((err && err.message) || '生成失败，请重试');
-        });
+      var acc = '';
+      ZT.streamSSE('/report/answer/' + encodeURIComponent(qid) + '/stream', new FormData(), {
+        onDelta: function (piece) {
+          acc += piece;
+          body.innerHTML = esc(acc).replace(/\n/g, '<br>');
+        },
+        onDone: function () {
+          if (acc) box.setAttribute('data-loaded', '1');
+        },
+        onError: function (err) {
+          body.innerHTML = esc('⚠️ ' + (err || '生成失败，请重试'));
+        }
+      });
     });
   });
 })();

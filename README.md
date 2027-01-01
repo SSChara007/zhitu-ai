@@ -99,8 +99,9 @@ Every module in that picture is the real one — line counts included.
 1. **Dependency injection instead of `from app import ...`.**
    Running `python app.py` makes the entry module `__main__`; a route that does `import app` executes `app.py` a second time as module `app`, creating two `_SESSIONS` dicts. The routes would write one and the context processor would read the other — the step bar would never show completed steps. `app.py` therefore builds `_APP_DEPS` and passes the same session store and lock into every `register(app, deps)`.
 
-2. **SSE streaming stayed on the backend; the front end was rolled back.**
-   `llm.chat_stream()` and the `/stream` endpoints are implemented and tested (first chunk around 3 s in local measurements), but the real-browser “switch state after the stream ends” behaviour did not work reliably. The shipped UI uses synchronous calls plus the staged “typewriter” progress panel. The endpoints are kept for a future fix; they are not the current interaction path.
+2. **SSE streaming is wired on the report page; interview answers stay synchronous.**
+   `llm.chat_stream()` now drives the report's model-answer and deep-training blocks (`/report/answer/<qid>/stream`, `/report/train/<qid>/stream`, consumed with `ZT.streamSSE`); the first chunk arrives in roughly 3-4 s instead of waiting for the whole answer. Neither flow switches page state, so the old "state switch after the stream ends" problem does not apply.
+   Interview answers still use the synchronous page: `/interview/answer_stream` only emits the follow-up as one block after a synchronous JSON decision, so streaming brings no per-token benefit and switching state would still need a full re-render.
 
 3. **Questions are a bank-first pipeline, not free generation.**
    A model asked to invent questions from scratch drifts toward “tell me about yourself”. The 12 stable skeletons in `knowledge_base/seed_interview_questions.json` own *what* is asked (category, focus, follow-up direction); the model only rewrites the wording for this resume and this JD. A validator then rejects blacklisted prompts, questions outside 8–80 characters, and duplicates; failed items get one retry, then fall back to the skeleton. Placeholders such as `{keywords}` are filled before display.
@@ -200,7 +201,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 102 files / 956 tests.**
+**Current baseline: 103 files / 966 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -307,7 +308,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 102 test files / 956 tests (no live model, no live network)
+tests/unit/           # 103 test files / 966 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
@@ -352,7 +353,7 @@ Provider latency varies. The same kind of call has been measured between roughly
 - [x] Trainer entry (`/train`), question-bank pipeline, rule-derived report actions, session-scoped cache
 - [x] Local interview review and score trail, both independently removable
 - [x] `web/` + `services/` + `store/` split with dependency injection
-- [ ] Re-wire front-end streaming after the end-of-stream state-switch fix
+- [x] Re-wire front-end streaming after the end-of-stream state-switch fix (2027-01-01: report page's model-answer and deep-training blocks now stream over SSE; interview answers stay synchronous, see HANDOFF 51)
 - [x] Demo GIF of the follow-up interaction (2027-01-01: docs/screenshots/followup.gif, 3 frames)
 - [x] First-run onboarding with a three-step “get a key” guide (2027-01-01: home three steps + `/example` sample readable without a key)
 - [x] Startup CJK-font self-check for PDF export (2027-01-01: when no CJK font is found the export pages tell you to use Word)

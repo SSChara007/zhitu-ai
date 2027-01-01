@@ -123,7 +123,9 @@
 <script>
 /* 逐题作答。首次回答与追问回答都会请 AI 判断是否继续追问，耗时在模型这一侧：
    点提交 → 气泡先显示「面试官正在输入…」→ 页面随后带着结果回来。
-   「跳过」「下一题」「够了」不调模型，保持原生提交（快且稳）。 */
+   「跳过」「下一题」「够了」不调模型，保持原生提交（快且稳）。
+   这里刻意不接 /interview/answer_stream：那个接口是「同步判定完再整块吐」，
+   没有逐字收益，切状态还得整页重渲染——同步页更稳（2027-01-01 决定）。 */
 (function () {
   var log = document.querySelector('.chat-log');
   if (log) log.scrollTop = log.scrollHeight;   // 追问多了以后，自动停在最新一条
@@ -137,22 +139,6 @@
       '<span class="pulse-dot"></span><span class="pulse-dot"></span><span class="pulse-dot"></span>' +
       '<span class="pulse-txt">面试官正在组织下一句（通常 3-8 秒）…</span></span></div>';
     log.appendChild(item);
-    log.scrollTop = log.scrollHeight;
-  }
-
-  /* 收到第一块文本时，把「正在输入」换成真实内容，之后一直往里追加。 */
-  function appendStream(piece) {
-    if (!log) return;
-    var bubble = log.querySelector('.typing-bubble .chat-bubble');
-    if (!bubble) return;
-    var txt = bubble.querySelector('.stream-text');
-    if (!txt) {
-      bubble.innerHTML = '';
-      txt = document.createElement('span');
-      txt.className = 'stream-text';
-      bubble.appendChild(txt);
-    }
-    txt.textContent += piece;
     log.scrollTop = log.scrollHeight;
   }
 

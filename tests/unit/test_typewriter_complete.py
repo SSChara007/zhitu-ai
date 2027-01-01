@@ -8,9 +8,12 @@
 先画后加，于是**奇数长度**的句子永远差最后一个字符——"…分析中…"这类提示
 正好是奇数，用户看到的就是少一个字。
 
-做法：把两个模板里的打字机函数原样抽出来，配一个同步假计时器写成临时 .js，
+做法：把 base.html 的打字机函数原样抽出来，配一个同步假计时器写成临时 .js，
 用 Node 跑一遍，断言任何长度最终都画完整句。
 （用临时文件而不是 node -e：多行脚本走参数容易被截断。）
+
+2027-01-01：报告页的「看示范 / 深度训练」改成真流式（SSE），假打字机 typeText 已删；
+那条用例改成静态检查「逐块都拼上」，其余不变。
 """
 import json
 import shutil
@@ -84,10 +87,17 @@ class TypewriterTest(unittest.TestCase):
             self.assertEqual(row["got"], row["want"], f"长度 {row['len']} 没打完：{row['got']!r}")
             self.assertTrue(row["done"], "回调必须触发，否则队列会卡住")
 
-    def test_report_bubble_typewriter_is_complete(self):
-        for row in self._run("report.html", "typeText"):
-            self.assertEqual(row["got"], row["want"], f"长度 {row['len']} 没打完")
-            self.assertTrue(row["done"])
+    def test_report_stream_appends_every_piece(self):
+        """报告页在 2027-01-01 改成真流式（SSE）：没有逐字切片了，逐块拼接天然完整。
+
+        以前这里有 typeText 的补字回归；现在拆掉假打字机，改锁「每一块都直接拼上」——
+        训练气泡拼到 textContent、示范拼进 acc 再渲染，两块都不能漏。
+        """
+        src = (TEMPLATES / "report.html").read_text(encoding="utf-8")
+        self.assertIn("bubble.textContent += piece;", src)
+        self.assertIn("acc += piece;", src)
+        self.assertNotIn("typeText", src)
+        self.assertNotIn("function typeText", src)
 
 
 class NoOldPatternTest(unittest.TestCase):

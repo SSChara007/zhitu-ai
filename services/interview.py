@@ -387,12 +387,14 @@ ANSWER_PROMPT = """你是面试辅导老师。针对给定的面试题和求职�
 """
 
 
-def generate_model_answer(question: dict, turns: list[dict] | None = None) -> str:
-    """按需生成某道题的示范回答（报告页点开时才调用）。失败抛 LLMError。"""
+def _model_answer_user_prompt(question: dict, turns: list[dict] | None = None) -> str:
+    """示范回答的 user 段：同步与流式共用，保证两种方式说的话完全一致。
+
+    题目为空时返回 ""，由调用方报错（不能给模型一个空题去编）。
+    """
     q = ((question or {}).get("q") or "").strip()
     if not q:
-        raise LLMError("题目为空，无法生成示范回答。", kind="error")
-
+        return ""
     parts = [f"面试题（{(question.get('category') or '通用')}）：{q}"]
     if turns:
         convo = "\n".join(
@@ -400,8 +402,29 @@ def generate_model_answer(question: dict, turns: list[dict] | None = None) -> st
             for t in turns
         )
         parts.append("求职者当时的回答：\n" + convo)
-    raw = chat(ANSWER_PROMPT, "\n\n".join(parts), max_tokens=700, temperature=0.5)
+    return "\n\n".join(parts)
+
+
+def generate_model_answer(question: dict, turns: list[dict] | None = None) -> str:
+    """按需生成某道题的示范回答（报告页点开时才调用）。失败抛 LLMError。"""
+    user = _model_answer_user_prompt(question, turns)
+    if not user:
+        raise LLMError("题目为空，无法生成示范回答。", kind="error")
+    raw = chat(ANSWER_PROMPT, user, max_tokens=700, temperature=0.5)
     return (raw or "").strip()
+
+
+def generate_model_answer_stream(question: dict, turns: list[dict] | None = None):
+    """流式版示范回答：边生成边 yield（给 SSE 用）。
+
+    2027-01-01：`web/report.py` 的 `/report/answer/<qid>/stream` 一直在 import 这个名字，
+    但它从来没被写进本模块——以前前端不用流式所以没暴露；这次接线时一调就 ImportError。
+    同步版保留（`/report/answer/<qid>` 仍在用），两边共用一个 user 段构造函数。
+    """
+    user = _model_answer_user_prompt(question, turns)
+    if not user:
+        raise LLMError("题目为空，无法生成示范回答。", kind="error")
+    yield from chat_stream(ANSWER_PROMPT, user, max_tokens=700, temperature=0.5)
 
 
 def evaluate_answers(
