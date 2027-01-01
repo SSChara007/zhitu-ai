@@ -228,7 +228,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-产物：`dist/职途AI.exe`，当前实测 **81,949,019 字节（约 78 MB）**，构建于 2027-01-01，带图标，`templates/ static/ examples/ knowledge_base/` 已打进包内。打包产物不入库，建议放在源码目录之外。
+产物：`dist/职途AI.exe`，当前实测 **81,949,252 字节（约 78 MB）**，构建于 2027-01-01，带图标，`templates/ static/ examples/ knowledge_base/` 已打进包内。打包产物不入库，建议放在源码目录之外。
 
 - exe 以 `--windowed` 运行；启动失败时用 `console=True` 重打看日志。
 - 首次打包约 3–8 分钟。
