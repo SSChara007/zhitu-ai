@@ -2100,3 +2100,24 @@ tr:hover td { background: rgba(255,255,255,.03); }
 .reco-choice { margin: 8px 0 0; font-size: 13px; color: var(--text); }
 .reco-platform { margin-top: 10px; }
 .reco-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+
+/* 手机小遗留（2027-01-01）：
+   1) /resume/result 的逐字段编辑表：手机上把「左标签 + 右输入」改成上下排（label 小字 + 整行输入框），
+      不再被全站 table 的 nowrap 挤成横向滚动、后面的输入框被切掉；
+   2) 顶栏：有「面试复盘」徽章时品牌名会被挤成两行；≤600px 让顶栏换行、品牌不拆词、标语独占一行；
+   3) 输入框 16px：iOS Safari 对 <16px 的输入框聚焦会自动放大页面，手机上统一 16px 避免这一跳。 */
+@media (max-width: 640px) {
+  .container table.edit-fields { display: block; width: 100%; overflow-x: visible; white-space: normal; }
+  .edit-fields, .edit-fields tbody { display: block; }
+  .edit-fields tr { display: block; margin: 0 0 10px; }
+  .edit-fields th { display: block; width: auto !important; padding: 2px 0 0; font-size: 12px; }
+  .edit-fields td { display: block; padding: 0; }
+  .edit-fields input[type="text"] { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 0; }
+  input[type="text"], textarea { font-size: 16px; }
+}
+@media (max-width: 600px) {
+  .topbar { flex-wrap: wrap; gap: 4px 10px; padding: 10px 16px; }
+  .topbar .brand { white-space: nowrap; font-size: 18px; }
+  .topbar .tagline { flex: 0 0 100%; order: 10; font-size: 12px; }
+  .topbar-link { margin-left: auto; font-size: 12px; padding: 4px 10px; }
+}

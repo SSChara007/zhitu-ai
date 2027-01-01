@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **104 个 unit 文件 / 976 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **105 个 unit 文件 / 981 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -415,6 +415,17 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_builtin_providers.py`（10 条）：默认值/展示文案/解析/防串 Key/保存/首页下拉；
       `test_custom_provider` 的首页提示断言跟着新文案改。
 
+53. **手机小遗留收尾（2027-01-01）：简历编辑表单 / 复盘页 / 诊断「判断依据」。**
+    - 390px iframe 实测：三页整页都不横向溢出；但 `/resume/result` 的 `.edit-fields` 表格
+      受全站 table 的 `white-space: nowrap` 影响，教育/实习/项目里的第 2、3 个输入框被挤到屏外（要横滑才看得到）。
+    - `@media (max-width: 640px)`：`.edit-fields` 改「label 小字在上、整行输入框在下」，
+      每个输入框 `display:block; width:100%`；`input[type=text], textarea` 统一 16px
+      （iOS Safari 对 <16px 输入框聚焦会自动放大页面）。
+    - `@media (max-width: 600px)`：顶栏 `flex-wrap`；`.brand` 不拆词（以前有『面试复盘』徽章时
+      「职途 AI」会被挤成两行）；`.tagline` 独占一行（order:10, flex-basis 100%）。
+    - 截图：`shots_20270101/mobile_resume_edit.png`、`mobile_history.png`、`mobile_basis.png`（390 宽裁剪）。
+    - 测试：`tests/unit/test_mobile_leftovers.py`（5 条：三条 CSS 规则 + 简历编辑页全字段渲染 + 复盘页渲染）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -499,7 +510,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        104 个测试文件 / 976 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        105 个测试文件 / 981 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续
