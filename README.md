@@ -235,7 +235,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-Output: `dist/职途AI.exe` — currently **81,977,518 bytes (≈78 MB)**, built 2027-01-01, with the icon and templates/static/examples/knowledge-base embedded. Build artifacts are not committed; keep them outside the source tree.
+Output: `dist/职途AI.exe` — currently **81,985,954 bytes (≈78 MB)**, built 2027-01-01, with the icon and templates/static/examples/knowledge-base embedded. Build artifacts are not committed; keep them outside the source tree.
 
 - The exe runs `--windowed`; if it fails to start, rebuild with `console=True` to capture logs.
 - The first build takes roughly 3–8 minutes.
