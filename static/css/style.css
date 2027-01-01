@@ -1314,7 +1314,8 @@ p a, .hint a { text-decoration: underline; text-decoration-color: rgba(34, 211, 
 .report-summary { color: var(--text); line-height: 1.7; margin: 6px 0 0; }
 
 /* 逐题点评：卡片网格（2 列）。每题一张卡，内含示例与深度训练 */
-.qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; margin: 14px 0; }
+.qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; margin: 14px 0;
+  /* 每张卡按自己的内容长：展开一张时，旁边没展开的不能被拉成同样高 */ align-items: start; }
 .qa-card {
   background: rgba(11,16,38,.45); border: 1px solid var(--border); border-radius: 14px;
   padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 10px;
@@ -1331,6 +1332,9 @@ p a, .hint a { text-decoration: underline; text-decoration-color: rgba(34, 211, 
 .qa-turns { margin: 0; }
 .qa-turns > summary { cursor: pointer; font-size: 13px; color: var(--text-muted); padding: 2px 0; }
 .qa-turns-body { padding: 8px 0 4px; max-height: 46vh; overflow-y: auto; }
+/* 追问过程展开时，这张卡横跨整行（气泡不至于挤在 300 多像素里）；收起就回到原来的格子 */
+.qa-card:has(.qa-turns[open]) { grid-column: 1 / -1; }
+.qa-card:has(.qa-turns[open]) .qa-turns-body { max-height: 55vh; }
 .qa-card-train { border-radius: 10px; }
 .qa-card-train .train-log { padding: 10px 12px; max-height: 30vh; }
 .qa-card-train .train-form { padding: 8px 12px 10px; }

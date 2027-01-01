@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **98 个 unit 文件 / 915 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **98 个 unit 文件 / 916 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -314,6 +314,10 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - `style.css` 加 `.qa-turns` 样式。测试：`tests/unit/test_report_threads.py`（2 条）。
     - 注意：报告首屏的「展开完整报告」本来就默认收起，T3 的内容在折叠区里；快照要把
       `<details class="report-more" id="reportMore">` 与 `.qa-turns` 都加 `open` 才看得到。
+    - 2027-01-01 修布局（作者反馈：展开后旁边那张没展开的卡被拉长、展开的这张挤在 340px 里）：
+      `.qa-grid` 加 `align-items: start`（网格行不再把卡片拉成同高）；
+      `.qa-card:has(.qa-turns[open]) { grid-column: 1 / -1; }`（展开追问过程时这张卡横跨整行）；
+      展开时 `.qa-turns-body` 的 max-height 46vh → 55vh。测试加了 CSS 断言。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
@@ -399,7 +403,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        98 个测试文件 / 915 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        98 个测试文件 / 916 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

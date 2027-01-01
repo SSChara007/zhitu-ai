@@ -87,6 +87,18 @@ class ReportThreadPageTest(unittest.TestCase):
         self.assertIn("我提议发海报到学院群，报名从 60 涨到 140", html)
         self.assertEqual(html.count("这题的追问过程"), 1, "没被追问的 q2 不该出现这个块")
 
+    def test_expanded_card_layout_css(self):
+        """展开追问卡时：旁边没展开的卡不再被拉高、展开的那张横跨整行（不挤在 340px 里）。"""
+        from pathlib import Path
+
+        css = (Path(__file__).resolve().parents[2] / "static" / "css" / "style.css").read_text(encoding="utf-8")
+        self.assertIn(
+            ".qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; margin: 14px 0;\n"
+            "  /* 每张卡按自己的内容长：展开一张时，旁边没展开的不能被拉成同样高 */ align-items: start; }",
+            css,
+        )
+        self.assertIn(".qa-card:has(.qa-turns[open]) { grid-column: 1 / -1; }", css)
+
 
 if __name__ == "__main__":
     unittest.main()
