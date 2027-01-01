@@ -92,7 +92,7 @@ graph TD
 | 文件 | 行数 | 职责 |
 |---|---:|---|
 | `app.py` | 467 | Flask 实例、`_APP_DEPS` 装配、内存会话与锁、模板全局变量、端口自检；不写路由业务 |
-| `config.py` | 248 | 版本号、服务商解析（硅基流动 / DeepSeek 官网）、超时与 TTL、`resource_path()`、本机 Key 读写 |
+| `config.py` | 522 | 版本号、服务商解析（硅基流动 / DeepSeek 官网 / 智谱 / Kimi / 通义 / 自定义）、超时与 TTL、`resource_path()`、本机 Key 读写 |
 | `llm.py` | 315 | OpenAI 兼容客户端；超时 / 重试 / 错误归一化 / JSON 兜底；同步与流式调用；用户数据唯一出站层 |
 | `thinking.py` | 225 | 异步任务状态机、阶段推进、看门狗（`MAX_TASK_SECONDS = 300`）、过期清理 |
 | `resume_parser.py` | 157 | PDF / DOCX / TXT 字节 → 文本 → 清洗；体积与长度上限；不写临时文件 |
@@ -240,4 +240,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（103 个文件 / 966 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（104 个文件 / 976 条，全部离线）。

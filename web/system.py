@@ -232,6 +232,7 @@ def register(app, deps=None):
         """
         key = request.form.get("api_key", "").strip()
         provider = (request.form.get("provider") or "").strip().lower()
+        guessed = not provider   # 首页只给一个输入框时会走到"按 Key 形状猜"这一步
         base_url = (request.form.get("base_url") or "").strip()
         model = (request.form.get("model") or "").strip()
         if not key:
@@ -303,8 +304,16 @@ def register(app, deps=None):
                     "index",
                     category="error",
                 )
+            # 没显式选过平台（首页只给一个输入框）：猜错平台是 401 的常见原因，
+            # 告诉用户去哪改——否则他们只会以为 Key 坏了。
+            pick_hint = (
+                ""
+                if not guessed
+                else "如果是智谱 GLM / Kimi / 通义千问 等其它平台的 Key，"
+                "回到首页点「换平台」选对平台再试。"
+            )
             return _flash_redirect(
-                "这个 Key 没通过验证，没有保存：" + message, "index", category="error"
+                "这个 Key 没通过验证，没有保存：" + message + pick_hint, "index", category="error"
             )
         # 网络/超时这类不确定的失败：Key 留着，但说清"能不能用还不确定"。
         if provider == "custom":

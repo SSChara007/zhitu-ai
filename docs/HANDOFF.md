@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **103 个 unit 文件 / 966 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **104 个 unit 文件 / 976 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -400,6 +400,21 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_report_stream.py`（10 条）；`test_typewriter_complete.py` 的报告页用例改成
       静态检查「逐块都拼上」（typeText 已删）；共 103 文件 / 966 条。
 
+52. **更多可切换的模型服务商（2027-01-01）：智谱 GLM / Kimi / 通义千问 变内置。**
+    - `config.PROVIDER_DEFAULTS` 加 `zhipu`（open.bigmodel.cn/api/paas/v4 · glm-4-flash）、
+      `moonshot`（api.moonshot.cn/v1 · moonshot-v1-8k）、`dashscope`（dashscope.aliyuncs.com/compatible-mode/v1 · qwen-plus）；
+      模型名与 `CUSTOM_PRESETS` 保持一致（预设仍保留 6 个：Kimi/智谱/通义 可以继续给自定义端点/代理用）。
+    - `_PROVIDER_DISPLAY` 补三家（名称 / 控制台 / 申请提示）；`app.py` 的 `provider_options`、`provider_choices` 带上三家
+      （首页「去 X 或 Y 注册」会列出 5 家；设置页下拉 5 内置 + 其它平台）。
+    - `resolve_provider` 对新内置加了护栏：**只认「明确存给这一家的 Key」**（或旧配置没有 provider 字段时那把），
+      绝不把硅基流动/DeepSeek 的 Key 发到智谱/Kimi/通义（会 401，还可能泄露密钥）。
+    - 首页文案：不再说「不用选平台、会自动识别哪家」（自动识别只认 DeepSeek 的 hex Key）；改成
+      「DeepSeek / 硅基流动的 Key 会自动识别；其它平台在「换平台」里选」。`api_key` 保存时若 Key 是猜的平台且 401，
+      提示里多一句「如果是智谱 / Kimi / 通义 的 Key，回首页点『换平台』选对平台再试」。
+    - 余额查询仍只覆盖 DeepSeek 官网 / 硅基流动（其它服务商首页不显示余额；`services/balance` 按 base_url 主机名判断）。
+    - 测试：`tests/unit/test_builtin_providers.py`（10 条）：默认值/展示文案/解析/防串 Key/保存/首页下拉；
+      `test_custom_provider` 的首页提示断言跟着新文案改。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -484,7 +499,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        103 个测试文件 / 966 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        104 个测试文件 / 976 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

@@ -273,8 +273,8 @@ class TestIndexSetupUi(PageCase):
 
     def test_default_hint_points_to_setup_page(self):
         html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("不用选平台，粘进去会自动识别", html)
-        self.assertIn("用其它平台（Kimi / 智谱 / 通义 …）", html)
+        self.assertIn("DeepSeek / 硅基流动的 Key 会自动识别", html)
+        self.assertIn("智谱 GLM / Kimi / 通义千问", html)
         self.assertIn("/?setup=1", html)
 
 

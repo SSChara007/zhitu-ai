@@ -131,6 +131,10 @@ Every module in that picture is the real one — line counts included.
 - An API key for one supported provider:
   - **SiliconFlow** (default; free tier available): [cloud.siliconflow.cn](https://cloud.siliconflow.cn/)
   - **DeepSeek official**: [platform.deepseek.com](https://platform.deepseek.com/api_keys)
+  - **Zhipu GLM**: [open.bigmodel.cn](https://open.bigmodel.cn/usercenter/apikeys)
+  - **Kimi (Moonshot)**: [platform.moonshot.cn](https://platform.moonshot.cn/console/api-keys)
+  - **Qwen (Alibaba Cloud Bailian)**: [bailian.console.aliyun.com](https://bailian.console.aliyun.com/?apiKey=1)
+  - Any other OpenAI-compatible platform: choose "Other platform" in the home page setup and fill in the endpoint and model
 
 ### Install and run
 
@@ -182,7 +186,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 |---|---|---|
 | `SILICONFLOW_API_KEY` | *(empty)* | Key for the OpenAI-compatible endpoint. If unset, read from the local config file. |
 | `DEEPSEEK_API_KEY` | *(empty)* | DeepSeek official key. Used when the provider resolves to `deepseek`. |
-| `ZHITU_PROVIDER` | inferred | `siliconflow` or `deepseek`. If unset, a machine with only `DEEPSEEK_API_KEY` resolves to DeepSeek; otherwise SiliconFlow. |
+| `ZHITU_PROVIDER` | inferred | `siliconflow` / `deepseek` / `zhipu` / `moonshot` / `dashscope` / `custom`. If unset, a machine with only `DEEPSEEK_API_KEY` resolves to DeepSeek; otherwise SiliconFlow. |
 | `SILICONFLOW_BASE_URL` | provider default | Override the endpoint (also the way to point at a self-hosted OpenAI-compatible server). |
 | `SILICONFLOW_MODEL` | provider default | Model name. SiliconFlow defaults to `deepseek-ai/DeepSeek-V3`; DeepSeek official defaults to `deepseek-flash`. |
 | `SESSION_TTL_SECONDS` | `1800` | In-memory session lifetime. |
@@ -201,7 +205,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 103 files / 966 tests.**
+**Current baseline: 104 files / 976 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -308,7 +312,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 103 test files / 966 tests (no live model, no live network)
+tests/unit/           # 104 test files / 976 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
@@ -358,7 +362,7 @@ Provider latency varies. The same kind of call has been measured between roughly
 - [x] First-run onboarding with a three-step “get a key” guide (2027-01-01: home three steps + `/example` sample readable without a key)
 - [x] Startup CJK-font self-check for PDF export (2027-01-01: when no CJK font is found the export pages tell you to use Word)
 - [x] Mobile-friendly interview rehearsal view (2027-01-01: usable at 390/360px; browser, not a native app)
-- [ ] Additional drop-in LLM providers
+- [x] Additional drop-in LLM providers (2027-01-01: Zhipu GLM / Kimi / Qwen are now built-in choices; custom endpoints still available)
 
 ---
 

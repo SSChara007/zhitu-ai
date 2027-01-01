@@ -316,18 +316,24 @@ def inject_globals():
         # 而不是让用户下载到一份中文显示不出来 / 被省略的 PDF。
         "pdf_font_ok": _export_font_status()["ok"],
         "pdf_font_hint": _export_pdf_hint(),
-        # 表单要能选服务商（Key 是哪家申请的），所以同时给两家展示信息；
+        # 表单要能选服务商（Key 是哪家申请的），所以把内置几家的展示信息都给到页面；
         # 当前生效那家由 provider.key 决定默认选中项。
         "provider_options": [
             config.provider_info("siliconflow"),
             config.provider_info("deepseek"),
+            config.provider_info("zhipu"),
+            config.provider_info("moonshot"),
+            config.provider_info("dashscope"),
         ],
-        # 设置页下拉：两家内置 + 任意 OpenAI 兼容平台。与 provider_options
+        # 设置页下拉：内置几家 + 任意 OpenAI 兼容平台。与 provider_options
         # 分开是因为首页引导卡片只该推荐有统一控制台的内置服务商；
         # custom 的 console_url 为空，混进去会渲染出空链接。
         "provider_choices": [
             config.provider_info("siliconflow"),
             config.provider_info("deepseek"),
+            config.provider_info("zhipu"),
+            config.provider_info("moonshot"),
+            config.provider_info("dashscope"),
             config.provider_info("custom"),
         ],
         # 预设只给界面「一键填地址/模型」用，不落盘；见 config.CUSTOM_PRESETS。

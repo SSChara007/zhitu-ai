@@ -174,9 +174,12 @@ def clear_api_key() -> bool:
 
 
 # ---------- 服务商配置 ----------
-# 三种接法都支持（都是 OpenAI 兼容接口）：
+# 内置服务商（都是 OpenAI 兼容接口，切换只需选平台 / 环境变量 ZHITU_PROVIDER）：
 #   siliconflow —— 硅基流动（默认；免费额度好拿）
 #   deepseek    —— DeepSeek 官网（api.deepseek.com）
+#   zhipu       —— 智谱 GLM（open.bigmodel.cn）
+#   moonshot    —— Kimi / 月之暗面（api.moonshot.cn）
+#   dashscope   —— 通义千问（阿里云百炼）
 #   custom      —— 任意 OpenAI 兼容平台（地址/模型由用户提供，见 CUSTOM_PRESETS）
 # 选择顺序：环境变量 / 本机 config.json 里的 provider → 再看有没有 DEEPSEEK_API_KEY
 # 没写 provider 但只有 DEEPSEEK_API_KEY 时，按 deepseek 走（用户装了官网 Key 就该用官网）。
@@ -190,6 +193,20 @@ PROVIDER_DEFAULTS = {
         "base_url": "https://api.deepseek.com/v1",
         # flash 是非推理模型，实测单步 5-10s；v4-pro 更强但更慢，交互流程不要用。
         "model": "deepseek-flash",
+    },
+    # 2027-01-01 新增三家内置（此前只是 custom 的一键预设）：学生换一家用不心疼、
+    # 不用记 URL/模型名。模型名沿用 CUSTOM_PRESETS 里那组，避免两处说法不一致。
+    "zhipu": {
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
+        "model": "glm-4-flash",
+    },
+    "moonshot": {
+        "base_url": "https://api.moonshot.cn/v1",
+        "model": "moonshot-v1-8k",
+    },
+    "dashscope": {
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "model": "qwen-plus",
     },
     # 任意 OpenAI 兼容平台。地址/模型没有默认值，必须由用户在设置页填写：
     # Key 都是 sk- 开头，无法从字符串判断属于哪家；而"把 Key 依次发给多家
@@ -261,25 +278,32 @@ def resolve_provider(env: dict, cfg: dict) -> dict:
 
     # 优先级：界面上明确保存过的 Key > 环境变量。
     # 以前是环境变量优先，导致「在网页里换了 Key 却没生效」——用户看不到任何说法。
+    cfg_provider = (cfg.get("provider") or "").strip().lower()
     ui_saved = cfg_key and str(cfg.get("api_key_source") or "") == "ui"
-    if ui_saved:
-        # 用户在界面上明确填的 Key：这是最新意图，压过环境变量。
+    if ui_saved and cfg_provider == provider:
+        # 用户在界面上明确填的 Key（且就是存给这一家的）：这是最新意图，压过环境变量。
         key = cfg_key
     elif provider == "custom":
         # 自定义平台没有自己的环境变量，只认配置里和它一起保存的 Key。
         # 绝不能回落到 SILICONFLOW_API_KEY / DEEPSEEK_API_KEY：那两个是内置
         # 服务商的凭据，套到这个端点等于把 A 家的 Key 发给 B 家。
         key = cfg_key
-    elif sf_env:
-        key = sf_env
-    elif provider == "deepseek":
-        # 老配置：环境变量优先；没有环境变量才用配置里那把（可能是遗留的，历史行为）
-        key = ds_key or cfg_key
+    elif provider == "siliconflow" or provider == "deepseek":
+        # 两家历史内置：环境变量优先，保持旧行为。
+        if sf_env:
+            key = sf_env
+        elif provider == "deepseek":
+            # 老配置：环境变量优先；没有环境变量才用配置里那把（可能是遗留的，历史行为）
+            key = ds_key or cfg_key
+        else:
+            key = cfg_key or ds_key
     else:
-        key = cfg_key or ds_key
+        # 2027-01-01 新增内置（zhipu / moonshot / dashscope）：没有历史环境变量，
+        # 只认「明确存给这一家的 Key」（或旧配置没有 provider 字段时那把）。
+        # 绝不能把另一家的 Key 发过去——会 401，还可能把用户的密钥泄露给第三方。
+        key = cfg_key if cfg_provider in ("", provider) else ""
 
     defaults = PROVIDER_DEFAULTS[provider]
-    cfg_provider = (cfg.get("provider") or "").strip().lower()
     cfg_base_raw = (cfg.get("base_url") or "").strip()
     cfg_model_raw = (cfg.get("model") or "").strip()
 
@@ -345,6 +369,26 @@ _PROVIDER_DISPLAY = {
         "name": "硅基流动",
         "console_url": "https://cloud.siliconflow.cn/account/ak",
         "signup_hint": "登录后在「API 密钥」里新建一个",
+    },
+    # 2027-01-01 新增三家内置：控制台地址是申请 Key 的地方，文案必须对得上，
+    # 否则用户照着卡片去别处申请（填进去必然 401）。自定义端点仍走 custom。
+    "zhipu": {
+        "key": "zhipu",
+        "name": "智谱 GLM",
+        "console_url": "https://open.bigmodel.cn/usercenter/apikeys",
+        "signup_hint": "登录后在「API 密钥」里新建一个",
+    },
+    "moonshot": {
+        "key": "moonshot",
+        "name": "Kimi（月之暗面）",
+        "console_url": "https://platform.moonshot.cn/console/api-keys",
+        "signup_hint": "登录后在「API Key 管理」里新建一个",
+    },
+    "dashscope": {
+        "key": "dashscope",
+        "name": "通义千问",
+        "console_url": "https://bailian.console.aliyun.com/?apiKey=1",
+        "signup_hint": "登录阿里云百炼，在「API-KEY」页面创建",
     },
     "custom": {
         "key": "custom",
@@ -469,7 +513,8 @@ def check_api_key() -> tuple[bool, str]:
         # 第一反应是"我要点哪里"，不是"这家服务商的注册流程是什么"。
         hint = (
             "还没有配置 AI 服务，所以这一步做不了。\n"
-            f"回到首页粘贴一把 API Key 就能用（DeepSeek 官网、硅基流动都行，自动识别）。\n"
+            "回到首页粘贴一把 API Key 就能用（DeepSeek 官网、硅基流动会自动识别；"
+            "智谱 GLM / Kimi / 通义千问 在首页下方「换平台」里选一下）。\n"
             f"没有 Key 的话，{info['name']} 可以免费申请：{info['console_url']}\n"
             "想先看看效果：打开「示例体验」页（/example），不用 Key。"
         )

@@ -60,7 +60,7 @@
         {% for p in provider_options %}<a href="{{ p.console_url }}" target="_blank" rel="noopener">{{ p.name }}</a>{% if not loop.last %} 或 {% endif %}{% endfor %}
         注册 / 登录，在控制台里创建一把 API Key（按量付费，新号常送额度；约 2 分钟）。</li>
       <li>复制那串 <code>sk-</code> 开头的字符。</li>
-      <li>粘贴到下面，点「开始使用」——不用选平台，会自动识别是哪家。</li>
+      <li>粘贴到下面，点「开始使用」—— DeepSeek / 硅基流动的 Key 会自动识别；其它平台（智谱 GLM / Kimi / 通义千问…）在下面「换平台」里选一下。</li>
     </ol>
 
     {# 默认路径（没 Key 的首屏）：只有这一个输入框。#}
@@ -74,7 +74,7 @@
     </form>
 
     <p class="hint" style="margin:10px 0 0;font-size:.9em">
-      不用选平台，粘进去会自动识别；用其它平台（Kimi / 智谱 / 通义 …）<a href="{{ url_for('index', setup=1) }}">点这里</a>
+      DeepSeek / 硅基流动的 Key 会自动识别；用其它平台（智谱 GLM / Kimi / 通义千问 …）<a href="{{ url_for('index', setup=1) }}">点这里</a>
     </p>
 
     <p class="firstrun-sample">

@@ -124,6 +124,10 @@ graph TD
 - 以下任一服务商的 API Key：
   - **硅基流动**（默认；有免费额度）：[cloud.siliconflow.cn](https://cloud.siliconflow.cn/)
   - **DeepSeek 官网**：[platform.deepseek.com](https://platform.deepseek.com/api_keys)
+  - **智谱 GLM**：[open.bigmodel.cn](https://open.bigmodel.cn/usercenter/apikeys)
+  - **Kimi（月之暗面）**：[platform.moonshot.cn](https://platform.moonshot.cn/console/api-keys)
+  - **通义千问（阿里云百炼）**：[bailian.console.aliyun.com](https://bailian.console.aliyun.com/?apiKey=1)
+  - 其它任意 OpenAI 兼容平台：首页「换平台」里选「其它平台」，自己填地址与模型名
 
 ### 安装与启动
 
@@ -175,7 +179,7 @@ python app.py
 |---|---|---|
 | `SILICONFLOW_API_KEY` | 空 | OpenAI 兼容接口的 Key；未设置时读本机配置文件。 |
 | `DEEPSEEK_API_KEY` | 空 | DeepSeek 官网 Key；服务商解析为 `deepseek` 时使用。 |
-| `ZHITU_PROVIDER` | 自动推断 | `siliconflow` 或 `deepseek`。未设置时，只有 `DEEPSEEK_API_KEY` 的机器走 DeepSeek，否则走硅基流动。 |
+| `ZHITU_PROVIDER` | 自动推断 | `siliconflow` / `deepseek` / `zhipu` / `moonshot` / `dashscope` / `custom`。未设置时，只有 `DEEPSEEK_API_KEY` 的机器走 DeepSeek，否则走硅基流动。 |
 | `SILICONFLOW_BASE_URL` | 服务商默认 | 覆盖接口地址；也可指向自建 OpenAI 兼容端点。 |
 | `SILICONFLOW_MODEL` | 服务商默认 | 模型名。硅基流动默认 `deepseek-ai/DeepSeek-V3`，DeepSeek 官网默认 `deepseek-flash`。 |
 | `SESSION_TTL_SECONDS` | `1800` | 内存会话过期时间。 |
@@ -194,7 +198,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：103 个文件 / 966 条用例。**
+**当前基线：104 个文件 / 976 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -313,7 +317,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 103 个测试文件 / 966 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 104 个测试文件 / 976 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
@@ -369,7 +373,7 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 - [x] 首次运行“三步拿到 Key”引导（2027-01-01：首页三步 + 不用 Key 的 `/example` 示例体验）
 - [x] 启动时中文字体自检，导出页给白话提示（2027-01-01：缺字体时下载按钮上方提示改用 Word）
 - [x] 移动端面试练习视图（2027-01-01：390/360 宽度下可答完一轮；浏览器打开即可，不是原生 App）
-- [ ] 更多可切换的模型服务商
+- [x] 更多可切换的模型服务商（2027-01-01：智谱 GLM / Kimi / 通义千问 变成内置可选；仍保留自定义平台）
 
 ---
 
