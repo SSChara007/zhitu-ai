@@ -130,7 +130,7 @@ graph TD
 | `services/optimize.py` | 35 | 一键改写关键段落（不缓存） |
 | `services/build_resume.py` | 49 | 问卷式问答 → 规范文本简历 |
 | `services/extract.py` | 114 | 简历纯文本 → 结构化 JSON |
-| `services/export.py` | 193 | 优化稿 / 评估报告 → DOCX / PDF；只读会话，不调模型 |
+| `services/export.py` | 324 | 优化稿 / 评估报告 → DOCX / PDF；只读会话，不调模型；中文字体探测 `cjk_font_status()`（缺字体时导出页提示改用 Word） |
 | `services/cache_util.py` | 106 | 会话级 LLM 缓存：判定型 action、sha256 键、单会话 32 条、`drop_sid()` |
 | `services/session_keys.py` | 79 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
 | `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
@@ -240,4 +240,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（100 个文件 / 945 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（101 个文件 / 952 条，全部离线）。

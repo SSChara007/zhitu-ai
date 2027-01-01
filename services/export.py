@@ -29,35 +29,65 @@ def _clean_text(text: str) -> str:
 
 # ---------- 中文字体解析（reportlab PDF 必需；找不到就回退，中文可能乱码但不会崩） ----------
 _font_name = None
+_font_status = None
+
+# 缺字体时导出页/启动日志里用的白话提示（导出 PDF 之前就告诉用户，别等拿到方块才知道）。
+PDF_FONT_MISSING_HINT = (
+    "这台电脑没有找到中文字体：导出的 PDF 里中文会显示不出来。"
+    "建议先点「下载 Word」（.docx 最稳）；想导出 PDF，请先安装中文字体（如宋体或微软雅黑）后重启程序再试。"
+)
+
+
+def _font_candidates():
+    """(显示名, 路径)：Windows / Linux 常见中文字体 + macOS 系统字体。"""
+    win = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts")
+    return [
+        ("宋体", os.path.join(win, "simsun.ttc")),
+        ("微软雅黑", os.path.join(win, "msyh.ttc")),
+        ("微软雅黑", os.path.join(win, "msyh.ttf")),
+        ("Droid Sans Fallback", "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"),
+        ("Noto Sans CJK", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+        ("文泉驿正黑", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
+        ("苹方", "/System/Library/Fonts/PingFang.ttc"),
+        ("华文黑体", "/System/Library/Fonts/STHeiti Light.ttc"),
+    ]
+
+
+def cjk_font_status(force: bool = False) -> dict:
+    """探测本机有没有能给 PDF 画中文的字体（结果缓存，force=True 重新探测）。
+
+    返回 {"ok": bool, "label": 字体显示名或空, "path": 路径或空}。
+    启动时调用一次（app.py），导出页渲染时也用它的 ok 决定要不要给白话提示。
+    """
+    global _font_name, _font_status
+    if _font_status is not None and not force:
+        return _font_status
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    for label, path in _font_candidates():
+        try:
+            if not os.path.exists(path):
+                continue
+            name = "ZT" + os.path.basename(path).split(".")[0]
+            if _font_name != name:
+                pdfmetrics.registerFont(TTFont(name, path))
+            _font_name = name
+            _font_status = {"ok": True, "label": label, "path": path}
+            return _font_status
+        except Exception:
+            continue
+    _font_status = {"ok": False, "label": "", "path": ""}
+    return _font_status
 
 
 def _register_cjk_font():
     """注册一个系统中文字体到 reportlab，供 PDF 输出使用。返回 (fontName, success)。"""
     global _font_name
-    if _font_name:
+    status = cjk_font_status()
+    if status["ok"] and _font_name:
         return _font_name, True
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-
-    # 常见中文字体路径（Windows / 常见 Linux Dist）
-    candidates = [
-        os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "simsun.ttc"),
-        os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "msyh.ttc"),
-        os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "msyh.ttf"),
-        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    ]
-    for path in candidates:
-        base = os.path.basename(path)
-        try:
-            if os.path.exists(path):
-                name = "ZT" + base.split(".")[0]
-                pdfmetrics.registerFont(TTFont(name, path))
-                _font_name = name
-                return name, True
-        except Exception:
-            continue
-    # 全无则回退默认字体（中文会以方框/乱码呈现，但至少不抛错）
+    # 全无则回退默认字体（中文会以方框/乱码呈现，但至少不抛错）；导出页另有提示。
     _font_name = "Helvetica"
     return _font_name, False
 

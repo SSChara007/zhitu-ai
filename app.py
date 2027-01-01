@@ -225,6 +225,20 @@ def _daily_tips_rotated() -> list:
     return items
 
 
+def _export_font_status():
+    """PDF 导出用的中文字体探测结果（缓存；启动时已探测过一次）。"""
+    from services import export
+
+    return export.cjk_font_status()
+
+
+def _export_pdf_hint():
+    """缺中文字体时导出页上的白话提示（字体齐全时不会显示）。"""
+    from services import export
+
+    return export.PDF_FONT_MISSING_HINT
+
+
 @app.context_processor
 def inject_globals():
     """注入全局模板变量：合规警示 + 顶部步骤条状态（供 steps_bar 宏回溯跳转用）。"""
@@ -298,6 +312,10 @@ def inject_globals():
         # 服务商展示信息（名称/控制台地址/申请提示）：首页「没 Key」引导卡片用，
         # 跟着当前服务商走，避免写死某一家把用户引到错误的地方申请 Key。
         "provider": config.provider_info(),
+        # PDF 导出前的中文字体自检（2027-01-01）：缺字体时导出页先给白话提示，
+        # 而不是让用户下载到一份中文显示不出来 / 被省略的 PDF。
+        "pdf_font_ok": _export_font_status()["ok"],
+        "pdf_font_hint": _export_pdf_hint(),
         # 表单要能选服务商（Key 是哪家申请的），所以同时给两家展示信息；
         # 当前生效那家由 provider.key 决定默认选中项。
         "provider_options": [
@@ -683,6 +701,12 @@ if __name__ == "__main__":
             f"已自动改用端口 {port} 启动。\n\n"
             "为避免误连旧缓存，建议：关闭之前打开的所有职途AI窗口，再重新双击启动。",
         )
+
+    # 启动自检：PDF 导出用的中文字体。缺了当场在控制台说一句，导出页（读同一份结果）
+    # 也会在「下载 PDF」旁边提示改用 Word——别让用户下载到一份中文全看不到的 PDF。
+    _font_status = _export_font_status()
+    if not _font_status["ok"]:
+        print("[字体] 没有找到中文字体：导出 PDF 里的中文会显示不出来；导出页会提示改用 Word。", flush=True)
 
     # 开发者端提示：只在门控真的打开时打印，避免普通用户误以为进了开发模式。
     # 打包 exe 是 --windowed（无控制台），这行看不到；因此 /__dev 页面顶部还有

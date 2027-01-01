@@ -48,6 +48,9 @@
   <div class="card" style="margin-top:var(--space-3)">
     <h3>🎉 五步都走完了，把成果带走</h3>
     <p class="hint">投简历时通常要附上改好的简历；面试前可以再过一遍评估报告。</p>
+    {% if not pdf_font_ok %}
+    <div class="notice-inline">⚠️ {{ pdf_font_hint }}</div>
+    {% endif %}
     <div class="btn-group">
       <a href="{{ url_for('resume_download_docx') }}" class="btn success">⬇️ 下载改好的简历（Word）</a>
       <a href="{{ url_for('resume_download_pdf') }}" class="btn">⬇️ 下载改好的简历（PDF）</a>

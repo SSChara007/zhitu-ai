@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **100 个 unit 文件 / 945 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **101 个 unit 文件 / 952 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -361,6 +361,17 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 下游 `/jd/match` 及之后（匹配/面试/优化）零改动：JD 还是同一个文本框提交。
     - 测试：`tests/unit/test_job_reco.py`（24 条）：推荐/典型要求解析与失败路径、平台链接、失效表、/jd 路由渲染。
 
+49. **启动时中文字体自检（2027-01-01）：缺字体时导出页先说人话。**
+    - `services/export.py`：新增 `cjk_font_status(force=False)` → `{ok, label, path}`（结果缓存）；
+      候选字体补上 macOS（PingFang / STHeiti）和 Linux 文泉驿；`_register_cjk_font()` 改用它，
+      全无时回退 Helvetica（与旧行为一致）；新增 `PDF_FONT_MISSING_HINT` 白话文案（建议改用 Word）。
+    - `app.py`：启动时（`__main__`）调用一次自检，缺字体打印一行 `[字体] ...`；
+      context processor 注入 `pdf_font_ok` / `pdf_font_hint`。
+    - 模板 `optimized.html` / `report.html` / `progress.html`：`{% if not pdf_font_ok %}` 在下载按钮上方
+      显示提示；字体正常时不显示。
+    - 测试：`tests/unit/test_pdf_font_notice.py`（7 条）：探测/缓存/回退 Helvetica、候选覆盖三平台、
+      三页缺字体有提示 / 字体正常无提示、模板含变量。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -445,7 +456,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        100 个测试文件 / 945 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        101 个测试文件 / 952 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

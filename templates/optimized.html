@@ -13,6 +13,10 @@
 
   <div class="resume-text">{{ optimized }}</div>
 
+  {% if not pdf_font_ok %}
+  <div class="notice-inline">⚠️ {{ pdf_font_hint }}</div>
+  {% endif %}
+
   <div class="btn-group">
     <a href="{{ url_for('resume_download') }}" class="btn success">⬇️ 下载 txt</a>
     <a href="{{ url_for('resume_download_docx') }}" class="btn">⬇️ 下载 Word</a>

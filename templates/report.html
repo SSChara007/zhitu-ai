@@ -52,6 +52,10 @@
   {# 这三个是"看完报告要走哪"的出口：下载成果、继续优化、重练一遍。
      以前它们和逐题点评一起收在折叠区里，用户做完最难的一步，
      首屏只有"展开完整报告"，像走进了死胡同。 #}
+  {% if not pdf_font_ok %}
+  <div class="notice-inline">⚠️ {{ pdf_font_hint }}</div>
+  {% endif %}
+
   <div class="btn-group report-dash-btn">
     <form action="{{ url_for('interview_start') }}" method="get" data-async="true" data-action="questions">
       <button type="submit" class="btn" data-loading="AI 正在重新出题（约 6 秒）…">我准备好了，再来一遍</button>

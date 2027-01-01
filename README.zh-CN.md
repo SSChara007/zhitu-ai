@@ -193,7 +193,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：100 个文件 / 945 条用例。**
+**当前基线：101 个文件 / 952 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -312,7 +312,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 100 个测试文件 / 945 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 101 个测试文件 / 952 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
@@ -342,7 +342,8 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 程序会在 5000–5019 内自动挑端口，页脚显示实际端口。双击版关浏览器不会退出进程，需在任务管理器结束「职途AI」再重启。
 
 **导出的 PDF 里中文变方块。**
-`reportlab` 需要中文字体（Windows 用宋体/雅黑，Linux 用 Droid/Noto）；缺字体时退回 Helvetica，中文渲染不出来。
+`reportlab` 需要中文字体（Windows 用宋体/雅黑，Linux 用 Droid/Noto，macOS 用苹方）；缺字体时退回 Helvetica，中文渲染不出来。
+现在程序启动时会自检，缺字体时在导出页的「下载 PDF」旁边直接提示改用 Word（.docx 不需要字体），不用等拿到方块才发现。
 
 **某一步突然很慢。**
 模型延迟波动大，同类型调用实测 11–27 秒都出现过。页面用分阶段进度显示，不假装固定耗时；现场演示建议先跑一次预热并留出缓冲。
@@ -365,7 +366,7 @@ docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/
 - [ ] 前端流式接线的收尾修复
 - [x] 面试追问演示 GIF（2027-01-01：docs/screenshots/followup.gif，3 帧：提问 → 追问+为什么 → 上一题收尾理由）
 - [x] 首次运行“三步拿到 Key”引导（2027-01-01：首页三步 + 不用 Key 的 `/example` 示例体验）
-- [ ] 启动时中文字体自检，导出页给白话提示
+- [x] 启动时中文字体自检，导出页给白话提示（2027-01-01：缺字体时下载按钮上方提示改用 Word）
 - [x] 移动端面试练习视图（2027-01-01：390/360 宽度下可答完一轮；浏览器打开即可，不是原生 App）
 - [ ] 更多可切换的模型服务商
 

@@ -200,7 +200,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 100 files / 945 tests.**
+**Current baseline: 101 files / 952 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -307,7 +307,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 100 test files / 945 tests (no live model, no live network)
+tests/unit/           # 101 test files / 952 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
@@ -337,7 +337,8 @@ If Python sits at a *drive root* (`D:\python.exe`), `sys.prefix` becomes `D:` wi
 The app probes upward from 5000 and reports the port it took. Closing the browser does not stop the packaged exe; end the `职途AI` process from Task Manager and launch again.
 
 **Chinese text in exported PDFs shows boxes.**
-`reportlab` needs a CJK font: SimSun/YaHei on Windows, Droid/Noto on Linux. Without one it falls back to Helvetica, which cannot render Chinese.
+`reportlab` needs a CJK font: SimSun/YaHei on Windows, Droid/Noto on Linux, PingFang on macOS. Without one it falls back to Helvetica, which cannot render Chinese.
+The app now probes for a font at startup; when none is found the export pages show a plain notice next to "Download PDF" telling you to use Word (.docx needs no font) instead of letting you find out after the download.
 
 **A step seems to take much longer than usual.**
 Provider latency varies. The same kind of call has been measured between roughly 11 s and 27 s; the UI shows staged progress rather than pretending a fixed duration. For a live demo, run one warm-up call and keep buffer time.
@@ -354,7 +355,7 @@ Provider latency varies. The same kind of call has been measured between roughly
 - [ ] Re-wire front-end streaming after the end-of-stream state-switch fix
 - [x] Demo GIF of the follow-up interaction (2027-01-01: docs/screenshots/followup.gif, 3 frames)
 - [x] First-run onboarding with a three-step “get a key” guide (2027-01-01: home three steps + `/example` sample readable without a key)
-- [ ] Startup CJK-font self-check for PDF export
+- [x] Startup CJK-font self-check for PDF export (2027-01-01: when no CJK font is found the export pages tell you to use Word)
 - [x] Mobile-friendly interview rehearsal view (2027-01-01: usable at 390/360px; browser, not a native app)
 - [ ] Additional drop-in LLM providers
 
