@@ -61,6 +61,11 @@
     border: 1px solid rgba(167,139,250,.45); border-radius: var(--radius-md);
     background: rgba(167,139,250,.08); font-size: var(--fs-sm); line-height: 1.8;
   }
+  .daily-suggest { margin: var(--space-2) 0 var(--space-3); padding-left: 1.2em; }
+  .daily-suggest-item { margin-bottom: var(--space-3); line-height: 1.7; }
+  .daily-suggest-title { font-weight: 600; }
+  .daily-suggest-why { color: var(--text-muted); font-size: var(--fs-xs); }
+  .daily-suggest-meta { color: var(--color-hint); font-size: var(--fs-xs); }
 </style>
 
 <div class="card">
@@ -251,6 +256,33 @@
   <p class="daily-empty">（今天没有抓到行业动态）</p>
   {% endif %}
   <a class="btn secondary" href="{{ url_for('dev_intel_home') }}">打开行业动态页</a>
+
+  {# 行业动态带来的建议：模型基于当天情报 + 工单现状提的，**单独一栏、不进上表**。
+     只有点「写进工单」（反馈池收下并排队、重跑后）才会以「用户建议」进入要动手的事。 #}
+  <h3 style="margin-top:var(--space-4)">行业动态带来的建议（模型提的，待你确认）</h3>
+  {% if suggestions and suggestions['suggestions'] %}
+  <p class="hint" style="margin:0 0 var(--space-2)">
+    只是提议，不进上表。点「写进工单」会把它变成反馈池里的一条建议并排队，重跑工单后才出现在「要动手的事」里。
+  </p>
+  <ol class="daily-suggest">
+    {% for s in suggestions['suggestions'] %}
+    <li class="daily-suggest-item">
+      <div class="daily-suggest-title">{{ s.title }}</div>
+      <div class="daily-suggest-why">依据：{{ s.why }}</div>
+      {% if s.files %}<div class="daily-suggest-meta">改哪：{{ s.files|join('、') }}</div>{% endif %}
+      {% if s.verify %}<div class="daily-suggest-meta">验证：{{ s.verify }}</div>{% endif %}
+      <form method="post" action="{{ url_for('dev_daily_suggest_accept') }}" style="margin:6px 0 0">
+        <input type="hidden" name="index" value="{{ loop.index0 }}">
+        <button type="submit" class="btn secondary" style="font-size:12px;padding:3px 10px">写进工单</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ol>
+  {% elif suggestions and suggestions['error'] %}
+  <p class="daily-empty">（这次没生成建议：{{ suggestions['error'] }}）</p>
+  {% else %}
+  <p class="daily-empty">（还没有建议：跑一次自检流程后会生成；模型失败时这里会写原因。）</p>
+  {% endif %}
 
   {# 自迭代记录：每次生成工单追加一行（services/iteration_log.py），这里只读。
      7 天后用来看「待办有没有变少」——不产生任何新的结论或建议，也不调模型。 #}

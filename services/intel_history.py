@@ -280,6 +280,7 @@ def weekly(
         "notable": notable,
         "relations": relations,
         "workorder_total": workorder_total,
+        "workorder_days": len(wo_days),
         "intel_total": len(all_items),
     }
 
@@ -323,8 +324,17 @@ def render_markdown(report: dict) -> str:
         lines.append("- 这一周没有可用的情报条目。")
     lines += ["", "## 和工单的关系", ""]
     relations = report.get("relations") or []
-    if report.get("workorder_total") == 0:
-        lines.append("- 最近 7 天没有工单记录。")
+    workorder_total = report.get("workorder_total") or 0
+    workorder_days = report.get("workorder_days") or 0
+    if workorder_total == 0:
+        # 有记录但 0 条待办 ≠ 没有工单记录：前者说明检查器没发现问题；
+        # 一律写「没有工单记录」会让人以为记录丢了。
+        if workorder_days:
+            lines.append(
+                f"- 最近 7 天有 {workorder_days} 天工单记录，但都是 0 条待办（检查器没有发现问题）。"
+            )
+        else:
+            lines.append("- 最近 7 天没有工单记录。")
     elif relations:
         for rel in relations:
             lines.append(

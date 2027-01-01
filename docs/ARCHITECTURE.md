@@ -137,6 +137,7 @@ graph TD
 | `services/intel.py` | 1191 | 仅开发者端：公开求职/职场来源（RSS/Atom + 牛客 + GitHub，免登录）抓取、规则打分去重、一次模型摘要（含每日速览与主题）、当天缓存与规则降级；DEV_MODE 关闭时不联网/不写盘 |
 | `services/iteration_log.py` | 205 | 自迭代记录：每次生成工单追加一行到 `opc_reports/iteration_history.jsonl`，「最近 7 天」按天对比待办数/消失/新增/情报；演示模式不记 |
 | `services/intel_history.py` | 364 | 情报长期留存（按天追加 `intel_history.jsonl`）与 7 天周报（确定性统计 + 写 `intel_week_YYYYMMDD.md`）；演示模式不记 |
+| `services/intel_suggest.py` | 193 | 行业动态 → 产品建议：模型读当天情报 + 工单现状给 2~3 条建议；单独一栏、待确认，写进反馈池并重跑后才进要动手的事 |
 | `services/autorun.py` | 129 | 每天自动跑：用 `schtasks` 注册登录时 + 08:00 两条任务计划，状态读 `autorun.json` |
 
 > 根目录的 `kb.py` 是“读取知识库并拼提示词”的运行时工具，不属于 `services/`；`services/kb_admin.py` 只负责 `/kb` 页面的编辑写回。
@@ -238,4 +239,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（92 个文件 / 869 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（93 个文件 / 879 条，全部离线）。

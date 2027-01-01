@@ -330,6 +330,38 @@ def _intel_lines(intel) -> list[str]:
     return lines
 
 
+def _suggestion_lines(run: dict) -> list[str]:
+    """行业动态带来的建议（模型提的）——单独一栏、写在情报之后。
+
+    绝不并进「要动手的事」：只有开发者点「写进工单」、反馈池收下并重跑后，
+    它才会以「用户建议」的身份进入行动表。
+    """
+    suggestions = [row for row in (run.get("intel_suggestions") or []) if isinstance(row, dict)]
+    error = str(run.get("intel_suggestions_error") or "").strip()
+    if not suggestions and not error:
+        return []
+    lines = ["## 行业动态带来的建议（模型提的，待开发者确认，未进上表）", ""]
+    if not suggestions:
+        lines += [f"（这次没生成建议：{error}）", ""]
+        return lines
+    for index, row in enumerate(suggestions, 1):
+        why = str(row.get("why") or "—").strip().rstrip("。；;")
+        text = f"{index}. **{row.get('title') or '未命名建议'}** —— 依据：{why}"
+        files = "、".join(str(f) for f in (row.get("files") or []) if str(f).strip())
+        if files:
+            text += f"（改哪：{files}）"
+        verify = str(row.get("verify") or "").strip()
+        if verify:
+            text += f"；验证：{verify}"
+        lines.append(text)
+    lines += [
+        "",
+        "确认方式：开发者端「每日工单」页点「写进工单」→ 变成反馈池里的一条建议并排队 → 重跑后才会进「要动手的事」。",
+        "",
+    ]
+    return lines
+
+
 def render_markdown(run: dict) -> str:
     """把 run_all() 的结果渲染成给开发者读的 Markdown 工单。"""
     generated_at = str(run.get("generated_at") or "")
@@ -467,6 +499,7 @@ def render_markdown(run: dict) -> str:
     # 这一节不参与上面的排序，也不会把任何条目升成 P0/P1/P2。
     lines.append("")
     lines.extend(_intel_lines(run.get("intel")))
+    lines.extend(_suggestion_lines(run))
 
     lines += [
         "## 说明",
@@ -475,7 +508,8 @@ def render_markdown(run: dict) -> str:
         "`user_reports`（用户反馈）+ `docs_stale` / `slow_calls` / `privacy_wording` / `data_shape`；"
         "它们零网络、零模型调用（用户反馈那项只读本地 JSON）。",
         "行业动态一节由开发者端单独抓取（Google News 中文主题查询 / 牛客 / GitHub，免登录 + 一次摘要模型调用），"
-        "只作参考，不产生代码改动。CLI 入口是 `python tools/workplan.py`。",
+        "只作参考，不产生代码改动。「行业动态带来的建议」由模型基于当天情报与工单现状提出，"
+        "也要开发者确认（写进工单）后才会进入行动表。CLI 入口是 `python tools/workplan.py`。",
         "",
     ]
     # 结尾再列一次未判定的检查器：表格里的 ⊘ 可能被跳过，这一行是

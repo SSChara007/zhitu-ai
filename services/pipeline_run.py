@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 import config
 from services import demo as demo_service
 from services import intel as intel_service
+from services import intel_suggest
 from services import iteration_log
 from services import runlog
 from services import workplan as workplan_service
@@ -948,6 +949,22 @@ def _stage_ticket(branch_a: dict, branch_b: dict, run_id: str = "") -> dict:
         intel_data = collected["intel"]
     # 行动表只由检查器产生；情报单独成节，不参与排序。
     run["intel"] = intel_data
+
+    # 行业动态 → 产品建议：模型提的、单独一栏，不会自动进行动表。
+    # 失败只记原因，绝不影响工单落盘（建议是参考项）。
+    suggestions: list[dict] = []
+    suggestion_error = ""
+    if isinstance(intel_data, dict) and intel_data.get("items"):
+        try:
+            suggestions, suggestion_error = intel_suggest.generate(intel_data, run)
+        except Exception as exc:  # noqa: BLE001
+            suggestions, suggestion_error = [], f"{type(exc).__name__}: {exc}"
+        try:
+            intel_suggest.save(suggestions, suggestion_error)
+        except Exception:  # noqa: BLE001 —— 建议快照写不进去不影响工单
+            pass
+    run["intel_suggestions"] = suggestions
+    run["intel_suggestions_error"] = suggestion_error
 
     name = write_workplan(run)
     actions = len(run.get("merged") or [])

@@ -20,12 +20,12 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **92 个 unit 文件 / 869 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **93 个 unit 文件 / 879 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 35 个；路由 105 条 |
-| 代码分层 | `web/` 11 个文件；`services/` 35 个（含 `intel_history` / `autorun` / `iteration_log`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
+| 代码分层 | `web/` 11 个文件；`services/` 36 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 
@@ -248,6 +248,19 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 新增 `tests/unit/test_kb_layout.py` 锁着；反馈 S-20261104-01 已标「已修复」并重跑流水线确认从工单消失。
     - 这个流程（工单 → 先出方案截图 → 作者确认 → 改 → 标已修复 → 重跑确认消失）就是 4.5 那条闭环的一次实跑。
 
+39. **行业动态 → 产品建议（模型提的，单独一栏，待确认）。**
+    - `services/intel_suggest.py`：模型读「今日方向 + 当天情报 + 当天工单现状」→ 2~3 条建议
+      （title / why=依据 / files / verify），存 `opc_reports/intel_suggestions.json`（带 date，跨天失效）。
+    - 生成时机：流水线 ticket 节点（两条分支汇合后）调用；失败只记原因，不影响工单落盘。
+      工单 Markdown 里是独立小节「行业动态带来的建议（模型提的，待开发者确认，未进上表）」，
+      放在「行业动态」之后、「说明」之前——**绝不进 merged**。
+    - 开发者端「每日工单」页有同名一栏 + 每条一个「写进工单」：POST `/__dev/daily/suggest/accept`
+      → 从当天列表拿走这条 → `feedback.create(kind="idea", source="dev")` + `queue_for_workplan`
+      → 点「立即重跑」后才以「用户建议」身份进「要动手的事」。
+    - 周报「和工单的关系」措辞：`workorder_days`（有记录的工单天数）与 `workorder_total`（待办条数）分开；
+      有记录但 0 条待办写「最近 7 天有 N 天工单记录，但都是 0 条待办」，不再说成「没有工单记录」。
+    - 测试：`tests/unit/test_intel_suggest.py`（10 条）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -332,7 +345,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        92 个测试文件 / 869 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        93 个测试文件 / 879 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

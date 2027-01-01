@@ -37,6 +37,7 @@ import thinking
 from services import autorun
 from services import intel as intel_service
 from services import intel_history
+from services import intel_suggest
 from services import iteration_log
 from services import kb_admin, pilot, preflight, qaudit, runlog
 from services import pipeline_run
@@ -119,6 +120,14 @@ def _current_daily(force: bool = False) -> dict:
     # 复制一份再挂 intel，避免页面请求之间互相改同一个缓存 dict。
     run = dict(run)
     run["intel"] = _current_intel()
+    # 行业动态带来的建议（模型提的，今天存下的快照）：单独一栏，不进 merged。
+    try:
+        snapshot = intel_suggest.current()
+    except Exception:  # noqa: BLE001 —— 建议读不到不影响工单页
+        snapshot = None
+    if snapshot:
+        run["intel_suggestions"] = snapshot.get("suggestions") or []
+        run["intel_suggestions_error"] = snapshot.get("error") or ""
     return run
 
 
@@ -1500,6 +1509,7 @@ def register(app, deps=None):
             deep=_current_deep(),
             pending_queue=pending_queue,
             iterations=iteration_log.summary(),
+            suggestions=intel_suggest.current(),
             dev_mode=config.DEV_MODE,
         )
 
@@ -1569,6 +1579,42 @@ def register(app, deps=None):
                 f"{type(exc).__name__}: {exc}",
                 "error",
             )
+        return redirect(url_for("dev_daily_home"))
+
+    @app.route("/__dev/daily/suggest/accept", methods=["POST"])
+    def dev_daily_suggest_accept():
+        """把一条「行业动态建议」写进反馈池并排队——重跑工单后才会出现在要动手的事。"""
+        from store import feedback
+
+        try:
+            index = int(request.form.get("index") or "-1")
+        except (TypeError, ValueError):
+            index = -1
+        row = intel_suggest.accept(index)
+        if not row:
+            flash("这条建议已经不在今天的待确认列表里了，刷新一下再看。", "error")
+            return redirect(url_for("dev_daily_home"))
+        detail = str(row.get("why") or "")
+        if row.get("files"):
+            detail += "\n建议改：" + "、".join(str(f) for f in row["files"])
+        if row.get("verify"):
+            detail += "\n怎么验证：" + str(row.get("verify"))
+        detail += "\n（来自「行业动态带来的建议」，模型提出、开发者确认）"
+        created = feedback.create(
+            kind=feedback.KIND_IDEA,
+            title=str(row.get("title") or ""),
+            detail=detail,
+            page="行业动态建议",
+            source="dev",
+        )
+        if not created:
+            flash("写进工单失败：反馈池没有返回记录。", "error")
+            return redirect(url_for("dev_daily_home"))
+        feedback.queue_for_workplan(created["id"])
+        flash(
+            "已写进工单：%s。点「立即重跑」后它会出现在「要动手的事」里。" % created["id"],
+            "ok",
+        )
         return redirect(url_for("dev_daily_home"))
 
     @app.route("/__dev/daily.md")
