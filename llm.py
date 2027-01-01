@@ -77,15 +77,16 @@ def _provider_hint(provider: str | None = None, base_url: str | None = None) -> 
     """
     try:
         provider = (provider or getattr(config, "PROVIDER", "") or "").strip().lower()
-        if provider == "deepseek":
-            return "DeepSeek 官网"
         if provider == "custom":
             from urllib.parse import urlsplit
 
             url = base_url if base_url is not None else getattr(config, "SILICONFLOW_BASE_URL", "")
             host = urlsplit(url or "").netloc
             return host or "自定义平台"
-        return "硅基流动"
+        # 2027-01-02 审核修复：以前只特判 deepseek，其余一律说成「硅基流动」——
+        # 智谱 / Kimi / 通义的 Key 401 时文案会把用户指到别家。名称表统一取自
+        # config.provider_info()（未知值回退硅基流动，与解析规则一致）。
+        return config.provider_info(provider)["name"]
     except Exception:
         return "AI 服务"
 
@@ -267,8 +268,10 @@ def chat(
                 raise  # 我们自己的错误直接抛出
             except Exception as e:
                 last_err = e
-                # 401 类鉴权错误不重试，直接抛出
-                if "401" in str(e):
+                # 对端明确拒绝（鉴权 / 余额 / 参数 / 地址/模型）重试没有意义，直接抛出：
+                # 以前只认字符串里的 "401"，其它 4xx 会白白重试到预算用完。
+                status = getattr(e, "status_code", None)
+                if status in (400, 401, 402, 403, 404) or "401" in str(e):
                     raise _normalize_error(
                         e, provider=override_provider, base_url=override_base_url
                     )

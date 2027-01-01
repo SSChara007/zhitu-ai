@@ -231,10 +231,14 @@ graph TD
 
 1. **只监听 `127.0.0.1`。** `app.run(host="127.0.0.1", ...)` 写死在入口；端口被占时只在 5000–5019 内向上找，不对外绑定。这不是部署偏好，而是产品前提：应用没有账号体系、没有权限模型，会话靠浏览器 Cookie 里的随机 `sid` 关联内存 dict。一旦监听公网，任何拿到/猜到 sid 的人都能读到对应会话。
 2. **无账号、无登录、无多租户。** 一份进程内存就是全部在线状态；`_SESSIONS` 用 `sid → dict`，30 分钟 TTL 惰性回收。它服务的是“一台电脑、一个用户、一个浏览器会话”。
-3. **用户数据的唯一出站是用户配置的模型；开发者端只抓公开资讯。** 简历 / JD / 作答正文会以明文发给 `SILICONFLOW_BASE_URL` 指向的 OpenAI 兼容端点（默认硅基流动或 DeepSeek 官网，可改成自建端点）。开启 `--dev` / `ZT_DEV=1` 时，`services/intel.py` 会额外抓取公开求职/职场来源（Google News 中文查询 / 牛客 / GitHub，免登录），请求只带 `ZhituAI-Dev/1.0` UA，不含任何简历、JD、作答或本机数据，结果缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`；普通模式不加载该模块、不发请求。除此之外没有遥测、账号上报、错误上报、CDN 或第三方脚本；页面和静态资源全部来自本地。
+3. **用户数据的唯一出站是用户配置的模型；开发者端只抓公开资讯。** 简历 / JD / 作答正文会以明文发给 `SILICONFLOW_BASE_URL` 指向的 OpenAI 兼容端点（默认硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问，可改成自建端点）。开启 `--dev` / `ZT_DEV=1` 时，`services/intel.py` 会额外抓取公开求职/职场来源（Google News 中文查询 / 牛客 / GitHub，免登录），请求只带 `ZhituAI-Dev/1.0` UA，不含任何简历、JD、作答或本机数据，结果缓存在 `%USERPROFILE%\.zhitu_ai\intel_cache.json`；普通模式不加载该模块、不发请求。除此之外没有遥测、账号上报、错误上报、CDN 或第三方脚本；页面和静态资源全部来自本地。
 4. **本机记录走白名单。** 磁盘上只允许出现上面那张表里的内容。`store/history.py` 用 `_clean_record()` 重建字段，`store/trail.py` 用 `_clean_point()` 重建字段，调用方多传的字段不会落盘——尤其是简历正文。
 
 > 试点 / 评测数据（如有）只在本机生成、本机导出，不随应用上传，也不进入上述任何自动写入路径。页面全程展示“AI 生成内容仅供参考，请人工复核”。
+
+### 6.1 打包说明：exe 里为什么带 `tests/` 与 README
+
+`职途AI.spec` 有意把 `tests/`、`README*.md` 打进单文件 exe（tests 约 2.7 MB / 82 MB）。开发者端有「完整自检（含单元测试）」要真的跑这些测试文件，`docs_stale` 检查也要读 README；用户版与开发者端共用同一个 exe。2027-01-02 评审后决定保持现状（方案 A）——若要瘦身，应改成 dev / 用户双构建，而不是直接移除。
 
 ## 七、接手时从哪读
 
@@ -242,4 +246,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（108 个文件 / 1013 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（109 个文件 / 1020 条，全部离线）。

@@ -183,12 +183,12 @@ python app.py
 | `SILICONFLOW_BASE_URL` | 服务商默认 | 覆盖接口地址；也可指向自建 OpenAI 兼容端点。 |
 | `SILICONFLOW_MODEL` | 服务商默认 | 模型名。硅基流动默认 `deepseek-ai/DeepSeek-V3`，DeepSeek 官网默认 `deepseek-flash`。 |
 | `SESSION_TTL_SECONDS` | `1800` | 内存会话过期时间。 |
-| `LLM_TIMEOUT_SECONDS` | `60` | 单次模型调用超时。 |
-| `LLM_MAX_RETRIES` | `4` | 瞬时失败重试次数。 |
+| `LLM_TIMEOUT_SECONDS` | `45` | 单次模型调用超时（共 3 次尝试）。 |
+| `LLM_MAX_RETRIES` | `3` | 瞬时失败的尝试次数（4xx 不重试）。 |
 | `ZT_DATA_DIR` | 未设置 | 把本机数据目录整体改到别处；测试 / 演示用。 |
 | `ZT_HEADLESS` | 关闭 | 不弹框、不自动开浏览器；自动化测试用。 |
 
-**服务商解析顺序**：显式环境变量 → 本机 `config.json`（`api_key` / `provider` / `base_url` / `model`）→ 服务商默认值。网页保存 Key 时只会写 `api_key`；要固定服务商，可设置 `ZHITU_PROVIDER` 或手工在 `config.json` 里写 `provider`。
+**服务商解析顺序**：显式环境变量 → 本机 `config.json`（`api_key` / `provider` / `base_url` / `model`）→ 服务商默认值。网页保存 Key 时会把 `api_key`、`provider` 和对应服务商的 `base_url` / `model` 一起写进 `config.json`（选「其它平台」时就是你填的那一对）；要固定服务商，也可设置 `ZHITU_PROVIDER` 或手工改 `config.json`。
 
 **模型选择**：不要用带长思考链的推理模型。实测同类型调用耗时波动很大（约 11–27 秒都出现过），演示要留余量；推荐非推理的 DeepSeek-V3 / `deepseek-flash`。
 
@@ -198,7 +198,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：108 个文件 / 1013 条用例。**
+**当前基线：109 个文件 / 1020 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -317,7 +317,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 108 个测试文件 / 1013 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 109 个测试文件 / 1020 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/

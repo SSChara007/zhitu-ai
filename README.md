@@ -190,12 +190,12 @@ Configuration is environment-driven, with a local fallback file for the API key 
 | `SILICONFLOW_BASE_URL` | provider default | Override the endpoint (also the way to point at a self-hosted OpenAI-compatible server). |
 | `SILICONFLOW_MODEL` | provider default | Model name. SiliconFlow defaults to `deepseek-ai/DeepSeek-V3`; DeepSeek official defaults to `deepseek-flash`. |
 | `SESSION_TTL_SECONDS` | `1800` | In-memory session lifetime. |
-| `LLM_TIMEOUT_SECONDS` | `60` | Per-call timeout. |
-| `LLM_MAX_RETRIES` | `4` | Retry count for transient failures. |
+| `LLM_TIMEOUT_SECONDS` | `45` | Per-call timeout (retries: 3 attempts total). |
+| `LLM_MAX_RETRIES` | `3` | Attempts per call for transient failures (4xx are not retried). |
 | `ZT_DATA_DIR` | *(unset)* | Override `%USERPROFILE%\.zhitu_ai\`; used by tests and demos. |
 | `ZT_HEADLESS` | *(off)* | Suppress popups / browser auto-open (used by automation). |
 
-**Provider resolution order:** explicit environment variables → local `config.json` (`api_key`, `provider`, `base_url`, `model`) → provider defaults. `config.json` is created when you save a key in the UI; you may also add provider overrides by hand.
+**Provider resolution order:** explicit environment variables → local `config.json` (`api_key`, `provider`, `base_url`, `model`) → provider defaults. Saving a key in the UI writes `api_key`, `provider` and that provider's `base_url`/`model` into `config.json` (for "Other platform" these are the ones you filled in); you may also edit it by hand.
 
 **Model choice:** use a non-reasoning model. Reasoning models add a 40–100 s thinking chain and break the interaction budget. Latency is variable even on the recommended models: the same kind of call has been measured anywhere from about 11 s to 27 s, so allow demo headroom.
 
@@ -205,7 +205,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 108 files / 1013 tests.**
+**Current baseline: 109 files / 1020 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -312,7 +312,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 108 test files / 1013 tests (no live model, no live network)
+tests/unit/           # 109 test files / 1020 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/

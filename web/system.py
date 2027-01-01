@@ -213,7 +213,23 @@ def register(app, deps=None):
         try:
             from llm import LLMError, chat
 
-            chat("你是一个连通性检测助手。", "回复：ok", max_tokens=8, temperature=0)
+            # 2027-01-02 审核修复：这里以前直接 chat(...) 用全局预算（45s × 3 次），
+            # 对端挂起时 POST /api_key 会卡到 ~140 秒。改成和 _probe_connection 一样
+            # 的一次短超时（override 只影响这一次调用，不动全局配置）。
+            chat(
+                "你是一个连通性检测助手。",
+                "回复：ok",
+                max_tokens=8,
+                temperature=0,
+                override={
+                    "api_key": config.SILICONFLOW_API_KEY,
+                    "base_url": config.SILICONFLOW_BASE_URL,
+                    "model": config.MODEL_NAME,
+                    "provider": config.PROVIDER,
+                    "timeout": _PROBE_TIMEOUT_SECONDS,
+                    "retries": 1,
+                },
+            )
             return True, "", ""
         except LLMError as exc:
             return False, str(exc)[:120], str(getattr(exc, "kind", "") or "")

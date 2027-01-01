@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **108 个 unit 文件 / 1013 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **109 个 unit 文件 / 1020 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -87,7 +87,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ### 4.3 交互与模型调用
 
-12. **流式（SSE）后端已就绪、前端接线回收了**：`llm.chat_stream()` + `/report/answer/<qid>/stream`、`/report/train/<qid>/stream`、`/interview/answer_stream` 都实测可用（首块 2.8–3.7s，整段 3.0–5.7s，状态也能落库），但前端在真浏览器里没跑通“流结束后切换状态”——气泡能长出来，页面不跳。已回滚成同步 + 打字机。**重做时先解决这一点**：不要依赖 `done` 事件做跳转，改成“收到最后一块后起 500ms 空闲定时器再跳”，或让服务端最后一个事件里直接带跳转地址。
+12. **流式（SSE）：报告页已接、面试答题仍同步（2027-01-01 定稿）。** `llm.chat_stream()` + `/report/answer/<qid>/stream`、`/report/train/<qid>/stream` 由 `templates/report.html` 通过 `ZT.streamSSE` 接入（逐字显示；首块约 3–4s）。`/interview/answer_stream` 仍不接：它只是「同步判定完再整块吐」，无逐字收益、切状态还要整页重渲染。**历史教训（保留）**：若以后接需要跳转的流式接口，别依赖 `done` 事件做跳转——用「收到最后一块后 500ms 空闲定时器再跳」或由服务端最后一帧带跳转地址。2027-01-02 修了 `ZT.streamSSE`：出错后不再触发 `onDone`、非 2xx 保留服务端文案。
 13. **不要用字符串替换改代码**：路由与模板里有大量同名片段，替换容易静默改错位置。按行定位、改完立刻跑测试。
 14. **测试必须走 `-m unittest discover`**：以前 README 写的是 `for f in tests/unit/*.py` 逐个跑，在盘根 Python 环境里会集体失败、看起来像“测试全挂”。
 15. **`subprocess(text=True)` 在中文 Windows 上按 GBK 解码**，而 git / unittest 输出是 UTF-8，直接抛 `UnicodeDecodeError`（后台线程崩、结果静默变空）。`tools/workplan.py` 里统一走 `_run()` 强制 `encoding="utf-8", errors="replace"`，新写的脚本别绕开它。
@@ -460,6 +460,22 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 测试：`tests/unit/test_flow_actions.py`（12 条）：questions 保留/重置、match 守卫与失效、evaluate 空答案守卫、
       build 失效、两路径确实调用同一 core、异步 runner 不再自己写缓存。
 
+56. **干净评审（2027-01-02，`claude --bare` 全新会话、极简提示）的修复。**
+    - 说明：第一次评审我给的提示词太长（项目简介 + 最近迭代 + 关注点），且跑在带 hooks/auto-memory 的环境里；
+      这次用 `--bare` + 只给仓库路径/只读/输出格式，重新评了一遍（同分 B+ / 7.5，无 P0，新挖出几条）。
+    - P1-1 `ZT.streamSSE`（base.html）：加 `failed` / `finished` 两个一次性标志 —— 收到 error 后不再回调 `onDone`、
+      并 cancel reader；非 2xx 用 `resp.text()` 解析 `{error}` 把服务端文案带出来（以前 throw 被同级 `.catch`
+      吞成“请求失败”）。报告页不再把失败的半截范文标成已加载。Node 行为测试在 `tests/unit/test_clean_review_fixes.py`。
+    - P1-2 `web/system.py` 的 `_verify_saved_key` 改用 `override`（timeout=15s、retries=1）：以前对端挂起时
+      `POST /api_key` 会卡 ~140 秒。`llm.chat` 对 4xx（status_code 400/401/402/403/404）不再重试。
+    - P2-1 `llm._provider_hint` 走 `config.provider_info()`：智谱/Kimi/通义的 401 文案不再说成“硅基流动”。
+    - P2-2 `flow_actions.questions()`（重置题目）与 `evaluate()` 都清 `demo_answers`：新一轮面试/重新评估不会
+      再看到上一轮的范文。
+    - P2-6 文档：HANDOFF 4.3 #12（流式现状）、RELEASE 两个过时勾选、README 保存 Key 的写入描述与超时默认值（45/3）已更新。
+    - 另：exe 打包 tests/ 的决定（方案 A 保持现状）写入 ARCHITECTURE 6.1。
+    - 未做（留待单独一轮）：P2-3 异步回写版本号、P2-4 有副作用的 GET 改 POST / 拒 cross-site GET、
+      P2-5 config.json 原子写；以及“文案锁”测试的大规模整理。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -544,7 +560,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        108 个测试文件 / 1013 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        109 个测试文件 / 1020 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

@@ -515,20 +515,42 @@
     window.ZT = window.ZT || {};
     ZT.streamSSE = function (url, body, handlers) {
       handlers = handlers || {};
-      var fail = function (msg) { if (handlers.onError) handlers.onError(msg || '请求失败'); };
+      // 两个一次性标志（2027-01-02 审核修复）：
+      //   failed  —— 已经报错；之后流收尾时不能再调 onDone（以前 error 后还会
+      //              触发 onDone，报告页会把失败的半截范文标成“已加载”再也不重试）；
+      //   finished —— 已经正常结束；服务端 done 事件与 reader 关闭只认第一个。
+      var failed = false;
+      var finished = false;
+      var fail = function (msg) {
+        if (failed) return;
+        failed = true;
+        if (handlers.onError) handlers.onError(msg || '请求失败');
+      };
+      var finish = function (obj) {
+        if (failed || finished) return;
+        finished = true;
+        if (handlers.onDone) handlers.onDone(obj || {});
+      };
       return fetch(url, { method: 'POST', body: body })
         .then(function (resp) {
           if (!resp.ok) {
-            return resp.json().then(function (d) {
-              throw new Error((d && d.error) || '请求失败');
-            }).catch(function () { throw new Error('请求失败'); });
+            // 非 2xx：把服务端 {error} 里的真话带出来。以前这里 throw 后会落进
+            // 同一个 .catch，错误一律被吞成“请求失败”。
+            return resp.text().then(function (text) {
+              var msg = '请求失败';
+              try {
+                var d = JSON.parse(text);
+                if (d && d.error) msg = d.error;
+              } catch (e) { /* 不是 JSON 就用默认文案 */ }
+              throw new Error(msg);
+            });
           }
           var reader = resp.body.getReader();
           var decoder = new TextDecoder('utf-8');
           var buf = '';
           function pump() {
             return reader.read().then(function (r) {
-              if (r.done) { if (handlers.onDone) handlers.onDone({}); return; }
+              if (r.done) { finish({}); return; }
               buf += decoder.decode(r.value, { stream: true });
               var parts = buf.split('\n\n');
               buf = parts.pop();
@@ -537,10 +559,15 @@
                 if (line.indexOf('data:') !== 0) return;
                 var obj;
                 try { obj = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+                if (failed || finished) return;
                 if (obj.delta && handlers.onDelta) handlers.onDelta(obj.delta);
                 if (obj.error) { fail(obj.error); return; }
-                if (obj.done && handlers.onDone) handlers.onDone(obj);
+                if (obj.done) finish(obj);
               });
+              if (failed) {
+                try { reader.cancel(); } catch (e) { /* 取消失败也不影响已报的错 */ }
+                return;
+              }
               return pump();
             });
           }

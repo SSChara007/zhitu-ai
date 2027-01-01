@@ -192,6 +192,9 @@ def questions(data: dict, sid: str | None = None) -> tuple[list, bool]:
     data.pop("answers", None)
     data.pop("report", None)
     data.pop("train", None)
+    # 范文也是按 q1..q6 存在会话里的：新一轮的题号不变，不一起清就会看到
+    # 上一轮回答对应的范文（流式接口优先读 data["demo_answers"]）。
+    data.pop("demo_answers", None)
     return qs, hit
 
 
@@ -233,6 +236,9 @@ def evaluate(data: dict, sid: str | None = None, form=None) -> dict:
         question_count=len(questions),
     )
     data.pop("train", None)
+    # 重新评估 → 上一次报告期间生成的范文不再对应这轮回答，一起清掉
+    # （同步接口按对话指纹缓存会自己重算；流式接口读的是 data["demo_answers"]）。
+    data.pop("demo_answers", None)
     return report
 
 
