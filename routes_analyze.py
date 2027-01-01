@@ -57,14 +57,6 @@ def register(app, deps=None):
         """
         invalidate(data, "resume", sid=sid)
 
-    def _invalidate_after_build(data: dict, sid: str | None = None):
-        """问卷生成简历后，下游全部失效（依赖表集中在 services/session_keys）。
-
-        sid 非空时与同步路径（web/resume.py resume_build_submit）一样顺带清该
-        会话的 LLM 缓存——两条路径的缓存清理语义必须一致。
-        """
-        invalidate(data, "build", sid=sid)
-
     def _run_extract(task_id, sid, form, files):
         import thinking
         from llm import LLMError
@@ -74,8 +66,7 @@ def register(app, deps=None):
             extract_pdf_text,
             extract_txt_text,
         )
-        from services import cache_util
-        from services.extract import extract_structured, format_plain
+        from services import flow_actions
 
         data = _session_data(sid)
         # v3.0 输入管道加固：与同步路径共用同一守卫/常量/错误分类（双路径一致）
@@ -184,68 +175,30 @@ def register(app, deps=None):
         data.pop("resume_plain", None)
         data.pop("resume_origin", None)
         thinking.set_stage(task_id, 1)
-        # 缓存命中时跳过真实抽取（同 sid 同简历二次进入直接复用）。
-        # 命中分支没有 chat 调用，由这里补记一行 cache_hit；未命中由 llm.chat 记录。
-        with runlog.action("extract"):
-            structured, _cached = cache_util.cached(sid, "extract", (raw,), lambda: extract_structured(raw))
-            if _cached:
-                runlog.record("extract", duration_ms=0, ok=True, cache_hit=True)
+        # 抽取（带会话级缓存）收在 services/flow_actions.extract：同步 /resume/extract
+        # 与这里共用同一份实现（2027-01-01 P2-5 合并；同步版以前没有缓存）。
+        structured, _cached = flow_actions.extract(data, sid, raw)
         if _cached:
             thinking.mark_cached(task_id)
-        # 大模型返回后、写结果前，推进到「匹配知识库/生成结果」阶段，
-        # 让前端轮询能看到 读取→抽取→知识库→完成 逐步推进（不再一次性写完）。
+        # 推进到「匹配知识库/生成结果」阶段，让前端轮询能看到逐步推进。
         thinking.set_stage(task_id, 2)
-        data["structured"] = structured
-        data["resume_plain"] = format_plain(structured)
         return url_for("resume_result")
 
     def _run_diagnose(task_id, sid, form=None, files=None):
         import thinking
         from llm import LLMError
-        from services import cache_util
-        from services.diagnosis import diagnose
-
-        from services.resume_form import assemble_resume_text
+        from services import flow_actions
 
         data = _session_data(sid)
-        # resume_view 的「保存并去诊断」提交的是逐字段输入
-        # （name/school/edu_*[]/exp_*[]/...），不是整段 resume_text；页面里的
-        # textarea 反而预填着旧全文。若直接读 resume_text，用户改的字段会被
-        # 旧全文覆盖——页面正常跳转、诊断正常出结果，修改却已静默丢失。
-        # 因此先按同步 /resume/update 的方式逐字段组装；组装为空（如 build_result
-        # 只有整段 textarea）才退回 resume_text 保持兼容。
-        from services.resume_form import resolve_edited_text
-
-        edited = resolve_edited_text(form or {}, data.get("resume_plain") or "")
-        if edited:
-            # 同同步路径：只有正文真的变了才作废旧结果，否则"原样再保存一次"
-            # 会把用户已有的诊断/面试/报告全部清空。
-            unchanged = edited.strip() == (data.get("resume_plain") or "").strip()
-            data["resume_plain"] = edited
-            data["resume_raw"] = edited
-            if not unchanged:
-                # 改了简历正文：旧诊断/匹配/题目/报告/训练/范文全部失效。同步路由
-                # 一直这么做，异步此前漏了 → 「改了简历但旧报告还在」。
-                _invalidate_after_resume(data, sid=sid)
-                # 只清"来源标记"：plain 紧接着会被赋成本次正文，不能弹掉。
-                data.pop("resume_origin", None)
-        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
-        if not plain:
+        # resume_view 的「保存并去诊断」提交的是逐字段输入（name/school/edu_*[]/…），
+        # 不是整段 resume_text；编辑规则（逐字段优先、整段兜底、内容没变不失效）
+        # 与同步 /resume/update 共用 flow_actions.apply_resume_edit。
+        flow_actions.apply_resume_edit(data, form or {}, sid=sid)
+        if not flow_actions.resume_text(data):
             raise LLMError("请先上传简历。", kind="error")
         thinking.set_stage(task_id, 1)
-        # 缓存命中时跳过真实诊断（同简历二次诊断直接复用）
-        with runlog.action("diagnose"):
-            data["diagnosis"], _cachedD = cache_util.cached(sid, "diagnose", (plain,), lambda: diagnose(plain))
-            if _cachedD:
-                runlog.record("diagnose", duration_ms=0, ok=True, cache_hit=True)
-        # 异步诊断与同步路由同一口径：成功即记一个分数点；写失败不影响结果。
-        # 缓存命中同样要标出来，否则试点汇总会把「复用结果」重复计入样本。
-        safe_append_trail(
-            "diagnosis",
-            (data.get("diagnosis") or {}).get("score"),
-            cache_hit=_cachedD,
-        )
-        if _cachedD:
+        _result, _cached = flow_actions.diagnose(data, sid)
+        if _cached:
             thinking.mark_cached(task_id)
         thinking.set_stage(task_id, 2)
         return url_for("diagnosis_result")
@@ -253,56 +206,18 @@ def register(app, deps=None):
     def _run_match(task_id, sid, form, files=None):
         import thinking
         from llm import LLMError
-        from services import cache_util
-        from services.matching import match_jd
+        from services import flow_actions
+        from services.resume_form import JDParseError
 
-        from services.resume_form import JDParseError, parse_jd_upload
-
-        # JD 来源与同步 /jd/match 一致：优先上传文件，其次文本框。
-        # files 是 analyze_start 在请求线程里预先读好的内存字节（后台线程不能再
-        # 碰已被请求关闭的流），解析规则与同步路径共用 parse_jd_upload。
-        finfo = (files or {}).get("file") or {}
-        jd = ""
-        if finfo:
-            try:
-                jd = parse_jd_upload(finfo, lambda: finfo.get("data") or b"")
-            except JDParseError as e:
-                raise LLMError(str(e), kind="error") from e
-        if not jd.strip():
-            jd = form.get("jd", "").strip()
-        if not jd:
-            # 与同步路由文案一致：用户才知道「上传文件也可以」，不会误以为
-            # 只是自己没粘贴。
-            raise LLMError("请上传 JD 文件或直接粘贴岗位 JD。", kind="error")
         data = _session_data(sid)
-        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
-        if not plain:
-            raise LLMError("请先上传简历。", kind="error")
-        # JD 长度守卫必须与同步 /jd/match 同一口径：超过硬上限直接拒绝（避免
-        # 撑爆 LLM 上下文），超过服务侧截断点时把「截取前 N 字」写进会话，
-        # 由匹配结果页展示，否则异步路径会静默截断、用户毫无感知。
-        from resume_parser import MAX_RESUME_CHARS, trunc_note
-
-        if len(jd) > MAX_RESUME_CHARS:
-            raise LLMError(
-                f"JD 文本过长（{len(jd)} 字，上限 {MAX_RESUME_CHARS} 字）。"
-                "请精简 JD 内容后重试，或将最核心的职责/要求写在前面。",
-                kind="error",
-            )
-        data["trunc_note"] = trunc_note(len(jd), kind="jd")
+        # JD 来源：优先上传文件，其次文本框（解析与同步 /jd/match 共用 resolve_jd）。
+        try:
+            jd = flow_actions.resolve_jd(form or {}, (files or {}).get("file") or {})
+        except JDParseError as e:
+            raise LLMError(str(e), kind="error") from e
         thinking.set_stage(task_id, 1)
-        # 只有 JD 真的变了才作废旧下游；同一个 JD 重跑匹配不应把报告清掉
-        jd_changed = (data.get("jd") or "").strip() != jd.strip()
-        data["jd"] = jd
-        if jd_changed:
-            # JD 变了：旧的匹配/面试题/报告/训练/范文都基于上一个岗位，必须作废
-            invalidate(data, "jd")
-        # 缓存命中时跳过真实匹配（同简历+同 JD 二次匹配直接复用）
-        with runlog.action("match"):
-            data["match"], _cachedM = cache_util.cached(sid, "match", (plain, jd), lambda: match_jd(plain, jd))
-            if _cachedM:
-                runlog.record("match", duration_ms=0, ok=True, cache_hit=True)
-        if _cachedM:
+        _result, _cached = flow_actions.match(data, sid, jd)
+        if _cached:
             thinking.mark_cached(task_id)
         thinking.set_stage(task_id, 2)
         return url_for("match_result")
@@ -310,143 +225,60 @@ def register(app, deps=None):
     def _run_questions(task_id, sid, form=None, files=None):
         import thinking
         from llm import LLMError
-        from services import cache_util, qaudit
-        from services.interview import KB_EMPTY_DETAIL, generate_questions, init_state
+        from services import flow_actions
+        from services.interview import KB_EMPTY_DETAIL
 
         data = _session_data(sid)
-        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
-        jd = (data.get("jd") or "").strip()
-        if not plain:
-            raise LLMError("请先上传简历。", kind="error")
-        if not jd:
-            raise LLMError("请先粘贴岗位 JD。", kind="error")
         thinking.set_stage(task_id, 1)
-        # dev 关闭时 collect=None，调用链与以前一致；开启时才采集中间过程。
-        collect = {} if qaudit.enabled() else None
-        if collect is None:     # dev 关闭：调用链保持原来的两参版本
-            calculate = lambda: generate_questions(plain, jd)
-        else:
-            calculate = lambda: generate_questions(plain, jd, collect=collect)
-        # 缓存命中时跳过真实生成（同简历+同 JD 二次生成直接复用）
         try:
-            with runlog.action("questions"):
-                data["questions"], _cachedQ = cache_util.cached(
-                    sid, "questions", (plain, jd), calculate,
-                )
-                if _cachedQ:
-                    runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
+            _qs, _cached = flow_actions.questions(data, sid)
         except LLMError as e:
-            # 异步思考流用 innerHTML 展示 message：这里换成带 /kb 链接的版本，
+            # 异步思考流用 innerHTML 展示 message：换成带 /kb 链接的版本，
             # 与同步路由的 flash 保持同一句话。
             if getattr(e, "detail", "") == KB_EMPTY_DETAIL:
                 raise LLMError(kb_empty_html(), kind="error") from e
             raise
-        if _cachedQ:
+        if _cached:
             thinking.mark_cached(task_id)
-        elif collect is not None:
-            # 缓存命中没调 generate，不能写一条空记录；写盘失败不影响出题。
-            try:
-                qaudit.record_questions(collect)
-            except Exception:
-                pass
-        # 新题目 → 初始化逐题对话状态、失效旧回答/旧报告/旧训练
-        data["interview_state"] = init_state(data["questions"])
-        # 与同步 web/interview.py 同一口径：模式是会话级偏好，用户切过就沿用，
-        # 没切过默认深度追问。异步漏写会导致两条路径的会话状态不一致。
-        data.setdefault("followup_mode", "deep")
-        data.pop("answers", None)
-        data.pop("report", None)
-        data.pop("train", None)
         thinking.set_stage(task_id, 2)
         return url_for("interview_play")
 
     def _run_evaluate(task_id, sid, form, files=None):
         import thinking
         from llm import LLMError
-        from services import qaudit
-        from services.interview import collect_answers, evaluate_answers
+        from services import flow_actions
 
         data = _session_data(sid)
-        questions = data.get("questions", [])
-        if not questions:
+        if not data.get("questions"):
             raise LLMError("请先进入模拟面试。", kind="error")
-
-        # 快照方案：读方深拷贝（R4）。后台评估线程在跑 LLM 的几十秒里，前台线程
-        # 可能仍在写 interview_state（答题）；深拷贝隔离嵌套引用，杜绝读到半截状态，
-        # 且不持锁、零锁竞争（写方不动，照常直接写 data）。
-        import copy
-
-        state = copy.deepcopy(data.get("interview_state") or {})
-        answers = collect_answers(questions, state, form)
-
-        # 防御：一条作答都没有时不要生成报告（否则产出基于空答案的错误结论）
-        if not any((a.get("turns") or (a.get("answer") or "").strip()) for a in answers):
-            raise LLMError(
-                "还没有任何作答内容，无法生成评估报告。若面试题目是上一次会话的，请重新生成问题后再作答。",
-                kind="error",
-            )
-
         thinking.set_stage(task_id, 1)
-        data["answers"] = answers
-        collect = {} if qaudit.enabled() else None
-        with runlog.action("evaluate"):
-            if collect is None:
-                data["report"] = evaluate_answers(questions, answers)
-            else:
-                data["report"] = evaluate_answers(questions, answers, collect=collect)
-        if collect is not None:
-            # 采集是旁路：写盘异常不能把已经生成的报告变成失败任务。
-            try:
-                qaudit.record_evaluate(collect)
-            except Exception:
-                pass
-        # 异步评估与同步 /interview/submit 同一口径：成功后累积面试分数。
-        # mode/question_count 让汇总能区分「深度追问」与「快速模式」的样本构成。
-        safe_append_trail(
-            "interview",
-            (data.get("report") or {}).get("overall_score"),
-            job_title_from_jd(data.get("jd")),
-            mode=data.get("followup_mode") or "deep",
-            question_count=len(questions),
-        )
-        data.pop("train", None)          # 对齐同步路径 web/interview.py 的 interview_submit，避免旧深度训练残留
+        # 评估（含快照、空答案守卫、qaudit、轨迹、train 失效）在 flow_actions.evaluate，
+        # 同步 /interview/submit 共用同一份。
+        flow_actions.evaluate(data, sid, form)
         thinking.set_stage(task_id, 2)
         return url_for("interview_result")
 
     def _run_optimize(task_id, sid, form=None, files=None):
         import thinking
         from llm import LLMError
-        from services.optimize import optimize_resume
+        from services import flow_actions
 
         data = _session_data(sid)
-        plain = (data.get("resume_plain") or data.get("resume_raw") or "").strip()
-        jd = (data.get("jd") or "").strip()
-        if not plain:
+        if not flow_actions.resume_text(data):
             raise LLMError("请先上传简历。", kind="error")
         thinking.set_stage(task_id, 1)
-        with runlog.action("optimize"):
-            data["optimized"] = optimize_resume(plain, jd)
+        flow_actions.optimize(data, sid)
         thinking.set_stage(task_id, 2)
         return url_for("optimize_result")
 
     def _run_build(task_id, sid, form, files=None):
         import thinking
-        from llm import LLMError
-        from services.build_resume import build_resume
+        from services import flow_actions
 
-        keys = ("basic", "education", "experience", "skills", "awards", "summary")
-        answers = {k: form.get(k, "").strip() for k in keys}
-        if not any(answers.values()):
-            raise LLMError("请至少填写一个板块（基本信息/教育/经历/技能/奖项/自我评价）。", kind="error")
         data = _session_data(sid)
         thinking.set_stage(task_id, 1)
-        with runlog.action("build"):
-            text = build_resume(answers)
+        flow_actions.build(data, sid, form)
         thinking.set_stage(task_id, 2)
-        data["resume_plain"] = text
-        data["resume_raw"] = text
-        data["resume_origin"] = "build"
-        _invalidate_after_build(data, sid)
         # 与同步 /resume/build/submit 一致：落到问卷生成结果页（“AI 已整理好你
         # 的简历”），而不是普通简历解析页。异步任务只传 URL，前端拿它跳转。
         return url_for("resume_build_result")

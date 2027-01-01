@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **107 个 unit 文件 / 1001 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **108 个 unit 文件 / 1013 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
@@ -445,6 +445,21 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 未做（记录在案）：同步/异步三份实现合并（P2-5）；把 tests/ 移出 exe（dev 的「完整自检（含单元测试）」还要用）；
       「文案锁」测试的大规模改写（只补行为测试：清理可达、流中断、双击并发）。
 
+55. **同步/异步合并（2027-01-01，审核 P2-5）：动作实现收进 `services/flow_actions.py`。**
+    - 新增 `services/flow_actions.py`：`extract` / `diagnose` / `match` / `resolve_jd` / `questions` / `evaluate` / `optimize` /
+      `build` / `apply_resume_edit`——校验、缓存、会话写回、失效、记账、轨迹都在这；两条路径只差「渲染/阶段+URL」。
+      错误统一抛 LLMError（调用方照旧各自 flash / 写 error 状态；KB 为空仍由调用方按 detail 处理）。
+    - 新增 `services/trail_util.py`（`job_title_from_jd` / `safe_append_trail`，从 web/common 挪来——
+      services 不能反向 import web；web/common 保留同名 re-export，旧导入路径不变）。
+    - 改动的调用方：`routes_analyze._run_*`（6 个 runner 大幅变薄，删掉重复的缓存/失效/轨迹代码）、
+      `web/flow.py`（step_diagnosis / jd_match）、`web/resume.py`（resume_extract / resume_update /
+      resume_build_submit / resume_optimize）、`web/interview.py`（interview_start / interview_submit）。
+    - 合并时顺手统一了两处旧漂移：① 同步 /resume/extract 以前没接缓存 → 现在走 flow_actions.extract（有缓存）；
+      ② 异步 questions 以前无条件重置答题状态 → 现在与同步一样「同题保留（回来继续答）」；
+      ③ 异步 match 换 JD 时补上 drop_sid（与同步一致释放旧缓存）。
+    - 测试：`tests/unit/test_flow_actions.py`（12 条）：questions 保留/重置、match 守卫与失效、evaluate 空答案守卫、
+      build 失效、两路径确实调用同一 core、异步 runner 不再自己写缓存。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -529,7 +544,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        107 个测试文件 / 1001 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        108 个测试文件 / 1013 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

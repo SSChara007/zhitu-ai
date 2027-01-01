@@ -12,7 +12,7 @@ from flask import redirect, render_template, request, session as flask_session, 
 
 import config
 from resume_parser import MAX_UPLOAD_BYTES
-from services import runlog
+from services import flow_actions, runlog
 from services.export import text_to_docx, text_to_pdf
 from services.session_keys import invalidate
 from web.common import download_bytes, unpack_deps
@@ -214,17 +214,14 @@ def register(app, deps=None):
             return _flash_redirect("请先上传简历。", "resume_page")
 
         from llm import LLMError
-        from services.extract import extract_structured, format_plain
 
         t0 = time.time()
         try:
-            with runlog.action("extract"):
-                structured = extract_structured(raw)
+            # 抽取（带会话级缓存）与异步 extract 共用 flow_actions.extract。
+            structured, _hit = flow_actions.extract(data, flask_session.get("sid"), raw)
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
-        data["structured"] = structured
-        plain = format_plain(structured)
-        data["resume_plain"] = plain
+        plain = data.get("resume_plain") or ""
         elapsed = round(time.time() - t0, 1)
         return render_template(
             "resume_view.html",
@@ -240,32 +237,15 @@ def register(app, deps=None):
 
         支持两种提交方式（原生 method=POST，永不走异步拦截）：
         1) 逐字段 <input name="name|phone|email|school|major|degree"> → 组装回与
-           format_plain 完全一致的全文（【基本信息】+ 教育/实习/项目/技能/自我评价）
+           format_plain 完全一致的全文
         2) 整段 <textarea name="resume_text"> → 直接覆盖
-        逐字段输入优先；仅当所有字段为空（textarea 为唯一来源）时才用整段 textarea，
-        保证对下游诊断/匹配输出格式可互换。
+        规则（逐字段优先、整段兜底、内容没变不失效）在 flow_actions.apply_resume_edit，
+        与异步「保存并去诊断」（_run_diagnose）共用同一份实现。
         """
         data = _get_session()
-        from services.resume_form import resolve_edited_text
-
-        # 逐字段优先，但「只改了整段文本框」时必须以整段为准：
-        # 以前这里永远取字段，整段的修改被静默丢弃（页面照常跳转、诊断照常出结果，
-        # 只是诊断的是旧内容）。判定规则见 resolve_edited_text。
-        edited = resolve_edited_text(request.form, data.get("resume_plain") or "")
-        # 这里不再把基本字段写回 structured.basic：下面 invalidate 会把整个
-        # structured 清掉（编辑后的正文才是准的），写回等于立刻被丢弃。
-        # 回溯页对 structured 缺失有兜底，会直接展示编辑后的全文。
+        edited = flow_actions.apply_resume_edit(data, request.form, flask_session.get("sid"))
         if not edited:
             return _flash_redirect("修改后的简历不能为空。", "resume_extract")
-        # 内容没变就别当"改了简历"处理：用户可能只是再点一次「保存并去诊断」，
-        # 而无条件 invalidate 会把诊断/匹配/面试/报告整套删掉——他什么都没改，
-        # 回来发现结果全没了。
-        unchanged = edited.strip() == (data.get("resume_plain") or "").strip()
-        data["resume_plain"] = edited
-        data["resume_raw"] = edited
-        if not unchanged:
-            # 人工改了简历正文，与重新上传同等对待：旧结果不能继续沿用
-            invalidate(data, "resume", sid=flask_session.get("sid"))
         return redirect(url_for("step_diagnosis"))
 
     # ---------- 提问式简历生成（从零生成，纯文本，不调用语音） ----------
@@ -281,27 +261,14 @@ def register(app, deps=None):
         data = _get_session()
         _cleanup_expired()
 
-        keys = ("basic", "education", "experience", "skills", "awards", "summary")
-        answers = {k: request.form.get(k, "").strip() for k in keys}
-        if not any(answers.values()):
-            return _flash_redirect("请至少填写一个板块（基本信息/教育/经历/技能/奖项/自我评价）。", "resume_build_start")
-
         from llm import LLMError
-        from services.build_resume import build_resume
 
         t0 = time.time()
         try:
-            with runlog.action("build"):
-                text = build_resume(answers)
+            # 问卷 → 简历（写回会话 + 作废旧下游）与异步 _run_build 共用。
+            text = flow_actions.build(data, flask_session.get("sid"), request.form)
         except LLMError as e:
             return _flash_redirect(str(e), "resume_build_start")
-        data["resume_plain"] = text
-        data["resume_raw"] = text
-        data["resume_origin"] = "build"  # 标记由问卷生成，便于溯源说明
-
-        # 换了简历，下游所有旧结果全部失效（build 与 resume 同一套依赖）
-        invalidate(data, "build", sid=flask_session.get("sid"))
-
         elapsed = round(time.time() - t0, 1)
         return render_template("build_result.html", plain=text, elapsed=elapsed)
 
@@ -338,21 +305,17 @@ def register(app, deps=None):
     def resume_optimize():
         """AI 优化简历。"""
         data = _get_session()
-        plain = data.get("resume_plain") or data.get("resume_raw", "")
-        jd = data.get("jd", "")
-        if not plain.strip():
+        if not (data.get("resume_plain") or data.get("resume_raw") or "").strip():
             return _flash_redirect("请先上传简历。", "resume_page")
 
         from llm import LLMError
-        from services.optimize import optimize_resume
 
         t0 = time.time()
         try:
-            with runlog.action("optimize"):
-                optimized = optimize_resume(plain, jd)
+            # 优化（写回 data['optimized']）与异步 _run_optimize 共用。
+            optimized = flow_actions.optimize(data, flask_session.get("sid"))
         except LLMError as e:
             return _flash_redirect(str(e), "resume_page")
-        data["optimized"] = optimized
         elapsed = round(time.time() - t0, 1)
         return render_template("optimized.html", optimized=optimized, elapsed=elapsed)
 

@@ -97,7 +97,7 @@ graph TD
 | `thinking.py` | 225 | 异步任务状态机、阶段推进、看门狗（`MAX_TASK_SECONDS = 300`）、过期清理 |
 | `resume_parser.py` | 157 | PDF / DOCX / TXT 字节 → 文本 → 清洗；体积与长度上限；不写临时文件 |
 | `kb.py` | 141 | 本地知识库读取与提示词片段（简历硬伤 / JD 关键词 / 面试题） |
-| `routes_analyze.py` | 459 | `POST /api/analyze` 建后台任务，`GET /api/analyze/<task_id>` 轮询；把结果写回会话 |
+| `routes_analyze.py` | 381 | `POST /api/analyze` 建后台任务（在途去重），`GET /api/analyze/<task_id>` 轮询；`_run_*` 只推进阶段/返回 URL，真正干活的是 `services/flow_actions.py` |
 
 ### 4.2 控制器层 `web/`
 
@@ -105,13 +105,13 @@ graph TD
 |---|---:|---|
 | `web/__init__.py` | 6 | 路由包边界；只声明“包内禁止反向导入 app” |
 | `web/home.py` | 81 | `/`、`/health`、`/progress`：首页、连通性自检、五步进度回看 |
-| `web/resume.py` | 309 | 上传 / 粘贴 / 内存解析、结构化抽取、问卷式生成、优化、TXT/DOCX/PDF 下载 |
-| `web/flow.py` | 189 | 诊断结果页、JD 输入与匹配、优化结果页 |
+| `web/resume.py` | 367 | 上传 / 粘贴 / 内存解析、结构化抽取、问卷式生成、优化、TXT/DOCX/PDF 下载（抽取/优化/问卷生成调用 flow_actions） |
+| `web/flow.py` | 242 | 诊断结果页、JD 输入与匹配、优化结果页（诊断/匹配调用 flow_actions） |
 | `web/interview.py / web/feedback.py` | 423 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
 | `web/report.py` | 235 | 报告页逐题深度训练、按需范文、Word/PDF 导出（含 SSE 接口） |
 | `web/trainer.py` | 229 | 训练场：选题、单题作答、跳过、看示范、再来一遍 / 换一题 |
 | `web/system.py` | 291 | 会话重置、网页设置 / 重置 API Key、知识库可视化 CRUD |
-| `web/common.py` | 103 | 依赖解包、岗位名提取、轨迹安全写入、SSE 帧、附件响应 |
+| `web/common.py` | 72 | 依赖解包、SSE 帧、附件响应；岗位名/轨迹写入已挪到 `services/trail_util.py`（保留 re-export） |
 
 ### 4.3 领域层 `services/`
 
@@ -131,6 +131,8 @@ graph TD
 | `services/build_resume.py` | 49 | 问卷式问答 → 规范文本简历 |
 | `services/extract.py` | 114 | 简历纯文本 → 结构化 JSON |
 | `services/export.py` | 324 | 优化稿 / 评估报告 → DOCX / PDF；只读会话，不调模型；中文字体探测 `cjk_font_status()`（缺字体时导出页提示改用 Word） |
+| `services/flow_actions.py` | 268 | 同步路由与异步任务共用的动作实现：extract / diagnose / match / questions / evaluate / optimize / build / 简历编辑；校验、缓存、会话写回、失效、轨迹都在这（2027-01-01 合并） |
+| `services/trail_util.py` | 54 | 岗位名提取（`job_title_from_jd`）与轨迹安全写入（`safe_append_trail`）；web/common 保留同名 re-export |
 | `services/cache_util.py` | 106 | 会话级 LLM 缓存：判定型 action、sha256 键、单会话 32 条、`drop_sid()` |
 | `services/session_keys.py` | 79 | 换简历 / 换 JD 时的下游失效依赖表；真正清掉键时才清缓存 |
 | `services/schema.py` | 78 | 模型输出的类型收敛工具，所有函数都不抛异常 |
@@ -240,4 +242,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（107 个文件 / 1001 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（108 个文件 / 1013 条，全部离线）。

@@ -15,7 +15,7 @@ import config
 from flask import flash, jsonify, redirect, render_template, request, session as flask_session, url_for
 from markupsafe import Markup
 
-from services import cache_util, qaudit, runlog
+from services import cache_util, flow_actions, qaudit, runlog
 from services.interview import FOLLOWUP_LIMITS, init_state
 from services.interview_flow import (
     advance,
@@ -83,63 +83,18 @@ def register(app, deps=None):
             return _flash_redirect("请先粘贴岗位 JD。", "jd_page")
 
         from llm import LLMError
-        from services.interview import KB_EMPTY_DETAIL, generate_questions, init_state
+        from services.interview import KB_EMPTY_DETAIL
 
-        # 同简历 + 同 JD 再次生成必须命中缓存：题目是判定型结果，
-        # 重新出题既慢又没有意义，还会把用户已答的内容清掉。
+        # 出题/缓存/保留答题状态/作废旧回答 收在 flow_actions.questions（同步/异步共用）。
         sid = flask_session.get("sid")
-        # dev 关闭时连空 dict 都不分配，也不改调用链：calculate 仍是原来的两参调用。
-        collect = {} if qaudit.enabled() else None
-        t0 = time.time()
-        if collect is None:
-            calculate = lambda: generate_questions(plain, jd)
-        else:
-            calculate = lambda: generate_questions(plain, jd, collect=collect)
         try:
-            with runlog.action("questions"):
-                questions, _hit = cache_util.cached(
-                    sid, "questions", (plain, jd), calculate,
-                )
-                if _hit:
-                    runlog.record("questions", duration_ms=0, ok=True, cache_hit=True)
+            _qs, _hit = flow_actions.questions(data, sid)
         except LLMError as e:
             # 题库为空是用户可自行修复的状态：给可点的 /kb 链接，而不是磁盘路径。
             if getattr(e, "detail", "") == KB_EMPTY_DETAIL:
                 flash(Markup(kb_empty_html()), "error")
                 return redirect(url_for("jd_page"))
             return _flash_redirect(str(e), "jd_page")
-        # 缓存命中时根本没调 generate，collect 还是空 dict，不能记成一次出题。
-        # 采集/写盘异常一律吞掉：质量统计不能把已经生成好的题目打回上一步。
-        if collect is not None and not _hit:
-            try:
-                qaudit.record_questions(collect)
-            except Exception:
-                pass
-        # 题目没变、而且用户已经在答：这是"回来继续答"，不是"重新开始"。
-        # 以前无条件重置 state → 从进度页点「去模拟面试」转一圈，
-        # 已答的题全被清空，用户看到的是"我刚才写的没了"。
-        existing = data.get("questions")
-        in_progress = (
-            isinstance(existing, list) and existing
-            and [q.get("q") for q in existing if isinstance(q, dict)] == [q.get("q") for q in questions if isinstance(q, dict)]
-            and isinstance(data.get("interview_state"), dict)
-            and (data["interview_state"].get("exchanges") or data.get("answers"))
-            and not data.get("report")
-        )
-        if in_progress:
-            # 只补上可能缺失的题目，保留答题状态
-            data["questions"] = questions
-            data.setdefault("followup_mode", "deep")
-            return redirect(url_for("interview_play"))
-        data["questions"] = questions
-        data["interview_state"] = init_state(questions)  # 逐题对话状态初始化
-        # 模式是会话级偏好：用户切过就一直沿用，没切过默认深度追问。
-        data.setdefault("followup_mode", "deep")
-        # 新题目 → 旧回答/旧报告/旧训练失效
-        data.pop("answers", None)
-        data.pop("report", None)
-        data.pop("train", None)
-        elapsed = round(time.time() - t0, 1)
         return redirect(url_for("interview_play"))
 
     # ---------- v3.0 反馈3：逐题对话式模拟面试 ----------
@@ -258,53 +213,19 @@ def register(app, deps=None):
         questions = data.get("questions", [])
         if not questions:
             return _flash_redirect("请先进入模拟面试。", "interview_start")
-        from services.interview import collect_answers, evaluate_answers
-        import copy
-        # 快照方案：浅拷贝（R7）。评估是「读后生成」，不写访谈态；拷贝隔离顶层，
-        # 避免与并发答题线程读到同一份正在被 append 的 exchanges，保证 answers 一致。
-        state = copy.copy(data.get("interview_state") or {})
-        answers = collect_answers(questions, state, request.form)
-        # 防御：一条作答都没有时不要生成报告（否则产出基于空答案的错误结论），对齐异步 _run_evaluate
-        if not any((a.get("turns") or (a.get("answer") or "").strip()) for a in answers):
-            return _flash_redirect(
-                "还没有作答内容，先答一题再生成报告吧（如果题目是上一次会话留下的，重新生成一次题目即可）。",
-                "interview_start",
-            )
-        data["answers"] = answers
 
         from llm import LLMError
 
-        # dev 关闭时 collect 为 None：evaluate_answers 内部所有计数短路。
-        collect = {} if qaudit.enabled() else None
+        # 评估（快照、空答案守卫、qaudit、轨迹、旧训练失效）收在 flow_actions.evaluate；
+        # 同步与异步 _run_evaluate 共用同一份（2027-01-01 P2-5）。
+        sid = flask_session.get("sid")
         t0 = time.time()
         try:
-            # 评估内部可能自己重试一次（两次 chat 调用）——账本按真实模型调用
-            # 各记一行，而不是把整段评估合并成一行。
-            with runlog.action("evaluate"):
-                if collect is None:
-                    report = evaluate_answers(questions, answers)
-                else:
-                    report = evaluate_answers(questions, answers, collect=collect)
+            report = flow_actions.evaluate(data, sid, request.form)
         except LLMError as e:
             return _flash_redirect(str(e), "interview_start")
-        if collect is not None:
-            try:
-                qaudit.record_evaluate(collect)
-            except Exception:
-                pass
-        data["report"] = report
-        # 评估成功后自动累积分数轨迹（岗位取 JD 首行）。写轨迹是旁路统计，
-        # 失败由 safe_append_trail 静默兜底，绝不影响报告返回。
-        safe_append_trail(
-            "interview",
-            report.get("overall_score"),
-            job_title_from_jd(data.get("jd")),
-            mode=data.get("followup_mode") or "deep",
-            question_count=len(questions),
-        )
-        # 新报告 → 旧的逐题训练对话失效（重新开练）
-        data.pop("train", None)
         elapsed = round(time.time() - t0, 1)
+        state = data.get("interview_state") or {}
         exchanges = state.get("exchanges") or []
         return render_template(
             "report.html",
