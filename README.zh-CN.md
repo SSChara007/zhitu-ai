@@ -138,6 +138,7 @@ cd zhitu-ai
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+# 可复现（与发布 exe 同一套依赖版本）: pip install -r requirements.lock
 
 # 方案 A：硅基流动
 export SILICONFLOW_API_KEY=sk-xxxx        # Windows: set SILICONFLOW_API_KEY=sk-xxxx

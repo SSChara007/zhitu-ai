@@ -551,6 +551,23 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
         v3.1：改 POST + 303。
       · 会话 data 的锁是容器级的（单用户单标签页可接受）；v3.1：per-sid 锁。
 
+61. **发布收尾（2027-01-02，冻结代码 HEAD `d45bc63`）：评审归档 + lock + 干净环境复跑 + 真 Key 主流程。**
+    - 评审证据进仓库：`docs/reviews/`（维护者评价 / 独立评审 cc 原文 / 发布前总审查意见）+ `README.md` 索引；
+      `.gitignore` 的 `docs/*` 白名单加了 `!docs/reviews/` 与 `!docs/reviews/*.md`。
+    - 依赖锁定：新增 `requirements.lock`（33 个运行时组件 = THIRD_PARTY_NOTICES.md 第 1 节 = 本机构建环境；
+      PyInstaller 6.22.2 是构建工具，见 notices 第 2 节）；README 快速开始补了 `pip install -r requirements.lock`。
+    - 干净环境复跑（日期 2027-01-02）：
+      · 全新 venv + `requirements.txt`（解析到 openai 3.77.0 / reportlab 5.2.0 / pillow 13.0.0 等更新版本）
+        → `python app.py` 启动，`/`、`/kb` 均 200；1058 tests OK（197.7s）。
+      · 全新 venv + `requirements.lock`（exe 同一套版本）→ `python app.py` 启动，`/`、`/kb` 均 200；
+        1058 tests OK（200s 左右）。
+    - 真 Key 主流程（02:41，DeepSeek 官方 Key，临时数据目录，样例 examples/sample_resume_ops.txt +
+      sample_jd_ops.txt）：上传粘贴 → 抽取 3.9s → 诊断 7.8s → JD 匹配 4.7s → 出题 3.2s → 答题 0.8s →
+      评估 5.2s → 优化 26.1s → 导出报告 Word 37,142B / 优化稿 Word 36,867B；10 步全过（脚本与结果在
+      `D:\builds\zhitu-ai\real_key_flow.py` / `real_key_flow_result.json`）。
+    - RELEASE.md 勾选：主流程、干净环境复跑、许可/依赖版本核对、examples 隐私复核；并新增第九节收尾记录。
+    - 仍未做：`git tag v3.0.0`、GitHub Release / exe 上传 / SHA256、演示视频、试点数据、发布后 24h。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →

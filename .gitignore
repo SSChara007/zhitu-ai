@@ -87,6 +87,9 @@ docs/*
 !docs/HANDOFF.md
 !docs/RELEASE.md
 !docs/ARCHITECTURE.md
+# 2027-01-02：v3.0.0 评审证据归档
+!docs/reviews/
+!docs/reviews/*.md
 
 # ---------- 内部文件（已从开源仓库移除，杜绝误加回） ----------
 TASKS.md

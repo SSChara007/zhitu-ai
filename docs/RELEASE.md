@@ -1,7 +1,7 @@
 # 发布清单 · 职途 AI v3.0.0
 
 > 每次发版照着从上往下打勾。任一项没勾，就不要打 tag。
-> 最后更新：2027-01-01（Claude Code 评审后的审核修复基线）
+> 最后更新：2027-01-02（发布收尾：requirements.lock + 干净环境复跑 + 真 Key 主流程 + 评审归档）
 
 ## 一、版本与代码
 
@@ -14,7 +14,7 @@
 
 - [x] 单元测试全过：`python -m unittest discover -s tests\unit -t .` → **1058 tests OK**
 - [x] 用例数量没有比上一版减少（当前基线：**113 个文件 / 1058 条**）
-- [ ] 手工走一遍主流程：上传 → 诊断 → 匹配 → 面试 → 评估 → 优化 → 导出（需真 Key，决赛前做一次并记录）
+- [x] 手工走一遍主流程：上传 → 诊断 → 匹配 → 面试 → 评估 → 优化 → 导出（需真 Key，决赛前做一次并记录）——2027-01-02 实跑：DeepSeek 真 Key、临时数据目录、examples 虚构样例，10 步全过（抽取 3.9s / 诊断 7.8s / 匹配 4.7s / 出题 3.2s / 评估 5.2s / 优化 26.1s / 导出 Word 37,142B 与 36,867B）；记录见 HANDOFF 第 61 条
 - [x] 没配 Key 时的降级路径正常（首页提示设置 Key，不白屏不报错）——实测：无 Key 启动，`/`、`/resume`、`/kb`、`/progress`、`/train` 全部 200，首页出现“设置 API Key”提示
 
 ## 三、架构与文档
@@ -34,7 +34,7 @@
 - [x] 测试数两版均已改成 **113 files / 1058 tests**
 - [x] 两版隐私表述一致且与代码一致：上传文件内存解析；落盘四类白名单；复盘默认关；`history.json` / `trail.json` 均不含简历正文；用户数据唯一出站是用户配置的模型，开发者端额外抓取公开求职/职场 RSS（不携带用户数据、仅 `--dev`）
 - [x] 6 张截图与当前界面一致（`docs/screenshots/`，被 README 引用）——2026-11-01 两轮重拍：加宽布局（1160）与背景互动层生效，渲染参数 `--size 1280,800 --scale 2`（首页 `1280,1000`）
-- [ ] 快速开始能照着走通（`pip install -r requirements.txt` → `python app.py`）——需在干净环境复跑一次
+- [x] 快速开始能照着走通（`pip install -r requirements.txt` → `python app.py`）——2027-01-02 两个全新 venv 实跑：① requirements.txt（解析到更新的版本）② requirements.lock（exe 同版本）；`python app.py` 启动后 `/`、`/kb` 均 200；两套环境 1058 条测试全过（记录见 HANDOFF 第 61 条）
 - [x] 打包命令与产物大小描述准确（exe ≈ 78 MB，实测 **82,098,331 字节**，2027-01-02 构建）
 
 ## 五、打包
@@ -47,11 +47,11 @@
 ## 六、合规与许可
 
 - [x] 入库文件扫描不到 API Key：`git grep -n -I -E "sk-[0-9A-Za-z]{20,}"` 无输出
-- [ ] `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`licenses/` 齐全且与依赖版本对得上（文件齐，版本待核）
+- [x] `LICENSE`（MIT）、`THIRD_PARTY_NOTICES.md`、`licenses/` 齐全且与依赖版本对得上——2027-01-02 核对：THIRD_PARTY_NOTICES.md 第 1 节 33 个运行时组件与本机构建环境（Flask 3.1.3 / openai 3.13.0 / pdfplumber 0.11.10 / python-docx 1.2.0 / reportlab 5.0.1 / pillow 12.3.0 等）逐一相符；新增 `requirements.lock` 锁定同一套版本，`licenses/` 32 个目录与第 1 节组件对应
 - [x] 隐私表述复核：本地优先但**非离线**；简历/JD/作答正文会发给所配模型且**未脱敏**；输入只在内存；落盘仅四类白名单；无账号、无遥测
 - [x] 页面“AI 生成内容仅供参考，请人工复核”仍在
-- [ ] 示例数据（`examples/`）不含任何真实个人信息
-- [ ] 试点数据只在本机生成、本机导出，未进入仓库、未上传（试点开始后补此勾）
+- [x] 示例数据（`examples/`）不含任何真实个人信息——2027-01-02 复核：全部为虚构样例（李四 / 139-0000-5678 / lisi@example.com）
+- [ ] 试点数据只在本机生成、本机导出，未进入仓库、未上传（试点开始后补此勾）——尚未开始试点
 
 ## 七、发布
 
@@ -68,3 +68,14 @@
 - [ ] 自己从 Release 页下载一次 exe 试跑（确认上传的包和本地一致）
 - [ ] 记录首日反馈到 `docs/HANDOFF.md` 的“下一步候选”
 - [ ] 若有紧急问题，回滚方式是 `git revert` + 重新打包，不回滚已发布 tag
+
+## 九、2027-01-02 发布收尾记录（冻结代码 HEAD `d45bc63` 期间）
+
+- 冻结：不再改功能与结构；本轮只新增/更新发布材料（`requirements.lock`、本文件、`docs/HANDOFF.md`、`docs/reviews/`、`.gitignore` 白名单）。exe 仍是 02:00 用同一份代码 HEAD 构建的 82,098,331 字节产物，**不需要重打**。
+- 评审证据归档：`docs/reviews/`（维护者评价 / 独立评审 cc 原文 / 发布前总审查意见），索引 `docs/reviews/README.md`。
+- 依赖：新增 `requirements.lock`（33 个运行时组件，与 `THIRD_PARTY_NOTICES.md` 第 1 节和构建环境一致）；`requirements.txt` 保留版本范围。
+- 干净环境复跑（两个全新 venv，2027-01-02）：
+  - `requirements.txt`（当下解析到 openai 3.77.0 / reportlab 5.2.0 / pillow 13.0.0 等更新版本）→ `python app.py`：`/`、`/kb` 200；1058 tests OK（197.7s）。
+  - `requirements.lock`（exe 同版本）→ `python app.py`：`/`、`/kb` 200；1058 tests OK。
+- 真 Key 主流程（2027-01-02 02:41，DeepSeek 官方 Key，临时数据目录，不走真实用户数据）：上传粘贴 → 抽取 → 诊断 → JD 匹配 → 出题 → 答题 → 评估 → 优化 → 导出报告 Word / 优化稿 Word，10 步全过；耗时与结果见 HANDOFF 第 61 条。
+- 仍未做（待你决定/执行）：`git tag v3.0.0`、GitHub Release（标题/正文/上传 exe/SHA256）、演示视频、试点数据导出与脱敏、发布后 24 小时检查。
