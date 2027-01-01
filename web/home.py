@@ -9,8 +9,9 @@ import json
 import os
 
 import config
-from flask import flash, redirect, render_template, request, url_for
+from flask import flash, jsonify, redirect, render_template, request, url_for
 
+from services import balance as balance_service
 from web.common import unpack_deps
 
 
@@ -51,6 +52,23 @@ def register(app, deps=None):
             # 只想粘贴 DeepSeek/硅基流动 Key 的大多数用户。
             setup=force_setup,
         )
+
+    @app.route("/api/balance")
+    def balance_api():
+        """首页「余额 …」提示用：查当前服务商还剩多少额度。
+
+        只支持内置的两家（DeepSeek 官网 / 硅基流动）；自定义地址等不认识的平台
+        返回 supported=False，首页就不显示余额，而不是显示一个假数字。
+        """
+        try:
+            info = balance_service.check()
+        except Exception:  # noqa: BLE001 —— 查余额失败不能把首页的提示请求打挂
+            info = None
+        if info is None:
+            return jsonify({"supported": False, "ok": False, "line": "", "low": False})
+        payload = {"supported": True}
+        payload.update(info)
+        return jsonify(payload)
 
     @app.route("/example")
     def example_page():

@@ -6,6 +6,8 @@
   .firstrun-steps li { margin-bottom: 2px; }
   .firstrun-steps code { font-size: 12.5px; }
   .firstrun-sample { margin: 12px 0 0; font-size: 13px; }
+  .hero-balance { color: var(--text-muted); }
+  .hero-balance.low { color: #fbbf24; }
 </style>
 {% with messages = get_flashed_messages(with_categories=True) %}
   {% if messages %}
@@ -45,7 +47,7 @@
 
   {% if can_start %}
   <p class="hero-cta-note">
-    当前用 {{ provider.name }} · <a href="{{ url_for('index', setup=1) }}">换 Key 或换服务商</a>
+    当前用 {{ provider.name }}<span class="hero-balance" id="heroBalance" data-url="{{ url_for('balance_api') }}" hidden></span> · <a href="{{ url_for('index', setup=1) }}">换 Key 或换服务商</a>
   </p>
   {% endif %}
 </div>
@@ -267,6 +269,24 @@
   // 初始展示第一条
   items[0].classList.add('is-active');
   restart();
+})();
+</script>
+<script>
+/* 余额提示：首页那句「当前用 XX · 余额 ¥…」由 /api/balance 异步填。
+   没 Key / 不认识的平台（自定义地址、其它平台）就保持隐藏；
+   查不到时显示「余额暂时查不到」，绝不显示假数字。 */
+(function () {
+  var el = document.getElementById('heroBalance');
+  if (!el || !window.fetch) return;
+  fetch(el.getAttribute('data-url'), {credentials: 'same-origin'})
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.supported) { el.hidden = true; return; }
+      el.textContent = ' · ' + (d.line || '余额暂时查不到');
+      if (d.low) el.classList.add('low');
+      el.hidden = false;
+    })
+    .catch(function () { el.hidden = true; });
 })();
 </script>
 {% endblock %}

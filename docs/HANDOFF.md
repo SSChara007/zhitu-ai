@@ -20,12 +20,12 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
-| 测试 | **95 个 unit 文件 / 890 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
+| 测试 | **96 个 unit 文件 / 900 条用例全过**（约 60–90 秒，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；硅基流动作为备选仍可用（`config.PROVIDER_DEFAULTS`） |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 36 个；路由 105 条 |
-| 代码分层 | `web/` 11 个文件；`services/` 36 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
+| 代码分层 | `web/` 11 个文件；`services/` 37 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest` / `balance`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
 | 依赖 | flask / pdfplumber / python-docx / reportlab / openai / pillow（见 `requirements.txt`） |
 
@@ -285,6 +285,16 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       改模板后至少要查一次渲染出来的 `<head>` 和 `<body>`。
     - 测试：`tests/unit/test_first_run.py`（7 条）。
 
+42. **余额提示（2027-01-01）：首页显示当前服务商还剩多少额度。**
+    - `services/balance.py::check()`：按 base_url 主机名认 **DeepSeek 官网**（`/user/balance`）
+      与 **硅基流动**（base + `/user/info`）；取总余额（`total_balance` / `totalBalance`）；
+      `LOW_BALANCE=1` 标「偏少」，≤0 标「需充值」；失败/超时/返回看不懂 → ok=False「余额暂时查不到」，不抛。
+    - 内存缓存 5 分钟（失败 1 分钟）；只对同一家余额接口发请求，Key 不发给别家。
+    - `GET /api/balance`（`web/home.py`）给首页 JS 用；**页面里不写死数字**；没 Key / 自定义地址 /
+      其它平台 → `supported=False`，首页不显示余额（不编数字）。
+    - 实测（本机 DeepSeek，0.2 秒返回）：「余额 ¥58.66」。
+    - 测试：`tests/unit/test_balance.py`（10 条：解析 / 缓存 / 兜底 / 路由 / 首页挂钩）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -369,7 +379,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        95 个测试文件 / 890 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        96 个测试文件 / 900 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续
