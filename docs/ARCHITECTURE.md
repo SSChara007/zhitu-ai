@@ -108,7 +108,7 @@ graph TD
 | `web/__init__.py` | 6 | 路由包边界；只声明“包内禁止反向导入 app” |
 | `web/home.py` | 132 | `/`、`/health`、`/progress`：首页、连通性自检、五步进度回看 |
 | `web/resume.py` | 367 | 上传 / 粘贴 / 内存解析、结构化抽取、问卷式生成、优化、TXT/DOCX/PDF 下载（抽取/优化/问卷生成调用 flow_actions） |
-| `web/flow.py` | 242 | 诊断结果页、JD 输入与匹配、优化结果页（诊断/匹配调用 flow_actions） |
+| `web/flow.py` | 243 | 诊断结果页、JD 输入与匹配、优化结果页（诊断/匹配调用 flow_actions） |
 | `web/interview.py / web/feedback.py` | 522 | 出题、逐题作答路由、追问三态、评估提交、本机复盘、分数轨迹、流式答题接口 |
 | `web/report.py` | 245 | 报告页逐题深度训练、按需范文、Word/PDF 导出（含 SSE 接口） |
 | `web/trainer.py` | 235 | 训练场：选题、单题作答、跳过、看示范、再来一遍 / 换一题 |
@@ -165,13 +165,13 @@ graph TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `templates/base.html` | 638 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本；v3.1 起接入 tokens/motion/ux（`head_extra` 给页面级样式） |
+| `templates/base.html` | 651 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本；v3.1 起接入 tokens/motion/ux（`head_extra` 给页面级样式） |
 | `templates/index.html` | 305 | 首页：求职头条轮播、双入口、无 Key 引导；v3.1 加五步条与入场标记 |
 | `templates/upload.html` | 68 | 上传 / 粘贴简历 |
 | `templates/resume_view.html` | 115 | 结构化简历查看与手工修正 |
 | `templates/build.html` | 41 | 问卷式简历生成表单 |
 | `templates/build_result.html` | 24 | 问卷生成的简历结果 |
-| `templates/jd.html` | 101 | 选岗位方向：AI 推荐方向/岗位 + 典型要求草稿；也保留上传/粘贴 JD |
+| `templates/jd.html` | 105 | 选岗位方向：AI 推荐方向/岗位 + 典型要求草稿；也保留上传/粘贴 JD |
 | `templates/diagnosis.html` | 92 | 诊断结果 |
 | `templates/match_result.html` | 61 | 岗位匹配结果 |
 | `templates/interview.html` | 168 | 逐题面试：回答、追问、跳过、模式切换 |
@@ -185,7 +185,7 @@ graph TD
 | `templates/error.html` | 10 | 404 / 500 错误页 |
 | `static/css/style.css` | 2123 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
 | `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
-| `static/css/tokens.css` | 270 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
+| `static/css/tokens.css` | 306 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
 | `static/css/motion.css` | 138 | v3.1 动效与交互层：网格降噪、按压、入场（`.js-motion`）、View Transitions、Toast、reduced-motion 降级 |
 | `static/css/home.css` | 176 | 首页专用：五步条、能力卡抬升、hero 精修（从 index.html 内联 style 搬出） |
 | `static/js/ux.js` | 151 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |
@@ -252,4 +252,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（114 个文件 / 1070 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（115 个文件 / 1076 条，全部离线）。

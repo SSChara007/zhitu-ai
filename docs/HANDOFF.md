@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示）；**已发布**：tag `v3.0.0` = `b26953a`，GitHub Release https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 （2027-01-02，附件 `zhitu-ai-v3.0.0.exe` / `zhitu-ai-v3.0.0-windows.zip` / `THIRD_PARTY_LICENSES-v3.0.0.zip`） |
-| 测试 | **114 个 unit 文件 / 1070 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **115 个 unit 文件 / 1076 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（82,098,331 字节，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（81,642,680 字节，含 exe + 使用说明 + 示例文件 + `LICENSE` / `THIRD_PARTY_NOTICES.md` / `licenses/`） |
@@ -678,6 +678,22 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 验证：重拍 dev_home / dev_kb，导航条与胶囊与 M1 一致；dev 页内部（opc/kb）本来就有一套去噪规则，保持。
     - 全量 1070 条测试仍全过；docs_stale 0。开发者端不需要逐页重做，若以后要也可以单独一轮。
 
+69. **作者走查反馈修复（2027-01-03，分支 `feat/ui-refresh`）：吸顶顶栏透字 / 已选岗位不醒目 / 双按钮进度位置。**
+    - ① 顶栏：M1 把 `.topbar` 覆盖成透明，但 style.css 里它是 `position: sticky`——滚动时下面文字
+      透上来还重叠。改为 `rgba(8,9,13,.88)` 深底 + `blur(12px)` 细模糊 + 细边（仍吸顶、仍 M1 观感）。
+    - ② 已选岗位：`jd.html` 的 `reco-choice` 做成结果条（`#recoChoice`、`✓ 已选岗位` 徽章、左强调边、
+      「去分析匹配度 ↓」锚点指向 `#matchForm`），选中按钮加 ✓ 和高亮；`jd_typical` 成功后
+      `_anchor="recoChoice"` 直接滚到该条；`html { scroll-behavior: smooth }`（减少动态效果时 auto）。
+      原「已选：方向 · 岗位」文案保留（`test_job_reco` 锁它）。
+    - ③ 异步进度面板 / 按钮文案错位：`base.html` 的提交处理器以前用 `form.querySelector(button[type=submit])`
+      → 一页多个 submit（简历编辑页顶部 + 底部「保存并去诊断」）时永远取第一个：点底部按钮，面板和
+      「正在启动 AI 分析…」都出现在顶部，看起来没反应（和 ② 是同一类「操作反馈不在视线内」的问题）。
+      改为 `e.submitter || …` 取真正被点的按钮（同步 spinner 分支也受益）；并在面板落在视口外时
+      `scrollIntoView({block:'nearest'})`（减少动态效果时直接跳）。
+    - 测试：新增 `tests/unit/test_ui_feedback_fixes.py` 6 条（顶栏底色/保留 sticky、submitter、
+      scrollIntoView、已选条/按钮 CSS、锚点跳转）；全量 1076 条 OK；jd 页带已选态的截图在
+      `D:\builds\zhitu-ai\ui_r2\p_jd.png`。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -735,7 +751,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
 
-1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**114 个文件 / 1070 条必须全过**）
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**115 个文件 / 1076 条必须全过**）
 2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
 3. 走一遍 `docs/RELEASE.md` 的清单（架构图 / README / 截图 / 隐私表述 / 许可证 / 第三方声明 / 试点数据 / 演示视频）
 4. `git tag v3.0.0` + GitHub Release 上传 exe（tag 仍未打，保持未勾）
@@ -760,7 +776,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        114 个测试文件 / 1070 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        115 个测试文件 / 1076 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

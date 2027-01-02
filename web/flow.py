@@ -146,6 +146,7 @@ def register(app, deps=None):
             "这不是实时招聘信息，投递前请去平台核对真实 JD。",
             "jd_page",
             category="ok",
+            _anchor="recoChoice",  # 选完直接滚到「已选岗位」条（2027-01-03 作者反馈）
         )
 
     @app.route("/jd/match", methods=["POST"])

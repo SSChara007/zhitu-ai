@@ -173,7 +173,10 @@
        其余表单（无 data-async）保持原有同步提交 + Spinner。原生 JS，零框架依赖。 */
     document.addEventListener('submit', function (e) {
       var form = e.target;
-      var btn = form.querySelector('button[type="submit"], input[type="submit"]');
+      // 用真正被点的那个提交按钮（e.submitter）：一页表单里可能有多个 submit（如简历编辑页
+      // 顶部/底部各一个「保存并去诊断」），以前永远取第一个 → 点底部的按钮，进度面板和
+      // 按钮文案都跑到顶部去了，看起来没反应（2027-01-03 作者反馈）。
+      var btn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
       if (!btn) return;
 
       // 页面自己接管了流式提交（data-stream="1"）：别再加 Spinner，否则会叠在流式气泡上
@@ -284,6 +287,16 @@
       } catch (err) {
         try { form.appendChild(panel); } catch (e2) { /* 面板显示不了也要继续发请求 */ }
       }
+
+      // 面板插在提交按钮附近；如果按钮在长页面底部、面板落在视口外，柔和滚到可见处，
+      // 避免「点了底部按钮却看不到进度」（2027-01-03 作者反馈）。减少动态效果时直接跳。
+      try {
+        var pr = panel.getBoundingClientRect();
+        if (pr.top < 0 || pr.bottom > window.innerHeight) {
+          var smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          panel.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' });
+        }
+      } catch (e3) { /* 滚动失败不影响提交 */ }
 
       // 等待期给「真信息」：已用时 + 预计时长。用户最怕的是不知道还要等多久；
       // 与其一直转圈，不如先给一个数字，超时了再改口——别让进度条假装还在预期内。

@@ -45,8 +45,12 @@
   {% endif %}
 
   {% if choice %}
-  <div class="reco-choice">
-    已选：{{ choice.direction }} · {{ choice.position }}
+  <div class="reco-choice" id="recoChoice">
+    <div class="reco-chosen">
+      <span class="reco-chosen-badge">✓ 已选岗位</span>
+      <span class="reco-chosen-line">已选：{{ choice.direction }} · {{ choice.position }}</span>
+      <a class="reco-goto" href="#matchForm">去分析匹配度 ↓</a>
+    </div>
     {% if choice.caveat %}<div class="hint">{{ choice.caveat }}</div>{% endif %}
     <div class="hint">👉 建议去真实招聘平台搜索对应岗位的真实招聘信息，获取JD{% if search_links %}（点下面的链接直接搜「{{ choice.position }}」）{% endif %}。</div>
     {% if search_links %}
@@ -64,7 +68,7 @@
     <br>没有现成的 JD？<strong>建议去真实招聘平台搜索对应岗位的真实招聘信息，获取JD</strong>，再粘贴到这里。
   </p>
 
-  <form action="{{ url_for('jd_match') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="match">
+  <form action="{{ url_for('jd_match') }}" method="post" enctype="multipart/form-data" data-async="true" data-action="match" id="matchForm">
     <label for="jd_file">① 上传 JD 文件（PDF / Word .docx）</label>
     <input type="file" id="jd_file" name="file" accept=".pdf,.docx">
     <div class="hint">或：</div>

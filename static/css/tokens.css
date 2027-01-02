@@ -82,9 +82,11 @@
   margin: 0 auto;
   padding: 0 32px;
   height: 68px;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  /* 顶栏是 sticky 吸顶的（style.css 里 position:sticky），透明会在滚动时把下面文字透上来 /
+     重叠（2027-01-03 作者反馈）。这里给一层和页面同色的深底 + 细模糊，保持 M1 观感。 */
+  background: rgba(8, 9, 13, .88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   gap: 14px;
 }
@@ -268,3 +270,37 @@ tr:hover td { background: rgba(255, 255, 255, .03); }
 }
 .dev-page .opc-mode-line .opc-dot { background: #34d399; box-shadow: none; }
 .dev-page .opc-entry:hover { border-color: rgba(129, 140, 248, .35); background: rgba(255, 255, 255, .04); }
+
+/* —— 步骤 3「已选岗位」做成醒目的结果条 + 选中按钮打勾（2027-01-03 作者反馈）—— */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.reco-choice {
+  margin: 14px 0 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(125, 211, 252, .08);
+  border: 1px solid rgba(125, 211, 252, .34);
+  border-left: 4px solid #7dd3fc;
+}
+.reco-chosen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.reco-chosen-badge {
+  display: inline-flex; align-items: center; white-space: nowrap;
+  font-size: 12px; font-weight: 700; color: #0a0b10;
+  background: linear-gradient(135deg, #7dd3fc, #818cf8);
+  border-radius: 999px; padding: 3px 10px;
+}
+.reco-chosen-line { font-size: 15px; font-weight: 650; color: var(--text); }
+.reco-goto {
+  margin-left: auto; font-size: 12.5px; font-weight: 600;
+  color: #a5b4fc; text-decoration: none; white-space: nowrap;
+  border-bottom: 1px dashed rgba(165, 180, 252, .45); padding-bottom: 1px;
+}
+.reco-goto:hover { color: #c7d2fe; }
+.reco-pos-btn.active {
+  border-color: rgba(125, 211, 252, .65);
+  background: rgba(125, 211, 252, .14);
+  color: var(--text);
+  box-shadow: 0 0 0 2px rgba(125, 211, 252, .18);
+  font-weight: 650;
+}
+.reco-pos-btn.active::before { content: "✓"; color: #7dd3fc; font-weight: 800; margin-right: 4px; }
