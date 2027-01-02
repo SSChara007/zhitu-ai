@@ -3,6 +3,7 @@
 > **A single-user career agent for students and early-career job seekers** — diagnose a resume, match it against a job description, rehearse an interview with adaptive follow-ups, review a scored report, and export an optimized resume. It runs as a **local Flask app on `127.0.0.1`**: no account, no hosted service, no telemetry. It is **local-first, not offline** — the resume, JD and interview answers you submit are sent to the model endpoint you configure. See [Privacy & Compliance](#privacy--compliance).
 
 [![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](docs/RELEASE.md)
+[![Release](https://img.shields.io/badge/release-v3.0.0-2ea44f.svg)](https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-green.svg)](https://flask.palletsprojects.com/)

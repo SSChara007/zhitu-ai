@@ -569,7 +569,10 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       已从安装的 wheel 元数据原样拷贝（19 个文件：`LICENSES/` + `data/windows_x64/BUILD_LICENSES/`），并更新 notices 日期/说明。
     - RELEASE.md 勾选：主流程、干净环境复跑、许可/依赖版本核对、examples 隐私复核；并新增第九节收尾记录。
     - exe SHA256 `493ABF463F93A7D1ECE230C3DBC2546E5C80E4E5DE138358161A8B661E6D57EE`（82,098,331 字节；dist 与桌面 exe 一致，由 02:00 的同一份代码 HEAD 构建）。
-    - 仍未做：`git tag v3.0.0`、GitHub Release / exe 上传 / SHA256、演示视频、试点数据、发布后 24h。
+    - 仍未做（写第 61 条时）：`git tag v3.0.0`、GitHub Release / exe 上传 / SHA256、演示视频、试点数据、发布后 24h。
+  → **2027-01-02 13:06 已发布**：tag `v3.0.0` = `b26953a`，Release https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0
+  （附件 `zhitu-ai-v3.0.0.exe` / `zhitu-ai-v3.0.0-windows.zip` / `THIRD_PARTY_LICENSES-v3.0.0.zip`）；
+  演示视频、试点数据、发布后 24h 仍未做，见第 62/63 条。
 
 62. **发布 v3.0.0（2027-01-02）：tag + GitHub Release + 三个附件 + 发布后一致性校验。**
     - tag `v3.0.0`（annotated，指向 `b26953a`，即发布收尾提交；代码 HEAD 仍是 `d45bc63`）已推到 origin。
@@ -585,6 +588,22 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 发布后一致性：GitHub API 的 asset digest 与本地 exe 的 SHA256 一致；本机直连 release 下载很慢
       （420 秒只收到 6.3MB，环境网络原因），完整下载复跑留待正常网络下。
     - 仍待做：演示视频、试点数据导出与脱敏、发布后 24h 的首日反馈记录（本文件「下一步候选」）。
+
+63. **发布后基线（2027-01-02 18:17，发布后约 5 小时）。**
+    - Release 附件下载数：`zhitu-ai-v3.0.0.exe` 3 次、`zhitu-ai-v3.0.0-windows.zip` 1 次、
+      `THIRD_PARTY_LICENSES-v3.0.0.zip` 1 次（主要是发布当天自查下载与并行断点下载的计数）；
+      仓库 traffic（14 天）：views 1 / clones 1685（CI/本地构建导致）。
+    - 发布正文已修正一处文案错误（只改 Release 正文，未改代码）：「有副作用页面带缓存」→
+      「有副作用页面禁止缓存（no-store，全局 after_request 统一加 Cache-Control）」，与 app.py 的 `no_cache` 一致；
+      另把「同输入命中缓存」明确为「同输入命中服务端结果缓存」。
+    - 首日（24h）反馈记录：**待补**（2027-01-03 13:06 之后）。收集反馈时只记录分类/现象，
+      不收集 Key、简历正文或 `.zhitu_ai` 数据；只有“无法启动 / 数据丢失 / 安全问题”才考虑 v3.0.1。
+    - 演示视频：待维护者决定（录 60 秒无 Key 示例体验，或把该项标为“v3.0.0 不做，留待 v3.1”）。
+    - 当天验包（2027-01-02 18:2x）：`zhitu-ai-v3.0.0-windows.zip`（= Release 附件，SHA256 `0FBAFC…3F6F`）
+      解压到干净目录：使用说明、示例文件、LICENSE、THIRD_PARTY_NOTICES、licenses（33 目录）；包内 `职途AI.exe` SHA256
+      `493ABF…6D57EE` = Release 的 exe；用它以 `ZT_DATA_DIR=临时目录`、无 Key 启动：`/`、`/example`、`/kb`、`/health`、
+      `/resume`、`/train` 均 200，首页显示「粘贴你的 API Key」引导（无 Key 降级正常）。测试进程已停，桌面 exe 已重新在 5000 运行。
+      说明：从本机直连 Release 单流下载极慢（420s/6.3MB），完整 exe 下载未跑完；API digest 与同哈希 zip 已核对一致。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 

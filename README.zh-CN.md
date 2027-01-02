@@ -3,6 +3,7 @@
 > 本地单用户、服务端渲染的求职 Agent：简历诊断 → 岗位匹配 → 自适应追问面试 → 评估报告 → 简历优化。跑在 `127.0.0.1`，无账号、无云端服务、无遥测；**本地优先，但不是在离线跑**——简历、JD 与面试作答的正文会发送给你自己配置的模型接口。
 
 [![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](docs/RELEASE.md)
+[![Release](https://img.shields.io/badge/release-v3.0.0-2ea44f.svg)](https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 
