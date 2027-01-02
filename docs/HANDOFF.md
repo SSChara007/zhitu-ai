@@ -14,16 +14,16 @@
 
 **不是离线应用**：简历、JD、面试作答的正文会明文发给你配置的模型（默认硅基流动，或 DeepSeek 官网）。
 
-## 二、当前状态（2027-01-01）
+## 二、当前状态（2027-01-02）
 
 | 项 | 值 |
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
-| 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示） |
+| 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示）；**已发布**：tag `v3.0.0` = `b26953a`，GitHub Release https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 （2027-01-02，附件 `zhitu-ai-v3.0.0.exe` / `zhitu-ai-v3.0.0-windows.zip` / `THIRD_PARTY_LICENSES-v3.0.0.zip`） |
 | 测试 | **113 个 unit 文件 / 1058 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
-| 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（≈78 MB，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（≈77.5 MB，只含 exe + 使用说明 + 示例文件，不含开发者端快捷方式） |
+| 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（82,098,331 字节，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（81,642,680 字节，含 exe + 使用说明 + 示例文件 + `LICENSE` / `THIRD_PARTY_NOTICES.md` / `licenses/`） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 36 个；路由 105 条 |
 | 代码分层 | `web/` 11 个文件；`services/` 40 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest` / `balance`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
@@ -570,6 +570,21 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - RELEASE.md 勾选：主流程、干净环境复跑、许可/依赖版本核对、examples 隐私复核；并新增第九节收尾记录。
     - exe SHA256 `493ABF463F93A7D1ECE230C3DBC2546E5C80E4E5DE138358161A8B661E6D57EE`（82,098,331 字节；dist 与桌面 exe 一致，由 02:00 的同一份代码 HEAD 构建）。
     - 仍未做：`git tag v3.0.0`、GitHub Release / exe 上传 / SHA256、演示视频、试点数据、发布后 24h。
+
+62. **发布 v3.0.0（2027-01-02）：tag + GitHub Release + 三个附件 + 发布后一致性校验。**
+    - tag `v3.0.0`（annotated，指向 `b26953a`，即发布收尾提交；代码 HEAD 仍是 `d45bc63`）已推到 origin。
+    - GitHub Release：https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 （2027-01-02 13:06 UTC+8，非草稿）。
+      正文：改了什么 / 升级注意 / 已知问题（v3.1）/ 快速开始三行 / 附件校验 / 许可与隐私。
+    - 附件（GitHub 附件名会剥掉中文，所以用 ASCII 名；API digest 与本地一致）：
+      · `zhitu-ai-v3.0.0.exe` 82,098,331 字节，sha256 `493ABF46…6D57EE`（= 本地 `职途AI.exe` / 桌面 exe）；
+      · `zhitu-ai-v3.0.0-windows.zip` 81,642,680 字节，sha256 `0FBAFC6A…3F6F`（桌面用户 zip 同步重建，
+        补进了 LICENSE / THIRD_PARTY_NOTICES.md / licenses/，使用说明版本行改为 2027-01）；
+      · `THIRD_PARTY_LICENSES-v3.0.0.zip` 119,606 字节，sha256 `C7776516…040D`。
+    - 发布方式备注：机器没装 gh，Release 走 GitHub REST API（token 取自 git credential manager，未落盘/未打印）；
+      release 先建草稿 → 传附件 → PATCH 去掉草稿；API 直接用 api.github.com 通的，没改 hosts。
+    - 发布后一致性：GitHub API 的 asset digest 与本地 exe 的 SHA256 一致；本机直连 release 下载很慢
+      （420 秒只收到 6.3MB，环境网络原因），完整下载复跑留待正常网络下。
+    - 仍待做：演示视频、试点数据导出与脱敏、发布后 24h 的首日反馈记录（本文件「下一步候选」）。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 

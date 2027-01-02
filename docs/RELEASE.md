@@ -55,17 +55,17 @@
 
 ## 七、发布
 
-- [ ] `git tag v3.0.0`（当前仍未打）
-- [ ] GitHub Release 标题 `v3.0.0`，正文写“改了什么 / 升级注意 / 已知问题”
-- [ ] 上传 `职途AI.exe`，并注明校验方式（文件大小或 SHA256）
-- [ ] Release 正文贴快速开始三行命令，不要求用户读完整 README
+- [x] `git tag v3.0.0` —— 2027-01-02 打在 `b26953a`（最终发布提交），已推到 origin
+- [x] GitHub Release 标题 `v3.0.0`（显示名 `职途 AI v3.0.0`），正文写“改了什么 / 升级注意 / 已知问题 / 快速开始 / 附件校验” —— 已发布：https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 （2027-01-02）
+- [x] 上传 exe 并注明校验方式 —— 附件：`zhitu-ai-v3.0.0.exe`（82,098,331 字节 / SHA256 `493ABF…6D57EE`）、`zhitu-ai-v3.0.0-windows.zip`（81,642,680 字节 / SHA256 `0FBAFC…3F6F`，含 exe + 使用说明 + 示例 + 许可）、`THIRD_PARTY_LICENSES-v3.0.0.zip`（119,606 字节 / SHA256 `C77765…040D`）。GitHub 的附件名不支持中文，所以用 ASCII 名；exe 内容与 `职途AI.exe` 完全一致（SHA256 相同），zip 里的可执行文件仍叫「职途AI.exe」
+- [x] Release 正文贴了快速开始三行命令（下载运行 → 首页填 Key → 上传简历开始），不需要读完整 README
 - [ ] 演示视频已录制并放到 Release / README（当前未完成）
 - [ ] 试点数据已完成本机导出与脱敏复核（当前未完成）
-- [ ] 发完在本文件打勾，并把新基线（版本、用例数、exe 大小）记到 `docs/HANDOFF.md` 第二节
+- [x] 发完在本文件打勾，并把新基线（版本、用例数、exe 大小）记到 `docs/HANDOFF.md` 第二节 —— 2027-01-02 已记（状态表 + 第 62 条）
 
 ## 八、发布后 24 小时
 
-- [ ] 自己从 Release 页下载一次 exe 试跑（确认上传的包和本地一致）
+- [ ] 自己从 Release 页下载一次 exe 试跑（确认上传的包和本地一致）——2027-01-02 已用 GitHub API 的 asset digest 核对：Release 上 `zhitu-ai-v3.0.0.exe` 的 digest 与本地 exe 完全相同（`493ABF…6D57EE`）；从本机直连 release 下载极慢（420 秒仅收到 6.3MB，环境网络原因），完整下载复跑留待正常网络下复核
 - [ ] 记录首日反馈到 `docs/HANDOFF.md` 的“下一步候选”
 - [ ] 若有紧急问题，回滚方式是 `git revert` + 重新打包，不回滚已发布 tag
 
@@ -79,4 +79,16 @@
   - `requirements.txt`（当下解析到 openai 3.77.0 / reportlab 5.2.0 / pillow 13.0.0 等更新版本）→ `python app.py`：`/`、`/kb` 200；1058 tests OK（197.7s）。
   - `requirements.lock`（exe 同版本）→ `python app.py`：`/`、`/kb` 200；1058 tests OK。
 - 真 Key 主流程（2027-01-02 02:41，DeepSeek 官方 Key，临时数据目录，不走真实用户数据）：上传粘贴 → 抽取 → 诊断 → JD 匹配 → 出题 → 答题 → 评估 → 优化 → 导出报告 Word / 优化稿 Word，10 步全过；耗时与结果见 HANDOFF 第 61 条。
-- 仍未做（待你决定/执行）：`git tag v3.0.0`、GitHub Release（标题/正文/上传 exe/SHA256）、演示视频、试点数据导出与脱敏、发布后 24 小时检查。
+- 仍在做/待做：演示视频、试点数据导出与脱敏、发布后 24 小时检查（tag 与 GitHub Release 已于 2027-01-02 完成，见第十节）。
+
+## 十、发布记录 · v3.0.0（2027-01-02）
+
+- **Tag**：`v3.0.0` → `b26953a`（"职途 AI v3.0.0"），已推送到 origin。
+- **GitHub Release**：https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 ，发布 2027-01-02 13:06（UTC+8），非草稿、非预发布；正文来自 `D:\builds\zhitu-ai\release_notes_v3.0.0.md`（改了什么 / 升级注意 / 已知问题 / 快速开始三行 / 附件校验 / 许可与隐私）。
+- **附件（API digest 已核对）**：
+  - `zhitu-ai-v3.0.0.exe` — 82,098,331 字节，sha256 `493ABF463F93A7D1ECE230C3DBC2546E5C80E4E5DE138358161A8B661E6D57EE`（与本地 `职途AI.exe`、桌面 exe 一致）
+  - `zhitu-ai-v3.0.0-windows.zip` — 81,642,680 字节，sha256 `0FBAFC6AB06299BD730E9014DB7DCC0512357411C4306134E3F82645E3023F6F`（桌面 `职途AI-用户版-v3.0.0.zip` 同步重建：exe + 使用说明 + 示例文件 + `LICENSE` + `THIRD_PARTY_NOTICES.md` + `licenses/`；附件名去掉中文前缀）
+  - `THIRD_PARTY_LICENSES-v3.0.0.zip` — 119,606 字节，sha256 `C777651610ABD1AE4770702C1B5212FEE3CDF5507188010F7C7A1643E718040D`
+- 说明：GitHub Release 附件名会剥掉非 ASCII 字符，所以 exe 的附件名是 `zhitu-ai-v3.0.0.exe`；zip 内的可执行文件仍是 `职途AI.exe`。
+- 打包产物没有重打：exe 仍是 2027-01-02 02:00 用代码 HEAD `d45bc63` 构建的 82,098,331 字节（tag 打在其后的发布收尾提交 `b26953a` 上）。
+- 发布后一致性：GitHub 返回的 asset digest 与本地 exe 的 SHA256 一致；本机直连 release 下载过慢（420s/6.3MB）未跑完，正常网络下可再复核一次。
