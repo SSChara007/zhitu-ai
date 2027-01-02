@@ -185,7 +185,7 @@ graph TD
 | `templates/error.html` | 10 | 404 / 500 错误页 |
 | `static/css/style.css` | 2123 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
 | `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
-| `static/css/tokens.css` | 244 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
+| `static/css/tokens.css` | 270 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
 | `static/css/motion.css` | 138 | v3.1 动效与交互层：网格降噪、按压、入场（`.js-motion`）、View Transitions、Toast、reduced-motion 降级 |
 | `static/css/home.css` | 176 | 首页专用：五步条、能力卡抬升、hero 精修（从 index.html 内联 style 搬出） |
 | `static/js/ux.js` | 151 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |

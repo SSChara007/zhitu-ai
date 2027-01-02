@@ -242,3 +242,29 @@ tr:hover td { background: rgba(255, 255, 255, .03); }
 
 /* —— 岗位方向选择的「已选」高亮降噪 —— */
 .reco-pos-btn.active { box-shadow: 0 0 0 2px rgba(125, 211, 252, .22); }
+
+/* ==========================================================================
+   开发者端壳层（M1 对齐，2027-01-03）：只改共用导航/横幅/胶囊；
+   opc-* / kb-* 页面内部跟随 tokens 与既有去噪规则，不逐页重排。
+   ========================================================================== */
+.dev-page .dev-chrome {
+  background: rgba(8, 9, 13, .9);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.dev-page .dev-tab { color: var(--zt-ink-2); }
+.dev-page .dev-tab:hover { color: var(--text); }
+.dev-page .dev-tab.active { color: #a5b4fc; border-bottom-color: #7dd3fc; }
+.dev-page .dev-nav-sep { background: rgba(255, 255, 255, .18); }
+.dev-page .demo-banner { background: linear-gradient(90deg, #7c2d12, #b45309 55%, #d97706); box-shadow: none; }
+.dev-page .dev-step.active { color: var(--text); }
+.dev-page .dev-step.active .dev-step-dot { border-color: #7dd3fc; background: #7dd3fc; color: #0a0b10; box-shadow: none; }
+.dev-page .opc-mode-line {
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--border);
+  color: var(--zt-ink-2);
+  box-shadow: none;
+}
+.dev-page .opc-mode-line .opc-dot { background: #34d399; box-shadow: none; }
+.dev-page .opc-entry:hover { border-color: rgba(129, 140, 248, .35); background: rgba(255, 255, 255, .04); }

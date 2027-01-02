@@ -667,6 +667,17 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
     - 备注：本轮没有改这些页面的模板结构（只动 tokens.css），所以原有 29 个读模板文本的测试不需要改；
       下一步 R3 再动模板（训练场/示例/移动端底部条/aria-live/分数 count-up 接线）。
 
+68. **开发者端壳层对齐 M1（2027-01-03，分支 feat/ui-refresh）。**
+    - 说明：开发者端本来不在 M1 精修范围内（此前只跟随 tokens）；作者问“开发者端也做了吗”时，
+      用样例会话把 8 个 dev 页（/__dev、daily、pipeline、reports、intel、kb、flow、feedback）拍了一遍
+      （`D:\builds\zhitu-ai\ui_dev\dev_*.png`）：卡片/按钮/输入/背景/顶栏/页脚已随 tokens 变平面，
+      但 `.dev-chrome/.dev-nav` 还是旧的深蓝模糊条、`opc-mode-line` 青色发光胶囊、demo 横幅带阴影。
+    - 补法（只改 tokens.css 共用壳层，不逐页重排 opc-* / kb-*）：`.dev-page .dev-chrome` 改 rgba(8,9,13,.9)
+      + 细边；`.dev-tab` 颜色/active 改 #a5b4fc + #7dd3fc 下划线；`.dev-nav-sep`、`.demo-banner` 去阴影降饱和；
+      `.dev-step.active` 点改青无光；`.opc-mode-line` 改细边胶囊 + 绿点无光；`.opc-entry:hover` 改薰衣草边。
+    - 验证：重拍 dev_home / dev_kb，导航条与胶囊与 M1 一致；dev 页内部（opc/kb）本来就有一套去噪规则，保持。
+    - 全量 1070 条测试仍全过；docs_stale 0。开发者端不需要逐页重做，若以后要也可以单独一轮。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
