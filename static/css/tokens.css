@@ -131,3 +131,114 @@
   .container { padding: 0 18px; }
   .footer { padding: 20px 18px 26px; }
 }
+
+/* ==========================================================================
+   M1 组件层（2027-01-03）：把旧皮肤里的玻璃 / 霓虹 / 弹跳统一换成平面细描边
+   —— 主要页面共用（上传 / 诊断 / 匹配 / 面试 / 报告 / 优化 / 训练场）
+   ========================================================================== */
+
+/* 卡片：平面深色面板，去模糊与悬浮上浮 */
+.card {
+  background: var(--card-solid);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.card:hover { transform: none; border-color: rgba(129, 140, 248, .28); box-shadow: none; }
+.card h2 { color: var(--text); font-weight: 700; letter-spacing: -.2px; }
+.card h3 { color: var(--text); font-weight: 650; }
+
+/* 按钮：去掉扫光与发光；主按钮青→靛渐变，次按钮细边 */
+.btn {
+  background: var(--title-grad);
+  color: #0a0b10;
+  border-radius: 12px;
+  padding: 10px 22px;
+  font-size: 14.5px;
+  font-weight: 650;
+  box-shadow: 0 10px 26px -14px rgba(129, 140, 248, .6);
+  transition: transform var(--zt-fast) var(--zt-ease), box-shadow var(--zt-base) var(--zt-ease),
+              background var(--zt-base) var(--zt-ease), border-color var(--zt-base) var(--zt-ease),
+              color var(--zt-base) var(--zt-ease);
+}
+.btn::after { display: none; }
+.btn:hover { filter: none; transform: translateY(-1px); box-shadow: 0 12px 30px -14px rgba(129, 140, 248, .8); }
+.btn.secondary { background: rgba(255, 255, 255, .04); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
+.btn.secondary:hover { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .18); }
+.btn.success { background: var(--title-grad); color: #0a0b10; }
+.btn.success:hover { filter: none; }
+.btn:disabled { background: #1a1d27 !important; color: var(--zt-ink-3) !important; border: 1px solid var(--border); }
+.btn-link { color: #a5b4fc; }
+
+/* 表单：深色输入 + 细描边 + 轻焦点环 */
+label { color: var(--zt-ink-2); font-size: 13.5px; font-weight: 600; margin: 16px 0 6px; }
+textarea, input[type="text"], input[type="password"], input[type="email"], input[type="url"],
+input[type="number"], select, input[type="file"] {
+  background: #0a0c12;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--text);
+}
+input::placeholder, textarea::placeholder { color: #5b6377; }
+textarea:focus, input:focus, select:focus {
+  outline: none;
+  border-color: rgba(125, 211, 252, .55);
+  box-shadow: 0 0 0 3px rgba(125, 211, 252, .14);
+}
+input[type="file"]::file-selector-button {
+  background: rgba(255, 255, 255, .06); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 4px 12px; margin-right: 10px; cursor: pointer;
+}
+
+/* 页面顶部 1-5 步骤条：细线胶囊，去呼吸动画与发光 */
+.steps { gap: 8px; }
+.step { background: var(--card-solid); border: 1px solid var(--border); border-radius: 10px; padding: 10px 6px; color: var(--zt-ink-3); box-shadow: none; animation: none; }
+.step.active { background: rgba(125, 211, 252, .07); border-color: rgba(125, 211, 252, .42); color: var(--text); box-shadow: none; animation: none; }
+.step.active .step-arrow { display: none; }
+.step .num { color: var(--zt-ink-3); }
+.step.active .num { color: #7dd3fc; }
+.step.done { color: var(--zt-ink-2); border-color: rgba(52, 211, 153, .3); }
+.step.done .num { color: var(--success); }
+a.step.done:hover { background: rgba(255, 255, 255, .05); }
+
+/* 结果块 / 评分 */
+.score-box { background: var(--card-solid); border: 1px solid var(--border); border-radius: 16px; }
+.score-ring { background: linear-gradient(135deg, #7dd3fc, #818cf8); color: #0a0b10; box-shadow: none; }
+.score-bar { background: rgba(255, 255, 255, .07); }
+.score-bar > i { background: var(--title-grad); }
+
+/* 提示条 */
+.err-box { background: rgba(239, 68, 68, .10); border: 1px solid rgba(239, 68, 68, .35); color: #fca5a5; border-radius: 12px; }
+.ok-box { background: rgba(52, 211, 153, .10); border: 1px solid rgba(52, 211, 153, .32); color: #86efac; border-radius: 12px; }
+.hint { color: var(--zt-ink-3); }
+
+/* 其它面板：思考流 / 报告块 / 问答卡 / 训练盒 / 范文 / 简历正文 / 推荐方向 */
+.thinking-panel, .report-block, .qa-card, .train-box, .resume-text, .reco-dir, .basis {
+  background: var(--card-solid); box-shadow: none;
+}
+.qa-card, .report-block { border-radius: 16px; }
+.resume-text { background: #0f1117; border-radius: 14px; }
+.answer-demo { border-left-color: var(--success); border-color: rgba(52, 211, 153, .25); background: rgba(52, 211, 153, .06); border-radius: 12px; }
+.loading-indicator { background: var(--card-solid); border-color: var(--border); }
+table th { background: var(--card-solid); color: var(--zt-ink-2); }
+tr:hover td { background: rgba(255, 255, 255, .03); }
+.candidate-bubble { background: rgba(125, 211, 252, .10); border-color: rgba(125, 211, 252, .28); }
+.basis { border-color: rgba(125, 211, 252, .28); }
+.basis > summary { color: var(--text); }
+.basis-words { color: #a5b4fc; }
+.jd-hint-highlight { background: rgba(129, 140, 248, .08); border: 1px solid rgba(129, 140, 248, .28); border-radius: 12px; }
+
+/* —— 按钮组层级：组内默认按钮退成细边次按钮，只让 .success 当主按钮 —— */
+.btn-group .btn:not(.success):not(.secondary) {
+  background: rgba(255, 255, 255, .04); color: var(--text); border: 1px solid var(--border); box-shadow: none;
+}
+.btn-group .btn:not(.success):not(.secondary):hover { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .18); }
+
+/* —— 报告大分数环：去霓虹外发光，青 → 靛进度弧 —— */
+.score-ring-big { background: conic-gradient(#7dd3fc calc(var(--ring-deg, 0deg)), rgba(255, 255, 255, .08) 0deg); box-shadow: none; }
+.score-ring-big .ring-core { background: #0f1117; border-color: var(--border); }
+
+/* —— 岗位方向选择的「已选」高亮降噪 —— */
+.reco-pos-btn.active { box-shadow: 0 0 0 2px rgba(125, 211, 252, .22); }

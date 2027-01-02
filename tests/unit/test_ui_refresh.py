@@ -86,6 +86,18 @@ class DesignSystemContractTest(unittest.TestCase):
         self.assertIn("opacity: 1 !important", reduce_block)
         self.assertIn("animation: none !important", reduce_block)
 
+    def test_m1_component_skin_is_in_tokens(self):
+        # R2：M1 组件层（平面卡片 / 无扫光按钮 / 组内按钮层级 / 报告环）
+        for needle in (
+            ".card {",
+            "box-shadow: none",
+            ".btn::after { display: none; }",
+            ".btn-group .btn:not(.success):not(.secondary)",
+            ".score-ring-big {",
+            ".zt-grid, .zt-stars, #ztField { display: none !important; }",
+        ):
+            self.assertIn(needle, self.tokens)
+
     def test_ux_js_is_defensive(self):
         for needle in ("IntersectionObserver", "prefers-reduced-motion", "window.ZT.toast", "window.ZT.countUp",
                        "document.readyState"):

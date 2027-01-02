@@ -12,8 +12,8 @@
 
 ## 二、测试
 
-- [x] 单元测试全过：`python -m unittest discover -s tests\unit -t .` → **1069 tests OK**
-- [x] 用例数量没有比上一版减少（当前基线：**114 个文件 / 1069 条**）
+- [x] 单元测试全过：`python -m unittest discover -s tests\unit -t .` → **1070 tests OK**
+- [x] 用例数量没有比上一版减少（当前基线：**114 个文件 / 1070 条**）
 - [x] 手工走一遍主流程：上传 → 诊断 → 匹配 → 面试 → 评估 → 优化 → 导出（需真 Key，决赛前做一次并记录）——2027-01-02 实跑：DeepSeek 真 Key、临时数据目录、examples 虚构样例，10 步全过（抽取 3.9s / 诊断 7.8s / 匹配 4.7s / 出题 3.2s / 评估 5.2s / 优化 26.1s / 导出 Word 37,142B 与 36,867B）；记录见 HANDOFF 第 61 条
 - [x] 没配 Key 时的降级路径正常（首页提示设置 Key，不白屏不报错）——实测：无 Key 启动，`/`、`/resume`、`/kb`、`/progress`、`/train` 全部 200，首页出现“设置 API Key”提示
 
@@ -22,7 +22,7 @@
 - [x] `docs/ARCHITECTURE.md` 已建立：开头 mermaid 分层图、分层规则、`POST /interview/answer` 完整链路、逐文件职责表、数据落盘白名单、四条红线
 - [x] mermaid 语法可渲染：` ```mermaid ` 到 ` ``` ` 闭合，首行为 `graph TD`（GitHub 渲染）
 - [x] 文档内所有文件路径真实存在（已用 `git ls-files` / `ls` 核对）
-- [x] 文档里的数字与实测一致：`1069 tests`、114 个 unit 文件、exe **82,098,331 字节（≈78 MiB）**
+- [x] 文档里的数字与实测一致：`1070 tests`、114 个 unit 文件、exe **82,098,331 字节（≈78 MiB）**
 - [x] 文档中不再出现已删除的旧路由文件，也不再出现旧的单轮追问表述
 - [x] `.gitignore` 的 `docs/*` 白名单已加入 `docs/ARCHITECTURE.md`（`!docs/ARCHITECTURE.md`）
 
@@ -31,7 +31,7 @@
 - [x] `README.md` 按新结构重写：三张能力标签（追问五层 / 数据边界 / 简历到复盘闭环）→ What it does → How it's built → Design decisions → Quick start / Configuration / Tests
 - [x] `README.zh-CN.md` 同步重写，不是逐句翻译：先讲“凭什么不一样”，再讲功能、架构、决策、数据边界
 - [x] 中英双版都引用了 `docs/ARCHITECTURE.md`，并给出同一张分层图 / 缩略图
-- [x] 测试数两版均已改成 **114 files / 1069 tests**
+- [x] 测试数两版均已改成 **114 files / 1070 tests**
 - [x] 两版隐私表述一致且与代码一致：上传文件内存解析；落盘四类白名单；复盘默认关；`history.json` / `trail.json` 均不含简历正文；用户数据唯一出站是用户配置的模型，开发者端额外抓取公开求职/职场 RSS（不携带用户数据、仅 `--dev`）
 - [x] 6 张截图与当前界面一致（`docs/screenshots/`，被 README 引用）——2026-11-01 两轮重拍：加宽布局（1160）与背景互动层生效，渲染参数 `--size 1280,800 --scale 2`（首页 `1280,1000`）
 - [x] 快速开始能照着走通（`pip install -r requirements.txt` → `python app.py`）——2027-01-02 两个全新 venv 实跑：① requirements.txt（解析到更新的版本）② requirements.lock（exe 同版本）；`python app.py` 启动后 `/`、`/kb` 均 200；两套环境 1058 条测试全过（记录见 HANDOFF 第 61 条）

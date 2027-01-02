@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示）；**已发布**：tag `v3.0.0` = `b26953a`，GitHub Release https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 （2027-01-02，附件 `zhitu-ai-v3.0.0.exe` / `zhitu-ai-v3.0.0-windows.zip` / `THIRD_PARTY_LICENSES-v3.0.0.zip`） |
-| 测试 | **114 个 unit 文件 / 1069 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **114 个 unit 文件 / 1070 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（82,098,331 字节，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（81,642,680 字节，含 exe + 使用说明 + 示例文件 + `LICENSE` / `THIRD_PARTY_NOTICES.md` / `licenses/`） |
@@ -653,6 +653,20 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       还要做：分数环 count-up、关键词芯片、报告卡错峰、题切换、报告展开过渡、SSE 气泡样式）；
       R3 训练场/示例/移动端底部操作条/aria-live；R4 全量截图、文档、3.1.0、打包发布。
 
+67. **M1 主流程组件层 + 六页精修验证（2027-01-03，分支 `feat/ui-refresh`）。**
+    - 在 `tokens.css` 追加「M1 组件层」（整站生效）：`.card` 平面深色面板（去 blur/上浮/发光）、
+      `.btn` 去扫光去发光（主按钮青→靛渐变、`.btn.secondary` 细边）、`.btn-group` 里非 success/secondary
+      的按钮退成次按钮（报告页 4 个渐变按钮 → 1 主 3 次）、表单深色输入 + 轻焦点环、页面 steps 宏去呼吸/发光、
+      `.score-box/.score-ring/.score-bar` 改中性、`.err-box/.ok-box` 降饱和、`thinking-panel / report-block /
+      qa-card / train-box / resume-text / reco-dir / basis` 平面化、`.answer-demo` 改青绿描边、
+      报告 `.score-ring-big` 改青→靛弧且去外发光、`.reco-pos-btn.active` 降噪。
+    - 视觉走查：用样例会话渲染 7 个只读页并截图（`D:\builds\zhitu-ai\ui_r2\`：p_upload / p_diagnosis /
+      p_match / p_interview / p_report / p_optimize / p_resume_view），seed 脚本在
+      `_ui_snap_pages.py`（不写真实数据目录）。截图确认：上传/诊断/匹配/面试/报告/优化 与首页 M1 一致。
+    - 测试：`test_ui_refresh` 加 1 条 M1 组件层护栏（共 12 条），全量 1070 条 OK。
+    - 备注：本轮没有改这些页面的模板结构（只动 tokens.css），所以原有 29 个读模板文本的测试不需要改；
+      下一步 R3 再动模板（训练场/示例/移动端底部条/aria-live/分数 count-up 接线）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -710,7 +724,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
 
-1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**114 个文件 / 1069 条必须全过**）
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**114 个文件 / 1070 条必须全过**）
 2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
 3. 走一遍 `docs/RELEASE.md` 的清单（架构图 / README / 截图 / 隐私表述 / 许可证 / 第三方声明 / 试点数据 / 演示视频）
 4. `git tag v3.0.0` + GitHub Release 上传 exe（tag 仍未打，保持未勾）
@@ -735,7 +749,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        114 个测试文件 / 1069 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        114 个测试文件 / 1070 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续
