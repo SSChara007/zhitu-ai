@@ -165,8 +165,8 @@ graph TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `templates/base.html` | 632 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本 |
-| `templates/index.html` | 292 | 首页：求职头条轮播、双入口、无 Key 引导 |
+| `templates/base.html` | 638 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本；v3.1 起接入 tokens/motion/ux（`head_extra` 给页面级样式） |
+| `templates/index.html` | 293 | 首页：求职头条轮播、双入口、无 Key 引导；v3.1 加五步条与入场标记 |
 | `templates/upload.html` | 68 | 上传 / 粘贴简历 |
 | `templates/resume_view.html` | 115 | 结构化简历查看与手工修正 |
 | `templates/build.html` | 41 | 问卷式简历生成表单 |
@@ -185,6 +185,10 @@ graph TD
 | `templates/error.html` | 10 | 404 / 500 错误页 |
 | `static/css/style.css` | 2123 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
 | `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
+| `static/css/tokens.css` | 60 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
+| `static/css/motion.css` | 138 | v3.1 动效与交互层：网格降噪、按压、入场（`.js-motion`）、View Transitions、Toast、reduced-motion 降级 |
+| `static/css/home.css` | 97 | 首页专用：五步条、能力卡抬升、hero 精修（从 index.html 内联 style 搬出） |
+| `static/js/ux.js` | 151 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |
 
 ### 4.6 开发者端：两条流水线（别混）
 
@@ -248,4 +252,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（113 个文件 / 1058 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（114 个文件 / 1069 条，全部离线）。

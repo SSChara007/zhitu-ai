@@ -1,0 +1,97 @@
+/* ==========================================================================
+   职途 AI · 首页专用样式（v3.1 前端刷新）
+   从 templates/index.html 的内联 <style> 搬出，并补充：主流程五步条、hero 精修、
+   首页卡片的轻微抬升反馈。页面结构里原有的类名与文案不变。
+   ========================================================================== */
+
+.firstrun-steps { margin: 0 0 14px; padding-left: 1.25em; line-height: 1.9; font-size: 13.5px; color: var(--text); }
+.firstrun-steps li { margin-bottom: 2px; }
+.firstrun-steps code { font-size: 12.5px; }
+.firstrun-sample { margin: 12px 0 0; font-size: 13px; }
+.hero-balance { color: var(--text-muted); }
+.hero-balance.low { color: #fbbf24; }
+
+/* —— 首屏 hero：间距更从容，标题更收束 —— */
+.hero {
+  padding-top: 56px;
+  padding-bottom: 36px;
+}
+.hero h1 { text-wrap: balance; }
+.hero .hero-tag { letter-spacing: .14em; }
+.hero p { text-wrap: pretty; }
+.hero-badges { margin-top: 18px; }
+.hero-cta { margin-top: 28px; }
+
+/* —— 主流程五步条：告诉新用户“接下来会经历什么”—— */
+.hero-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 0;
+  margin: 22px auto 0;
+  padding: 0;
+  max-width: 780px;
+  list-style: none;
+}
+.hero-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 2px;
+  font-size: 12.5px;
+  color: var(--zt-ink-2);
+  white-space: nowrap;
+}
+.hero-steps li:not(:last-child)::after {
+  content: '→';
+  margin: 0 9px;
+  color: var(--zt-ink-3);
+  opacity: .65;
+  font-size: 11px;
+}
+.hero-steps .dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: #06202b;
+  background: linear-gradient(135deg, #67e8f9, #22d3ee);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, .25), 0 4px 10px -4px rgba(34, 211, 238, .55);
+}
+
+/* —— 能力网格：轻微抬升 + 图标玻璃底 —— */
+.feature-grid { margin-top: 26px; }
+.feature-grid .feature-item:nth-child(1) { --i: 0; }
+.feature-grid .feature-item:nth-child(2) { --i: 1; }
+.feature-grid .feature-item:nth-child(3) { --i: 2; }
+.feature-grid .feature-item:nth-child(4) { --i: 3; }
+.feature-grid .feature-item:nth-child(5) { --i: 4; }
+.feature-grid .feature-item:nth-child(6) { --i: 5; }
+.feature-item {
+  transition: transform var(--zt-base) var(--zt-ease),
+              border-color var(--zt-base) var(--zt-ease),
+              background-color var(--zt-base) var(--zt-ease),
+              box-shadow var(--zt-base) var(--zt-ease);
+}
+.feature-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--zt-shadow-1);
+}
+
+/* —— 小屏：五步条两行也保持可读，不留孤零零的箭头 —— */
+@media (max-width: 640px) {
+  .hero { padding-top: 40px; }
+  .hero-steps { gap: 4px 0; }
+  .hero-steps li { font-size: 12px; }
+  .hero-steps li:not(:last-child)::after { margin: 0 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-item:hover { transform: none; }
+}

@@ -1,0 +1,138 @@
+/* ==========================================================================
+   职途 AI · 动效与交互层（v3.1 前端刷新，2027-01-02）
+   原则：三档时长（120/200/320ms）；位移 ≤ 8px；不弹跳、不自动循环的内容动画；
+        尊重 prefers-reduced-motion；无 JS / 减少动效时必须完整可见；零外部依赖。
+   ========================================================================== */
+
+/* 1) 背景降噪：网格呼吸放慢放轻（旧主题是 6s + 亮度/辉光跳动，太抢眼），星层略淡 */
+.zt-grid {
+  animation: zt-grid-breathe 12s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes zt-grid-breathe {
+  0%, 100% { opacity: .55; }
+  50%      { opacity: .9; }
+}
+.zt-stars { opacity: .75; }
+
+/* 2) 键盘焦点：只给键盘用户可见的焦点环 */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--zt-ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* 3) 按压反馈：ux.js 加 .is-pressed；无 JS 时 :active 兜底 */
+.btn,
+.cta-primary,
+.cta-secondary,
+.feature-item,
+.custom-chip,
+.notice-toggle {
+  transition: transform var(--zt-fast) var(--zt-ease),
+              box-shadow var(--zt-base) var(--zt-ease),
+              background-color var(--zt-base) var(--zt-ease),
+              border-color var(--zt-base) var(--zt-ease),
+              color var(--zt-base) var(--zt-ease);
+}
+.btn:active,
+.cta-primary:active,
+.cta-secondary:active,
+.feature-item:active,
+.custom-chip:active,
+.notice-toggle:active,
+.is-pressed {
+  transform: scale(.985);
+}
+
+/* 4) 入场：只有 JS 可用且未开启“减少动态效果”时才隐藏待入场元素
+      （html.js-motion 由 ux.js 添加）；无 JS 或降级时内容始终可见。 */
+.js-motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+[data-reveal] {
+  transition: opacity var(--zt-slow) var(--zt-ease),
+              transform var(--zt-slow) var(--zt-ease);
+  transition-delay: calc(var(--i, 0) * 45ms);
+}
+.js-motion [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* 5) 同源页面切换淡入（Chromium/Edge 的 View Transitions，渐进增强；不支持的浏览器照常跳转） */
+@view-transition { navigation: auto; }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--zt-base);
+  animation-timing-function: var(--zt-ease);
+}
+
+/* 6) 顶部提示（ux.js 的 ZT.toast；无 JS 不影响页面） */
+.zt-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+.zt-toast {
+  pointer-events: auto;
+  max-width: min(86vw, 560px);
+  padding: 10px 16px;
+  border-radius: var(--zt-r-pill);
+  background: #0f1a33;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13.5px;
+  box-shadow: var(--zt-shadow-2);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity var(--zt-base) var(--zt-ease),
+              transform var(--zt-base) var(--zt-ease);
+}
+.zt-toast.is-on { opacity: 1; transform: none; }
+.zt-toast--ok { border-color: rgba(34, 211, 238, .5); }
+.zt-toast--err { border-color: rgba(245, 158, 11, .6); }
+
+/* 7) 减少动态效果：关掉入场/切页/过渡/动画（三档时长在 tokens.css 里已归零，这里再加显式兜底） */
+@media (prefers-reduced-motion: reduce) {
+  .js-motion [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+  .btn,
+  .cta-primary,
+  .cta-secondary,
+  .feature-item,
+  .custom-chip,
+  .notice-toggle,
+  .zt-toast {
+    transition: none !important;
+  }
+  .btn:active,
+  .cta-primary:active,
+  .cta-secondary:active,
+  .feature-item:active,
+  .custom-chip:active,
+  .notice-toggle:active,
+  .is-pressed {
+    transform: none !important;
+  }
+  .zt-grid {
+    animation: none !important;
+    opacity: .7;
+  }
+}

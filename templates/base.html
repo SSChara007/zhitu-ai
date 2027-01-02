@@ -7,6 +7,10 @@
   {# 演示标识只加在控制台页面：--demo 隐含 --dev，普通产品页不显示。 #}
   <title>{% if demo_mode and is_dev_page %}[演示] {% endif %}{% block title %}职途 AI{% endblock %} · 职途 AI</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {# v3.1 前端刷新：设计 token 与动效层（都无外部依赖，离线可用） #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+  {% block head_extra %}{% endblock %}
 </head>
 <body data-scene="{% block scene_mode %}full{% endblock %}"{% if is_dev_page %} class="dev-page"{% endif %}>
   {# 演示横幅：固定在控制台所有页面顶部。文案把「哪些是预先存好的样例、哪些是真跑」
@@ -628,5 +632,7 @@
 
   <!-- 等值线背景层：defer 到 DOM 解析完再插入 canvas，位置在 .zt-bg 之后 -->
   <script src="{{ url_for('static', filename='js/scene.js') }}" defer></script>
+  {# 交互增强（入场/按压/数字滚动/轻提示）——失败也不影响表单与 SSE #}
+  <script src="{{ url_for('static', filename='js/ux.js') }}" defer></script>
 </body>
 </html>

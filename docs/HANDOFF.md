@@ -20,7 +20,7 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.0.0`（唯一来源 `config.APP_VERSION`，页脚展示）；**已发布**：tag `v3.0.0` = `b26953a`，GitHub Release https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 （2027-01-02，附件 `zhitu-ai-v3.0.0.exe` / `zhitu-ai-v3.0.0-windows.zip` / `THIRD_PARTY_LICENSES-v3.0.0.zip`） |
-| 测试 | **113 个 unit 文件 / 1058 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **114 个 unit 文件 / 1069 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
 | 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（82,098,331 字节，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.0.0.zip`（81,642,680 字节，含 exe + 使用说明 + 示例文件 + `LICENSE` / `THIRD_PARTY_NOTICES.md` / `licenses/`） |
@@ -605,6 +605,35 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       `/resume`、`/train` 均 200，首页显示「粘贴你的 API Key」引导（无 Key 降级正常）。测试进程已停，桌面 exe 已重新在 5000 运行。
       说明：从本机直连 Release 单流下载极慢（420s/6.3MB），完整 exe 下载未跑完；API digest 与同哈希 zip 已核对一致。
 
+64. **v3.1 前端与交互刷新 · 开工（2027-01-02，分支 `feat/ui-refresh`，未发布）。**
+    - 决定（作者拍板）：视觉方向「深空精致升级」、动效「中等」、只取参考库思路自己写（不引入
+      xiaxia-motion 任何代码，避免版权/维护负担）、范围「主流程 + 首页 + 训练场」（知识库/历史/进度/
+      开发者端跟随 tokens 不精修）。v3.0.0 的 tag/Release 不动，v3.1 单独验收后再发。
+    - 参考库看完的结论：454 组独立动效/357 可交互，偏展演/拟物/音效（Canvas/WebGL/Web Audio/React 原片），
+      适合当「手感词库」，不能当组件库依赖；我们只借思路（五步条、按压、数字滚动、卡片抬升、切页过渡）。
+    - R1 已做（基础层 + 首页）：新增 `static/css/tokens.css`（间距/圆角/表面/文字层级/三档时长
+      120/200/320ms + 缓动；reduced-motion 下归零）、`static/css/motion.css`（网格呼吸降噪、按压缩放 .985、
+      `[data-reveal]` 入场 + IntersectionObserver、`@view-transition` 切页淡入、Toast、reduced-motion 兜底）、
+      `static/css/home.css`（从 index 内联 style 搬出 + 五步条 + 能力卡抬升 + 686px 断点）、
+      `static/js/ux.js`（入场/按压/`ZT.countUp`/`ZT.toast`，全部 try/catch + 无 JS 降级）；
+      `base.html` 引入三份样式 + ux.js(defer) + `head_extra` block；`index.html` 加「主流程五步」条、
+      hero/头条/能力卡 data-reveal（六张卡错峰 45ms）、内联 style 移除；`tools/shot.py` 改为内联全部
+      `/static` 样式表（旧实现只内联第一个 style.css，会丢 tokens/motion）。
+    - 验证：新增 `tests/unit/test_ui_refresh.py`（11 条：资源接入/顺序、首页五步条与旧契约、tokens/motion/
+      ux.js 契约、无外部 URL、ux.js `node --check`、首页真实渲染、shot.py 多样式内联）；桌面 1440/1280 与
+      390 手机截图在 `D:\builds\zhitu-ai\ui_r1\`（home/example/home_mobile_frame）。
+    - 下一步（R2）：上传/诊断/匹配/面试/报告/优化 页面接 tokens（分数环 count-up、卡片错峰、题切换、
+      report 展开过渡）；R3：训练场/示例/移动端底部操作条/可访问性（aria-live）；R4：截图回归、文档、
+      版本号 3.1.0、打包发布（届时再更新 README/RELEASE 数字与 exe）。
+
+65. **事故记录：docs/RELEASE.md 被发布后脚本误覆盖（2027-01-02，已修复）。**
+    - 现象：后处理脚本 `_apply_post_release_verify.py` 末尾写错变量（把 HANDOFF 的文本 `p.write_text(t)`
+      写进了 RELEASE.md），导致提交 `e451450` 起 main 上的 RELEASE.md 变成了 HANDOFF 的内容。
+      Release 正文/附件、tag `v3.0.0`、HANDOFF 本身、代码与 exe 都不受影响（只是发布清单这一份文档在线上错了）。
+    - 修复：`cbd898b` 从 `17f3236` 恢复 RELEASE.md 并重新补上两条本应写入的发布后记录（Release 页下载核验说明、
+      18:17 发布后基线）；之后 UI 分支 rebase 到该修复之上。教训：写文档的脚本里「哪个变量代表哪个文件」必须
+      逐行核对，尤其同一脚本改多份文档时（这次 `p` / `p2` / `t` 复用出了错）。
+
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
 产品页页脚 → `/feedback` 提报 → 控制台「用户反馈」→「分析反馈」让模型判轻重 →
@@ -662,7 +691,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
 
-1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**113 个文件 / 1058 条必须全过**）
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**114 个文件 / 1069 条必须全过**）
 2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
 3. 走一遍 `docs/RELEASE.md` 的清单（架构图 / README / 截图 / 隐私表述 / 许可证 / 第三方声明 / 试点数据 / 演示视频）
 4. `git tag v3.0.0` + GitHub Release 上传 exe（tag 仍未打，保持未勾）
@@ -687,7 +716,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        113 个测试文件 / 1058 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        114 个测试文件 / 1069 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续

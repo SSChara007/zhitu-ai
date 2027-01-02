@@ -1,14 +1,7 @@
 {% extends "base.html" %}
 {% block title %}首页{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">{% endblock %}
 {% block content %}
-<style>
-  .firstrun-steps { margin: 0 0 14px; padding-left: 1.25em; line-height: 1.9; font-size: 13.5px; color: var(--text); }
-  .firstrun-steps li { margin-bottom: 2px; }
-  .firstrun-steps code { font-size: 12.5px; }
-  .firstrun-sample { margin: 12px 0 0; font-size: 13px; }
-  .hero-balance { color: var(--text-muted); }
-  .hero-balance.low { color: #fbbf24; }
-</style>
 {% with messages = get_flashed_messages(with_categories=True) %}
   {% if messages %}
     {% for cat, m in messages %}
@@ -18,21 +11,29 @@
 {% endwith %}
 
 <div class="hero">
-  <span class="hero-tag">✦ 本地运行 · 无云端存储 ✦</span>
-  <h1>求职不再是孤单一人</h1>
-  <p>职途 AI 是一个面向大学生的求职面试与简历优化助手：上传简历、粘贴目标岗位 JD，AI 帮你诊断简历、分析匹配度、模拟面试、优化简历——应用在你的电脑本地运行、不保存你的数据；简历与 JD 正文会发送给你配置的 AI 服务做分析。</p>
-  <p class="hero-sub">请不起几百元一次的求职辅导？这里边际成本几乎为零，一人 + 一个 Agent，就是一个基础求职辅导团队。</p>
-  <div class="hero-badges">
+  <span class="hero-tag" data-reveal>✦ 本地运行 · 无云端存储 ✦</span>
+  <h1 data-reveal style="--i:1">求职不再是孤单一人</h1>
+  <p data-reveal style="--i:2">职途 AI 是一个面向大学生的求职面试与简历优化助手：上传简历、粘贴目标岗位 JD，AI 帮你诊断简历、分析匹配度、模拟面试、优化简历——应用在你的电脑本地运行、不保存你的数据；简历与 JD 正文会发送给你配置的 AI 服务做分析。</p>
+  <p class="hero-sub" data-reveal style="--i:3">请不起几百元一次的求职辅导？这里边际成本几乎为零，一人 + 一个 Agent，就是一个基础求职辅导团队。</p>
+  <div class="hero-badges" data-reveal style="--i:4">
     <span class="hero-badge">🧭 从 0 到 offer 一条龙</span>
     <span class="hero-badge">🔒 本地运行 · 不留存</span>
     <span class="hero-badge">⚡ 30 秒看懂差距</span>
   </div>
+  {# v3.1：主流程五步条 —— 让新用户一眼知道“接下来会经历什么”；纯展示，不新增入口 #}
+  <ol class="hero-steps" aria-label="主流程五步" data-reveal style="--i:5">
+    <li><span class="dot">1</span>上传简历</li>
+    <li><span class="dot">2</span>诊断</li>
+    <li><span class="dot">3</span>选岗位 · 匹配</li>
+    <li><span class="dot">4</span>模拟面试</li>
+    <li><span class="dot">5</span>优化 · 导出</li>
+  </ol>
   {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
      老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
   {# 主流程只有两个入口，并排；「练一题」是另一回事，单独放在下面一行。
      之前三个按钮挤在一排，主流程和练手混在一起，看不出该先点哪个。 #}
   {% if can_start %}
-  <div class="hero-cta">
+  <div class="hero-cta" data-reveal style="--i:6">
     <a href="{{ url_for('resume_page') }}" class="cta-primary">有简历：上传，开始诊断 →</a>
     <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">没简历：问答生成一份</a>
   </div>
@@ -140,7 +141,7 @@
 {# E5-① 今日一格：头条轮播快讯（自包含，不引入数据源/不发网络请求）。 #}
 {# 报头保留真实日期 + 星期 + 连续期号 VOL；正文为 7 条求职技巧的垂直交叉淡入轮播， #}
 {# 今日锚定那条排在第 1 位，其余循环；悬停暂停、点击各自跳到对应功能页。 #}
-<div class="daily-news-banner">
+<div class="daily-news-banner" data-reveal>
   <div class="daily-tip-masthead">
     <span class="daily-tip-paper">📰 求职头条</span>
     <span class="daily-tip-date">{{ daily_tip.date_str }} · {{ daily_tip.weekday }}</span>
@@ -179,12 +180,12 @@
   {% else %}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v14H4z"/><path d="M8 10h8"/><path d="M8 13h8"/><path d="M8 16h5"/></svg>
   {% endif %}</span>{%- endmacro %}
-  <a class="feature-item" href="{{ url_for('diagnosis_result') }}" style="display:block;text-decoration:none">{{ f_icon('diag') }}<h4>简历诊断</h4><p>找出简历缺口：缺量化、排版乱、缺关键词，逐条给可执行建议。</p></a>
-  <a class="feature-item" href="{{ url_for('match_result') }}" style="display:block;text-decoration:none">{{ f_icon('match') }}<h4>岗位匹配</h4><p>粘贴 JD，AI 给出匹配度评分、缺失关键词与改进方向。</p></a>
-  <a class="feature-item" href="{{ url_for('interview_result') }}" style="display:block;text-decoration:none">{{ f_icon('interview') }}<h4>模拟面试</h4><p>基于简历和 JD 生成针对性问题，回答后输出结构化评估报告。</p></a>
-  <a class="feature-item" href="{{ url_for('optimize_result') }}" style="display:block;text-decoration:none">{{ f_icon('optimize') }}<h4>简历优化</h4><p>一键重写关键段落，让简历更贴合目标岗位，支持导出。</p></a>
-  <a class="feature-item" href="{{ url_for('progress_result') }}" style="display:block;text-decoration:none">{{ f_icon('progress') }}<h4>我的求职进度</h4><p>5 步时间线：已完成步骤一键回看，未完成的从这里继续。</p></a>
-  <a class="feature-item" href="{{ _kb_link }}" style="display:block;text-decoration:none">{{ f_icon('kb') }}<h4>知识库</h4><p>AI 的判断依据：命中了哪些硬伤、关键词、面试题——可以查，也可以改。</p></a>
+  <a class="feature-item" data-reveal href="{{ url_for('diagnosis_result') }}" style="display:block;text-decoration:none">{{ f_icon('diag') }}<h4>简历诊断</h4><p>找出简历缺口：缺量化、排版乱、缺关键词，逐条给可执行建议。</p></a>
+  <a class="feature-item" data-reveal href="{{ url_for('match_result') }}" style="display:block;text-decoration:none">{{ f_icon('match') }}<h4>岗位匹配</h4><p>粘贴 JD，AI 给出匹配度评分、缺失关键词与改进方向。</p></a>
+  <a class="feature-item" data-reveal href="{{ url_for('interview_result') }}" style="display:block;text-decoration:none">{{ f_icon('interview') }}<h4>模拟面试</h4><p>基于简历和 JD 生成针对性问题，回答后输出结构化评估报告。</p></a>
+  <a class="feature-item" data-reveal href="{{ url_for('optimize_result') }}" style="display:block;text-decoration:none">{{ f_icon('optimize') }}<h4>简历优化</h4><p>一键重写关键段落，让简历更贴合目标岗位，支持导出。</p></a>
+  <a class="feature-item" data-reveal href="{{ url_for('progress_result') }}" style="display:block;text-decoration:none">{{ f_icon('progress') }}<h4>我的求职进度</h4><p>5 步时间线：已完成步骤一键回看，未完成的从这里继续。</p></a>
+  <a class="feature-item" data-reveal href="{{ _kb_link }}" style="display:block;text-decoration:none">{{ f_icon('kb') }}<h4>知识库</h4><p>AI 的判断依据：命中了哪些硬伤、关键词、面试题——可以查，也可以改。</p></a>
 </div>
 
 

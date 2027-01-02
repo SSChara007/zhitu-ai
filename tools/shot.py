@@ -37,13 +37,26 @@ def find_browser() -> str:
 
 
 def inline_css(html: str) -> str:
-    """把 <link stylesheet> 换成内联 <style>，让离线快照保持样式。"""
-    css = CSS_FILE.read_text(encoding="utf-8", errors="ignore") if CSS_FILE.exists() else ""
-    if not css:
-        return html
-    pattern = re.compile(r'<link[^>]+stylesheet[^>]*>', re.I)
-    html = pattern.sub("<style>\n" + css + "\n</style>", html, count=1)
-    return inline_scripts(html)
+    """把每个 /static 的 <link stylesheet> 换成内联 <style>，让离线快照保持样式。
+
+    2027-01-02：v3.1 前端刷新后样式分成 style.css / tokens.css / motion.css（+ 页面级），
+    旧实现只把第一个 link 换成 style.css，会把 tokens/motion 整个弄丢，截图和真实页面不一致。
+    现在逐个按 href 内联；非 /static 的 link 保持原样。
+    """
+    link_re = re.compile(r'<link[^>]+rel=["\']?stylesheet["\']?[^>]*>', re.I)
+    href_re = re.compile(r'href=["\']([^"\']+)["\']')
+
+    def repl(match: re.Match) -> str:
+        tag = match.group(0)
+        href = href_re.search(tag)
+        if not href or not href.group(1).startswith("/static/"):
+            return tag
+        path = ROOT / href.group(1).lstrip("/")
+        if not path.exists():
+            return tag
+        return "<style>\n" + path.read_text(encoding="utf-8", errors="ignore") + "\n</style>"
+
+    return inline_scripts(link_re.sub(repl, html))
 
 
 def inline_scripts(html: str) -> str:
