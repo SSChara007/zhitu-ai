@@ -34,6 +34,7 @@
   --zt-fast: 120ms;
   --zt-base: 200ms;
   --zt-slow: 320ms;
+  --zt-hover: 320ms;   /* 鼠标悬浮/移出的“渐显”时长（2027-01-03 作者反馈：别太快） */
   --zt-ease: cubic-bezier(.22, .61, .36, 1);
   --zt-ease-exit: cubic-bezier(.4, 0, 1, 1);
 
@@ -59,6 +60,7 @@
     --zt-fast: 0ms;
     --zt-base: 0ms;
     --zt-slow: 0ms;
+    --zt-hover: 0ms;
   }
 }
 
@@ -76,19 +78,31 @@
 }
 .zt-grid, .zt-stars, #ztField { display: none !important; }
 
-/* 顶栏：贴近内容宽度的细线导航，去掉整条模糊玻璃 */
+/* 顶栏：吸顶 + 全屏宽（背景铺满视口）+ 底部圆角；内容在 .topbar-inner 里与 1160 容器对齐。
+   2027-01-03 作者反馈：M1 之前只给 1160 宽的一段深底、且没有圆角，吸顶时不像一条完整的栏。 */
 .topbar {
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 0 32px;
-  height: 68px;
-  /* 顶栏是 sticky 吸顶的（style.css 里 position:sticky），透明会在滚动时把下面文字透上来 /
-     重叠（2027-01-03 作者反馈）。这里给一层和页面同色的深底 + 细模糊，保持 M1 观感。 */
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  height: auto;
   background: rgba(8, 9, 13, .88);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
+  border-radius: 0 0 16px 16px;
+  box-shadow: 0 16px 34px -28px rgba(0, 0, 0, .9);
+  gap: 0;
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
   gap: 14px;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 32px;
+  height: 68px;
 }
 .topbar .brand {
   font-size: 16px;
@@ -111,6 +125,15 @@
 }
 .topbar .tagline { font-size: 13px; color: var(--text-muted); opacity: 1; }
 .topbar-link { margin-left: auto; }
+/* 开发者端：顶栏不吸顶（下面另有 dev-chrome 吸顶），去掉底色与圆角，避免两条横栏 */
+.dev-page .topbar {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 
 /* 内容容器与页脚：与 M1 的 32px 页边、细线页脚对齐 */
 .container { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
@@ -128,7 +151,8 @@
 .footer .footer-feedback { margin-left: auto; }
 
 @media (max-width: 720px) {
-  .topbar { padding: 0 18px; height: 60px; }
+  .topbar { border-radius: 0 0 12px 12px; }
+  .topbar-inner { padding: 0 18px; height: 60px; gap: 10px; }
   .topbar .tagline { display: none; }
   .container { padding: 0 18px; }
   .footer { padding: 20px 18px 26px; }
@@ -313,3 +337,4 @@ html { scroll-behavior: smooth; }
     width: 100%; justify-content: center; text-align: center;
   }
 }
+

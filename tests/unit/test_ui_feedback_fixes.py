@@ -65,5 +65,71 @@ class SelectedPositionProminenceTest(unittest.TestCase):
         self.assertIn('_anchor="recoChoice"', block, "选完岗位应直接滚到已选条，否则页面回到顶部看不见")
 
 
+class TopbarFullWidthRoundedTest(unittest.TestCase):
+    """2027-01-03 作者二次走查：吸顶栏要全屏宽 + 底部圆角，内容仍与容器对齐。"""
+
+    def test_topbar_full_bleed_and_rounded(self):
+        base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
+        tokens = (ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+        self.assertIn('<div class="topbar-inner">', base, "顶栏内容要包一层，外层才能全屏铺满")
+        top = tokens[tokens.index(".topbar {"):tokens.index(".topbar-inner {")]
+        self.assertIn("max-width: none", top)
+        self.assertIn("border-radius: 0 0 16px 16px", top)
+        self.assertIn("rgba(8, 9, 13, .88)", top)
+        inner = tokens[tokens.index(".topbar-inner {"):tokens.index(".topbar-inner {") + 260]
+        self.assertIn("width: 100%", inner, "内层不写满宽会被 auto margin 挤成内容宽（居中）")
+        self.assertIn("max-width: 1160px", inner)
+        self.assertIn(".dev-page .topbar {", tokens, "开发者端顶栏不吸顶，不能和 dev-chrome 叠两条横栏")
+
+    def test_topbar_mobile_inner_padding(self):
+        tokens = (ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+        self.assertIn(".topbar-inner { padding: 0 18px; height: 60px; gap: 10px; }", tokens)
+
+
+class ScrollRevealReplayTest(unittest.TestCase):
+    """2027-01-03 作者反馈：第一次滚下来渐显，再滚一次就没了 → 要可重播。"""
+
+    def setUp(self):
+        self.ux = (ROOT / "static" / "js" / "ux.js").read_text(encoding="utf-8")
+
+    def test_reveal_toggles_instead_of_once(self):
+        self.assertIn("entry.target.classList.add('is-in')", self.ux)
+        self.assertIn("entry.target.classList.remove('is-in')", self.ux, "离开视口要移除，回来才能再播一次")
+        self.assertNotIn("io.unobserve", self.ux, "一次性取消观察 = 只播一次（作者已否掉）")
+
+    def test_pages_have_reveal_markers(self):
+        for name in ("upload.html", "resume_view.html", "diagnosis.html", "match_result.html",
+                     "interview.html", "optimized.html", "jd.html", "train.html", "history.html",
+                     "progress.html"):
+            tpl = (ROOT / "templates" / name).read_text(encoding="utf-8")
+            self.assertIn('<div class="card" data-reveal>', tpl, name)
+
+
+class HoverTransitionTest(unittest.TestCase):
+    """2027-01-03 作者反馈：hover 太快，要渐显；并给更多元素加 hover。"""
+
+    def setUp(self):
+        self.tokens = (ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+        self.motion = (ROOT / "static" / "css" / "motion.css").read_text(encoding="utf-8")
+        self.home = (ROOT / "static" / "css" / "home.css").read_text(encoding="utf-8")
+
+    def test_hover_token_and_slow_feature_cards(self):
+        self.assertIn("--zt-hover: 320ms", self.tokens)
+        self.assertIn("--zt-hover: 0ms", self.tokens, "减少动态效果时 hover 时长也要归零")
+        self.assertIn("transform: translateY(-4px)", self.motion)
+        self.assertIn("var(--zt-hover, 320ms)", self.home)
+        tail = self.motion[self.motion.index("hover 渐显"):]
+        self.assertIn("transform: translateY(-4px)", tail,
+                      "首页六张卡的上浮在 motion.css 的 hover 层（home.css 只补过渡/边框/底色）")
+
+    def test_more_hover_targets_and_reduced_motion_guard(self):
+        for needle in (".report-action:hover", ".daily-news-item:hover", ".custom-chip:hover",
+                       ".topbar-link:hover", ".kb-tab:hover", ".btn.secondary:hover"):
+            self.assertIn(needle, self.motion, needle)
+        tail = self.motion[self.motion.index("hover 渐显"):]
+        self.assertIn("transition: none !important", tail)
+        self.assertIn("transform: none !important", tail)
+
+
 if __name__ == "__main__":
     unittest.main()

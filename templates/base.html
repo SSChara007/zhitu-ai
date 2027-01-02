@@ -71,6 +71,9 @@
   </div>
 
   <header class="topbar">
+    {# 2027-01-03 作者反馈：吸顶栏要全屏宽 + 圆角。外层 .topbar 铺满视口（sticky / 底色 / 圆角），
+       内容包在 .topbar-inner 里与 1160 容器对齐。 #}
+    <div class="topbar-inner">
     <a href="{{ url_for('index') }}" class="brand">🎓 职途 AI</a>
     <span class="tagline">大学生求职面试与简历优化助手</span>
     {# 复盘入口：以前只藏在报告页最底部的一个小链接里，保存完就找不到了。
@@ -78,6 +81,7 @@
     {% if has_history %}
     <a href="{{ url_for('interview_history_page') }}" class="topbar-link">🗂 面试复盘</a>
     {% endif %}
+    </div>
   </header>
 
   {% if is_dev_page and dev_console_enabled %}

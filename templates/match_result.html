@@ -10,7 +10,7 @@
 {# JD 超长时 AI 只分析前 N 字：必须让用户看见，否则会误以为全文都被评估过。 #}
 {% if trunc_note %}<div class="notice-inline">{{ trunc_note }}</div>{% endif %}
 
-<div class="card">
+<div class="card" data-reveal>
   <div class="score-box">
     <div class="score-ring">{{ match.score | score_text }}</div>
     <div>

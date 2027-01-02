@@ -7,7 +7,7 @@
   {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
 {% endwith %}
 
-<div class="card">
+<div class="card" data-reveal>
   <h2>AI 已解析你的简历</h2>
   {# v3.0：简历较长被 AI 截断时，明示给用户（避免「静默截断、结果错而不自知」） #}
   {% if trunc_note %}<div class="notice-inline">{{ trunc_note }}</div>{% endif %}

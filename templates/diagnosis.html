@@ -21,7 +21,7 @@
   {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
 {% endwith %}
 
-<div class="card">
+<div class="card" data-reveal>
   <div class="score-box">
     <div class="score-ring">{{ diagnosis.score | score_text }}</div>
     <div>

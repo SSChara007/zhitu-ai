@@ -31,13 +31,15 @@
     if (!els.length) return;
     html.classList.add('js-motion'); // 只有走到这里才隐藏待入场元素
 
+    // 可重播（2027-01-03 作者反馈：第一次滚下来会渐显，再滑一次就没了 → 要每次都渐显）：
+    // 进入视口加 .is-in，离开视口就移除，下一次再滚进来重新播一次入场过渡。
+    // 观察器不在回调里 unobserve；阈值 + 负下边距避免在边缘来回抖动。
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add('is-in');
-        io.unobserve(entry.target);
+        if (entry.isIntersecting) entry.target.classList.add('is-in');
+        else entry.target.classList.remove('is-in');
       });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.06 });
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.08 });
     els.forEach(function (el) { io.observe(el); });
 
     // 兜底：页面已滚到某处但观察回调没触发（首屏内容 / 观察器异常）时，

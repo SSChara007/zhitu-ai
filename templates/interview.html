@@ -7,7 +7,7 @@
   {% if messages %}{% for m in messages %}<div class="err-box">{{ m }}</div>{% endfor %}{% endif %}
 {% endwith %}
 
-<div class="card">
+<div class="card" data-reveal>
   <div class="interview-head">
     <h2>模拟面试</h2>
     <form class="mode-switch" action="{{ url_for('interview_mode') }}" method="post" aria-label="追问模式">

@@ -130,8 +130,12 @@
 .feature-item {
   background: var(--card-solid); border: 1px solid var(--border); border-radius: 16px;
   padding: 20px; box-shadow: none;
+  transition: transform var(--zt-hover, 320ms) var(--zt-ease),
+              border-color var(--zt-hover, 320ms) var(--zt-ease),
+              background-color var(--zt-hover, 320ms) var(--zt-ease),
+              box-shadow var(--zt-hover, 320ms) var(--zt-ease);
 }
-.feature-item:hover { border-color: rgba(129, 140, 248, .4); box-shadow: none; }
+.feature-item:hover { border-color: rgba(129, 140, 248, .48); background: #12151f; box-shadow: 0 16px 40px -26px rgba(0, 0, 0, .85); }
 .feature-grid .feature-item:nth-child(1) { --i: 0; }
 .feature-grid .feature-item:nth-child(2) { --i: 1; }
 .feature-grid .feature-item:nth-child(3) { --i: 2; }
