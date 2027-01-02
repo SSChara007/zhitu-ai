@@ -304,3 +304,12 @@ html { scroll-behavior: smooth; }
   font-weight: 650;
 }
 .reco-pos-btn.active::before { content: "✓"; color: #7dd3fc; font-weight: 800; margin-right: 4px; }
+
+/* —— 手机端：主按钮拉满宽度、加大触控目标（2027-01-03）—— */
+@media (max-width: 720px) {
+  .btn-group { gap: 10px; }
+  .btn-group .btn.success { width: 100%; text-align: center; justify-content: center; }
+  .hero .cta-primary, .hero .cta-secondary, .hero-cta .cta-primary, .hero-cta .cta-secondary {
+    width: 100%; justify-content: center; text-align: center;
+  }
+}

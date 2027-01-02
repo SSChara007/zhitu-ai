@@ -13,7 +13,7 @@
   {% endif %}
 {% endwith %}
 
-<div class="card">
+<div class="card" data-reveal>
   {% set sc = report.get('overall_score') | score_pct %}
   {% set ring = [sc * 3.6, 360] | min %}
   {% if sc >= 85 %}{% set vcls = 'v-good' %}{% set vtxt = '优秀' %}
@@ -37,7 +37,7 @@
 
   {# 首屏只回答一个问题：现在该做什么。三条动作由 services/report_actions.py 规则推导，
      顺序固定；点卡片直接跳到下方折叠区的对应位置。 #}
-  <div class="report-actions">
+  <div class="report-actions" data-reveal>
     {% for a in actions or [] %}
     <a class="report-action" href="{{ a.anchor }}">
       <div class="report-action-head">
@@ -83,7 +83,7 @@
     </summary>
 
   <h3>逐题点评</h3>
-  <div class="qa-grid">
+  <div class="qa-grid" data-reveal>
     {% for p in (report.per_question or []) %}
     {% set pid = p.id %}
     {% set scq = (p.score | int) if p.score is not none else none %}
@@ -123,12 +123,12 @@
       {% endif %}
       <details class="answer-demo qa-card-demo" data-qid="{{ pid }}" data-loaded="0">
         <summary>💡 看这题的高分回答示范</summary>
-        <div class="answer-demo-body">展开后 AI 会写一段这道题的示范回答（约 3-6 秒）。</div>
+        <div class="answer-demo-body" role="status" aria-live="polite">展开后 AI 会写一段这道题的示范回答（约 3-6 秒）。</div>
       </details>
       {% if questions %}
       <details class="train-box qa-card-train" data-qid="{{ pid }}">
         <summary>🎯 深度训练：把这题问透</summary>
-        <div class="train-log">
+        <div class="train-log" role="status" aria-live="polite">
           {% for t in train.get(pid, {}).get('turns', []) %}
           <div class="chat-item {{ 'interviewer' if t.role == 'assistant' else 'candidate' }}">
             <div class="chat-bubble {{ 'candidate-bubble' if t.role != 'assistant' }}">{{ t.text }}</div>

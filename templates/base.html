@@ -241,7 +241,7 @@
         '</div>' +
         '<div class="thinking-timer"><span data-role="t-elapsed">0.0</span> 秒 · ' +
           '<span data-role="t-expect">预计 10 秒</span></div>' +
-        '<div data-role="lines"></div>';
+        '<div data-role="lines" role="status" aria-live="polite"></div>';
       // 位置：插到提交按钮正上方（紧挨按钮），用户点击后视线不用上翻就能看到滚动效果。
       //
       // 注意必须插到按钮的「父节点」里，不能假定按钮是 form 的直接子元素：

@@ -109,6 +109,17 @@
       var suffix = el.getAttribute('data-countup-suffix') || '';
       countUp(el, to, { suffix: suffix });
     });
+
+    // 诊断/匹配的 .score-ring 与报告大环里的 .ring-num 没有 data 属性（模板里直接写数字）：
+    // 读它们现有的文本当目标，从 0 滚上去；非纯数字（如「—」）跳过；reduced-motion 时不动。
+    if (reduce) return;
+    var rings = Array.prototype.slice.call(document.querySelectorAll('.score-ring, .ring-num'));
+    rings.forEach(function (el) {
+      var raw = (el.textContent || '').trim();
+      if (!/^\d+(\.\d+)?$/.test(raw)) return;
+      var dec = raw.indexOf('.') >= 0 ? 1 : 0;
+      countUp(el, parseFloat(raw), { duration: 650, decimals: dec });
+    });
   }
 
   /* ---------- 4) 轻提示 ---------- */

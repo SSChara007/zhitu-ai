@@ -120,6 +120,25 @@ class DesignSystemContractTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-400:])
 
 
+    def test_r3_aria_live_and_score_roll(self):
+        base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
+        report = (ROOT / "templates" / "report.html").read_text(encoding="utf-8")
+        ux = (ROOT / "static" / "js" / "ux.js").read_text(encoding="utf-8")
+        tokens = (ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+        # 思考流日志区、范文/train 流式区给屏幕阅读器可读
+        self.assertIn('data-role="lines" role="status" aria-live="polite"', base)
+        self.assertIn('answer-demo-body" role="status" aria-live="polite"', report)
+        self.assertIn('train-log" role="status" aria-live="polite"', report)
+        # 报告页三块内容入场
+        self.assertIn('<div class="card" data-reveal>', report)
+        self.assertIn('<div class="report-actions" data-reveal>', report)
+        self.assertIn('<div class="qa-grid" data-reveal>', report)
+        # 分数自动滚动：读现有文本当目标，非数字跳过
+        self.assertIn("querySelectorAll('.score-ring, .ring-num')", ux)
+        self.assertIn("if (reduce) return;", ux)
+        self.assertIn("width: 100%", tokens)
+
+
 class HomeRenderTest(unittest.TestCase):
     def test_home_page_renders_new_assets(self):
         html = app_module.app.test_client().get("/").get_data(as_text=True)

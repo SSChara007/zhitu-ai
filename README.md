@@ -2,7 +2,7 @@
 
 > **A single-user career agent for students and early-career job seekers** — diagnose a resume, match it against a job description, rehearse an interview with adaptive follow-ups, review a scored report, and export an optimized resume. It runs as a **local Flask app on `127.0.0.1`**: no account, no hosted service, no telemetry. It is **local-first, not offline** — the resume, JD and interview answers you submit are sent to the model endpoint you configure. See [Privacy & Compliance](#privacy--compliance).
 
-[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](docs/RELEASE.md)
+[![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)](docs/RELEASE.md)
 [![Release](https://img.shields.io/badge/release-v3.0.0-2ea44f.svg)](https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -209,7 +209,7 @@ Configuration is environment-driven, with a local fallback file for the API key 
 
 The unit suite lives in `tests/unit/` and uses Python’s built-in `unittest`. Every model call is mocked; no API key is needed.
 
-**Current baseline: 115 files / 1076 tests.**
+**Current baseline: 115 files / 1077 tests.**
 
 ```bash
 # Full suite (Windows: python -m unittest discover -s tests\unit -t .)
@@ -244,7 +244,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-Output: `dist/职途AI.exe` — currently **82,098,331 bytes (≈78 MB)**, built 2027-01-02, with the icon and templates/static/examples/knowledge-base embedded. Build artifacts are not committed; keep them outside the source tree.
+Output: `dist/职途AI.exe` — currently **82,129,002 bytes (≈78 MB)** (v3.1.0 candidate build; the v3.0.0 release asset is 82,098,331 bytes), built 2027-01-02, with the icon and templates/static/examples/knowledge-base embedded. Build artifacts are not committed; keep them outside the source tree.
 
 - The exe runs `--windowed`; if it fails to start, rebuild with `console=True` to capture logs.
 - The first build takes roughly 3–8 minutes.
@@ -316,7 +316,7 @@ llm.py                # OpenAI-compatible client: timeout / retry / error normal
 thinking.py           # async task state machine + watchdog
 resume_parser.py      # PDF/DOCX/TXT → clean text, in memory
 kb.py                 # knowledge-base prompt injection
-tests/unit/           # 115 test files / 1076 tests (no live model, no live network)
+tests/unit/           # 115 test files / 1077 tests (no live model, no live network)
 examples/             # five paired resume + JD sample sets + test_upload.pdf
 knowledge_base/       # three JSON corpora, embedded in the exe
 docs/                 # ARCHITECTURE.md, HANDOFF.md, RELEASE.md, screenshots/
