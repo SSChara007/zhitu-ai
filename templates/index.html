@@ -10,51 +10,63 @@
   {% endif %}
 {% endwith %}
 
-<div class="hero">
-  <span class="hero-tag" data-reveal>✦ 本地运行 · 无云端存储 ✦</span>
-  <h1 data-reveal style="--i:1">求职不再是孤单一人</h1>
-  <p data-reveal style="--i:2">职途 AI 是一个面向大学生的求职面试与简历优化助手：上传简历、粘贴目标岗位 JD，AI 帮你诊断简历、分析匹配度、模拟面试、优化简历——应用在你的电脑本地运行、不保存你的数据；简历与 JD 正文会发送给你配置的 AI 服务做分析。</p>
-  <p class="hero-sub" data-reveal style="--i:3">请不起几百元一次的求职辅导？这里边际成本几乎为零，一人 + 一个 Agent，就是一个基础求职辅导团队。</p>
-  <div class="hero-badges" data-reveal style="--i:4">
-    <span class="hero-badge">🧭 从 0 到 offer 一条龙</span>
-    <span class="hero-badge">🔒 本地运行 · 不留存</span>
-    <span class="hero-badge">⚡ 30 秒看懂差距</span>
+<section class="hero hero-m1">
+  <div class="hero-copy">
+    <span class="eyebrow" data-reveal>本地运行 · 无云端存储 · 自带 API Key</span>
+    <h1 data-reveal style="--i:1">求职，<em>不再是孤单一人</em></h1>
+    <p class="lead" data-reveal style="--i:2">职途 AI 是一个面向大学生的求职面试与简历优化助手：上传简历、粘贴目标岗位 JD，AI 帮你诊断简历、分析匹配度、模拟面试、优化简历——应用在你的电脑本地运行、不保存你的数据；简历与 JD 正文会发送给你配置的 AI 服务做分析。</p>
+    <p class="hero-sub" data-reveal style="--i:3">请不起几百元一次的求职辅导？这里边际成本几乎为零，一人 + 一个 Agent，就是一个基础求职辅导团队。</p>
+    {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
+       老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
+    {% if can_start %}
+    <div class="hero-cta" data-reveal style="--i:4">
+      <a href="{{ url_for('resume_page') }}" class="cta-primary">有简历：上传，开始诊断 →</a>
+      <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">没简历：问答生成一份</a>
+    </div>
+    {% endif %}
+    {# 练手入口任何状态下都在：它不需要简历，也不需要 Key。 #}
+    <p class="hero-practice" data-reveal style="--i:5">
+      只想练练手？
+      <a href="{{ url_for('train_home') }}">直接练一道面试题 →</a>
+      <span class="hero-practice-note">不用简历，答完会被追问，也能看示范 · <a href="{{ url_for('example_page') }}">先看示例</a></span>
+    </p>
+    {% if can_start %}
+    <p class="hero-cta-note" data-reveal style="--i:6">
+      当前用 {{ provider.name }}<span class="hero-balance" id="heroBalance" data-url="{{ url_for('balance_api') }}" hidden></span> · <a href="{{ url_for('index', setup=1) }}">换 Key 或换服务商</a>
+    </p>
+    {% endif %}
+    <div class="trust" data-reveal style="--i:7">
+      <span>从 0 到 offer 一条龙</span><span>本地运行 · 不留存</span><span>30 秒看懂差距</span>
+    </div>
   </div>
-  {# v3.1：主流程五步条 —— 让新用户一眼知道“接下来会经历什么”；纯展示，不新增入口 #}
-  <ol class="hero-steps" aria-label="主流程五步" data-reveal style="--i:5">
-    <li><span class="dot">1</span>上传简历</li>
-    <li><span class="dot">2</span>诊断</li>
-    <li><span class="dot">3</span>选岗位 · 匹配</li>
-    <li><span class="dot">4</span>模拟面试</li>
-    <li><span class="dot">5</span>优化 · 导出</li>
-  </ol>
-  {# 主行动是完整五步；次级入口是训练场——它没有简历/JD 前置条件，
-     老手可以跳过五步，直接刷单题。别把它换回 /interview/start（有前置条件，会弹回上传页）。 #}
-  {# 主流程只有两个入口，并排；「练一题」是另一回事，单独放在下面一行。
-     之前三个按钮挤在一排，主流程和练手混在一起，看不出该先点哪个。 #}
-  {% if can_start %}
-  <div class="hero-cta" data-reveal style="--i:6">
-    <a href="{{ url_for('resume_page') }}" class="cta-primary">有简历：上传，开始诊断 →</a>
-    <a href="{{ url_for('resume_build_start') }}" class="cta-secondary">没简历：问答生成一份</a>
-  </div>
-  {% endif %}
 
-  {# 练手入口任何状态下都在：它不需要简历，也不需要 Key。 #}
-  <p class="hero-practice">
-    只想练练手？
-    <a href="{{ url_for('train_home') }}">直接练一道面试题 →</a>
-    <span class="hero-practice-note">不用简历，答完会被追问，也能看示范 · <a href="{{ url_for('example_page') }}">先看示例</a></span>
-  </p>
+  {# 右侧产品样例卡：纯示意（不读会话、不代表真实结果），让新用户第一眼看到“长什么样”。 #}
+  <aside class="preview" aria-hidden="true" data-reveal style="--i:2">
+    <div class="preview-panel">
+      <div class="ph"><b>简历诊断 · 样例</b><span class="tag">已命中本地知识库</span></div>
+      <div class="score">
+        <div class="ring"><b>82<small>/100</small></b></div>
+        <div class="sc-t"><b>基础不错，但缺「结果」</b>3 条硬伤 · 2 处关键词缺口 · 项目描述可量化</div>
+      </div>
+      <div class="prow"><span>缺少量化结果</span><em>影响 12 分</em></div>
+      <div class="prow warn"><span>实习经历偏「职责」，缺「动作 + 结果」</span><em>建议改写</em></div>
+      <div class="prow fix"><span>关键词：用户增长 / 数据复盘</span><em>可补强</em></div>
+      <div class="pbar"><i style="--w:86%"></i><i style="--w:72%"></i><i style="--w:58%"></i></div>
+    </div>
+  </aside>
+</section>
 
-  {% if can_start %}
-  <p class="hero-cta-note">
-    当前用 {{ provider.name }}<span class="hero-balance" id="heroBalance" data-url="{{ url_for('balance_api') }}" hidden></span> · <a href="{{ url_for('index', setup=1) }}">换 Key 或换服务商</a>
-  </p>
-  {% endif %}
-</div>
+{# v3.1（M1）：主流程五步条 —— 让新用户一眼知道“接下来会经历什么”；纯展示，不新增入口 #}
+<ol class="hero-steps" aria-label="主流程五步" data-reveal>
+  <li><span class="dot">1</span><b>上传简历</b></li>
+  <li><span class="dot">2</span><b>诊断</b></li>
+  <li><span class="dot">3</span><b>选岗位 · 匹配</b></li>
+  <li><span class="dot">4</span><b>模拟面试</b></li>
+  <li><span class="dot">5</span><b>优化 · 导出</b></li>
+</ol>
 
 {% if not can_start %}
-  <div class="card" id="apikey-card" style="max-width:640px;margin:0 auto">
+  <div class="card apikey-panel" id="apikey-card">
     <h3 style="margin-bottom:6px">🔑 粘贴你的 API Key，就能开始</h3>
     <ol class="firstrun-steps">
       <li>去

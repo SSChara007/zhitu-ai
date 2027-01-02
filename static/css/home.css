@@ -1,9 +1,10 @@
 /* ==========================================================================
-   职途 AI · 首页专用样式（v3.1 前端刷新）
-   从 templates/index.html 的内联 <style> 搬出，并补充：主流程五步条、hero 精修、
-   首页卡片的轻微抬升反馈。页面结构里原有的类名与文案不变。
+   职途 AI · 首页样式 · M1「静默深空」（v3.1 前端刷新，2027-01-03）
+   设计方向（作者选定）：深色更安静——去掉霓虹/星点/网格；两栏 hero（左文案 + 右产品样例卡）；
+   冷色渐变（青 → 靛）；细描边 + 留白；动效保持三档（tokens.css / motion.css）。
    ========================================================================== */
 
+/* —— 旧首页内联样式（保留口径）—— */
 .firstrun-steps { margin: 0 0 14px; padding-left: 1.25em; line-height: 1.9; font-size: 13.5px; color: var(--text); }
 .firstrun-steps li { margin-bottom: 2px; }
 .firstrun-steps code { font-size: 12.5px; }
@@ -11,87 +12,165 @@
 .hero-balance { color: var(--text-muted); }
 .hero-balance.low { color: #fbbf24; }
 
-/* —— 首屏 hero：间距更从容，标题更收束 —— */
+/* —— 两栏 hero —— */
 .hero {
-  padding-top: 56px;
-  padding-bottom: 36px;
-}
-.hero h1 { text-wrap: balance; }
-.hero .hero-tag { letter-spacing: .14em; }
-.hero p { text-wrap: pretty; }
-.hero-badges { margin-top: 18px; }
-.hero-cta { margin-top: 28px; }
-
-/* —— 主流程五步条：告诉新用户“接下来会经历什么”—— */
-.hero-steps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1.06fr .94fr;
+  gap: 56px;
   align-items: center;
-  gap: 6px 0;
-  margin: 22px auto 0;
-  padding: 0;
-  max-width: 780px;
-  list-style: none;
+  text-align: left;
+  padding: 64px 0 48px;
+  max-width: none;
+}
+.hero-copy { min-width: 0; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12px; letter-spacing: .05em; color: var(--zt-ink-2);
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--border);
+  padding: 6px 12px; border-radius: 999px;
+}
+.eyebrow::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--success); box-shadow: 0 0 10px var(--success);
+}
+.hero h1 {
+  font-size: 56px; line-height: 1.1; letter-spacing: -1.4px; font-weight: 750;
+  margin: 22px 0 18px; text-wrap: balance;
+  background: none; -webkit-text-fill-color: currentColor; color: var(--text);
+  filter: none;
+}
+.hero h1 em {
+  font-style: normal;
+  background: var(--title-grad);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.hero p { color: var(--text-muted); max-width: none; margin: 0 0 8px; }
+.hero .lead { font-size: 15.5px; max-width: 520px; text-wrap: pretty; }
+.hero .hero-sub { font-size: 13px; color: var(--zt-ink-3); max-width: 480px; margin-top: 12px; text-wrap: pretty; }
+.hero-cta { margin-top: 28px; justify-content: flex-start; gap: 12px; }
+.cta-primary {
+  height: 46px; padding: 0 22px; border-radius: 12px; font-size: 14.5px; font-weight: 650;
+  background: var(--title-grad); color: #0a0b10;
+  box-shadow: 0 10px 30px -12px rgba(129, 140, 248, .7);
+}
+.cta-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 34px -12px rgba(129, 140, 248, .85); }
+.cta-secondary {
+  height: 46px; padding: 0 20px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--border); color: var(--text);
+}
+.cta-secondary:hover { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .18); }
+.hero-cta-note { margin-top: 14px; font-size: 12.5px; color: var(--zt-ink-3); }
+.hero-practice { margin: 18px 0 0; font-size: 13px; color: var(--zt-ink-3); text-align: left; }
+.hero-practice a { color: #a5b4fc; }
+.hero-practice-note { margin-left: 6px; opacity: .8; }
+.trust { display: flex; gap: 18px; margin-top: 26px; flex-wrap: wrap; font-size: 12.5px; color: var(--zt-ink-3); }
+.trust span::before { content: "✓"; color: var(--success); margin-right: 6px; }
+
+/* —— 右侧产品样例卡（静态示意，不读真实数据）—— */
+.preview { position: relative; min-width: 0; }
+.preview::before {
+  content: ""; position: absolute; inset: -30px;
+  background: radial-gradient(closest-side, rgba(129, 140, 248, .16), transparent 70%);
+  filter: blur(10px); pointer-events: none;
+}
+.preview-panel {
+  position: relative; background: linear-gradient(180deg, #12141c, #0d0f16);
+  border: 1px solid var(--border); border-radius: 18px; padding: 20px;
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, .9);
+}
+.preview-panel .ph { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px; }
+.preview-panel .ph b { color: var(--text); font-size: 13.5px; font-weight: 650; }
+.preview-panel .tag { font-size: 11px; border: 1px solid rgba(52, 211, 153, .35); color: #34d399; padding: 2px 8px; border-radius: 999px; }
+.preview-panel .score { display: flex; gap: 18px; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 14px; }
+.preview-panel .ring {
+  width: 84px; height: 84px; border-radius: 50%; flex: none;
+  background: conic-gradient(#7dd3fc 0 65%, #818cf8 65% 82%, rgba(255, 255, 255, .08) 82% 100%);
+  display: grid; place-items: center; position: relative;
+}
+.preview-panel .ring::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #101219; }
+.preview-panel .ring b { position: relative; z-index: 1; font-size: 24px; font-weight: 750; }
+.preview-panel .ring b small { font-size: 10px; color: var(--text-muted); font-weight: 500; }
+.preview-panel .sc-t { font-size: 13px; color: var(--text-muted); }
+.preview-panel .sc-t b { display: block; color: var(--text); font-size: 15px; margin-bottom: 3px; font-weight: 650; }
+.preview-panel .prow { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 8px 0; color: var(--text-muted); }
+.preview-panel .prow em { font-style: normal; color: #34d399; white-space: nowrap; }
+.preview-panel .prow.warn em { color: #fbbf24; }
+.preview-panel .prow.fix em { color: #a5b4fc; }
+.preview-panel .pbar { display: flex; gap: 8px; margin-top: 14px; }
+.preview-panel .pbar i { flex: 1; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); overflow: hidden; position: relative; }
+.preview-panel .pbar i::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--w, 60%); background: var(--title-grad); }
+
+/* —— 主流程五步条（M1 横向条）—— */
+.hero-steps {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+  margin: 0 0 6px; padding: 0; list-style: none;
+  background: var(--card-solid); border: 1px solid var(--border);
+  border-radius: 16px; overflow: hidden;
 }
 .hero-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 2px;
-  font-size: 12.5px;
-  color: var(--zt-ink-2);
-  white-space: nowrap;
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 18px; border-right: 1px solid var(--border);
+  font-size: 13px; color: var(--text-muted); white-space: nowrap;
 }
-.hero-steps li:not(:last-child)::after {
-  content: '→';
-  margin: 0 9px;
-  color: var(--zt-ink-3);
-  opacity: .65;
-  font-size: 11px;
-}
+.hero-steps li:last-child { border-right: 0; }
 .hero-steps .dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1;
-  color: #06202b;
-  background: linear-gradient(135deg, #67e8f9, #22d3ee);
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, .25), 0 4px 10px -4px rgba(34, 211, 238, .55);
+  width: 22px; height: 22px; border-radius: 7px; flex: none;
+  background: rgba(125, 211, 252, .1); border: 1px solid rgba(125, 211, 252, .3);
+  color: #7dd3fc; display: grid; place-items: center; font-size: 11px; font-weight: 700;
 }
+.hero-steps b { color: var(--text); font-weight: 600; }
 
-/* —— 能力网格：轻微抬升 + 图标玻璃底 —— */
-.feature-grid { margin-top: 26px; }
+/* —— 无 Key 首屏卡 —— */
+.apikey-panel { max-width: 760px; margin: 8px auto 0; padding: 26px 28px; background: var(--card-solid); border: 1px solid var(--border); border-radius: 18px; box-shadow: none; }
+.apikey-panel h3 { color: var(--text) !important; font-weight: 650; }
+
+/* —— 能力网格（M1 卡片）—— */
+.feature-grid { margin-top: 34px; }
+.feature-item {
+  background: var(--card-solid); border: 1px solid var(--border); border-radius: 16px;
+  padding: 20px; box-shadow: none;
+}
+.feature-item:hover { border-color: rgba(129, 140, 248, .4); box-shadow: none; }
 .feature-grid .feature-item:nth-child(1) { --i: 0; }
 .feature-grid .feature-item:nth-child(2) { --i: 1; }
 .feature-grid .feature-item:nth-child(3) { --i: 2; }
 .feature-grid .feature-item:nth-child(4) { --i: 3; }
 .feature-grid .feature-item:nth-child(5) { --i: 4; }
 .feature-grid .feature-item:nth-child(6) { --i: 5; }
-.feature-item {
-  transition: transform var(--zt-base) var(--zt-ease),
-              border-color var(--zt-base) var(--zt-ease),
-              background-color var(--zt-base) var(--zt-ease),
-              box-shadow var(--zt-base) var(--zt-ease);
+.feature-item .f-icon {
+  width: 36px; height: 36px; margin-bottom: 14px; border-radius: 10px;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--border);
+  color: #9fb3d1; box-shadow: none;
 }
-.feature-item:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--zt-shadow-1);
+.feature-item .f-icon svg { width: 20px; height: 20px; }
+.feature-item h4 { color: var(--text); font-size: 15px; font-weight: 650; margin-bottom: 6px; }
+.feature-item:hover h4 { color: var(--text); }
+.feature-item p { font-size: 13px; color: var(--text-muted); }
+
+/* —— 求职头条（M1 面板）—— */
+.daily-news-banner {
+  background: var(--card-solid); border: 1px solid var(--border);
+  -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 16px; box-shadow: none;
 }
 
-/* —— 小屏：五步条两行也保持可读，不留孤零零的箭头 —— */
-@media (max-width: 640px) {
-  .hero { padding-top: 40px; }
-  .hero-steps { gap: 4px 0; }
-  .hero-steps li { font-size: 12px; }
-  .hero-steps li:not(:last-child)::after { margin: 0 5px; }
+@media (max-width: 980px) {
+  .hero { grid-template-columns: 1fr; gap: 36px; padding: 40px 0 36px; }
+  .hero h1 { font-size: 44px; }
+  .preview { max-width: 560px; }
+}
+@media (max-width: 720px) {
+  .hero { padding-top: 30px; }
+  .hero h1 { font-size: clamp(28px, 8.4vw, 36px); letter-spacing: -0.6px; }
+  .hero-cta { margin-top: 22px; }
+  .hero-steps { grid-template-columns: repeat(2, 1fr); }
+  .hero-steps li { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .hero-steps li:nth-child(2n) { border-right: 0; }
+  .hero-steps li:nth-child(5) { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
+  .apikey-panel { padding: 20px 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .feature-item:hover { transform: none; }
 }
+

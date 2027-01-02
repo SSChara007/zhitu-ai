@@ -1,8 +1,7 @@
 /* ==========================================================================
-   职途 AI · 设计 tokens（v3.1 前端刷新，2027-01-02）
-   加载顺序：style.css（旧主题基线）→ tokens.css（本文件，覆盖 / 补充变量）
+   职途 AI · 设计 tokens（v3.1 前端刷新 · M1「静默深空」，2027-01-03 作者选定）
+   加载顺序：style.css（旧主题基线）→ tokens.css（本文件，覆盖 / 补充变量 + 全局精修）
             → motion.css（动效与交互层）→ 页面级 css（如 home.css）。
-   这里只定义变量与少量全局口径，不写组件布局；
    离线约束：不引用任何外部字体 / 图片 / 脚本。
    ========================================================================== */
 :root {
@@ -22,14 +21,14 @@
   --zt-r-lg: 20px;
   --zt-r-pill: 999px;
 
-  /* —— 表面 / 描边 / 文字层级（比旧主题更中性、更低噪）—— */
+  /* —— 表面 / 描边 / 文字层级（M1：比旧主题更中性、更低噪）—— */
   --zt-surface-1: rgba(255, 255, 255, .045);
   --zt-surface-2: rgba(255, 255, 255, .075);
-  --zt-line-soft: rgba(255, 255, 255, .09);
-  --zt-ink-1: #e6ecf5;
-  --zt-ink-2: #a7b3c6;
-  --zt-ink-3: #7f8ca1;
-  --zt-ring: rgba(34, 211, 238, .32);
+  --zt-line-soft: rgba(255, 255, 255, .08);
+  --zt-ink-1: #e8eaf0;
+  --zt-ink-2: #a6adbb;
+  --zt-ink-3: #7f8798;
+  --zt-ring: rgba(125, 211, 252, .32);
 
   /* —— 动效：三档时长 + 两条缓动（中等档：只给入场/强调用 slow，位移 ≤ 8px）—— */
   --zt-fast: 120ms;
@@ -42,12 +41,16 @@
   --zt-shadow-1: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 8px 24px -14px rgba(0, 0, 0, .6);
   --zt-shadow-2: 0 18px 48px -20px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .05);
 
-  /* —— 兼容旧变量：沿用深空主题，只收一点噪点与对比 —— */
+  /* —— 旧变量覆盖（M1 静默深空：底色更中性、描边更细、渐变只留青 → 靛）—— */
+  --bg: #08090d;
+  --bg-2: #0f1117;
   --card: var(--zt-surface-1);
+  --card-solid: #0f1117;
   --border: var(--zt-line-soft);
   --text: var(--zt-ink-1);
   --text-muted: var(--zt-ink-2);
   --radius: var(--zt-r-md);
+  --title-grad: linear-gradient(135deg, #7dd3fc, #818cf8);
 }
 
 /* 系统开启“减少动态效果”时，把三档时长压到 0（配合 motion.css 的显式降级） */
@@ -57,4 +60,74 @@
     --zt-base: 0ms;
     --zt-slow: 0ms;
   }
+}
+
+/* ==========================================================================
+   M1 全局精修（对整站生效；首页专属规则在 home.css）
+   ========================================================================== */
+
+/* 背景只剩两层很淡的光晕；网格 / 星点 / 等值线 canvas 全部隐藏
+   （base.html 仍会加载 scene.js —— 测试要求该层存在，只是不再显示）。 */
+.zt-bg {
+  background:
+    radial-gradient(900px 480px at 78% -8%, rgba(129, 140, 248, .16), transparent 60%),
+    radial-gradient(700px 420px at 8% 6%, rgba(125, 211, 252, .10), transparent 60%),
+    var(--bg);
+}
+.zt-grid, .zt-stars, #ztField { display: none !important; }
+
+/* 顶栏：贴近内容宽度的细线导航，去掉整条模糊玻璃 */
+.topbar {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 32px;
+  height: 68px;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--border);
+  gap: 14px;
+}
+.topbar .brand {
+  font-size: 16px;
+  color: var(--text);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  letter-spacing: .2px;
+}
+.topbar .brand::before {
+  content: "职";
+  width: 26px; height: 26px; border-radius: 8px;
+  background: var(--title-grad);
+  color: #0a0b10;
+  -webkit-text-fill-color: #0a0b10;
+  font-size: 13px; font-weight: 800;
+  display: grid; place-items: center;
+}
+.topbar .tagline { font-size: 13px; color: var(--text-muted); opacity: 1; }
+.topbar-link { margin-left: auto; }
+
+/* 内容容器与页脚：与 M1 的 32px 页边、细线页脚对齐 */
+.container { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+.footer {
+  max-width: 1160px;
+  margin: 28px auto 0;
+  padding: 22px 32px 30px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.footer .footer-feedback { margin-left: auto; }
+
+@media (max-width: 720px) {
+  .topbar { padding: 0 18px; height: 60px; }
+  .topbar .tagline { display: none; }
+  .container { padding: 0 18px; }
+  .footer { padding: 20px 18px 26px; }
 }

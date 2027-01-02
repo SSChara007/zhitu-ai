@@ -47,7 +47,8 @@ class HomeRefreshTest(unittest.TestCase):
     def test_home_has_five_step_strip_and_reveal_markers(self):
         self.assertIn('class="hero-steps"', self.index)
         start = self.index.index('class="hero-steps"')
-        block = self.index[start:start + 900]
+        end = self.index.index("</ol>", start)
+        block = self.index[start:end]
         self.assertEqual(block.count("<li>"), 5, "主流程五步条应有 5 步")
         for needle in ("上传简历", "诊断", "选岗位 · 匹配", "模拟面试", "优化 · 导出"):
             self.assertIn(needle, block)
