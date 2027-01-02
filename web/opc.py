@@ -1274,9 +1274,29 @@ def register(app, deps=None):
                 feedback_blocking = len(from_user)
         except Exception:  # noqa: BLE001 —— 首屏数字取不到不能把总览打挂
             preflight_issues = None
+        # 活数据图表（2027-01-03）：今日模型调用耗时桶。只数今天、没走缓存的调用；
+        # 读不到就全 0，模板显示空态——图表不编数字。
+        latency = {"buckets": [0, 0, 0, 0], "total": 0}
+        try:
+            today_rows = preflight._today_rows(rows)
+            call_rows = [r for r in today_rows if not r.get("cache_hit")]
+            for r in call_rows:
+                ms = max(0, int(r.get("duration_ms") or 0))
+                if ms < 2000:
+                    latency["buckets"][0] += 1
+                elif ms < 5000:
+                    latency["buckets"][1] += 1
+                elif ms < 10000:
+                    latency["buckets"][2] += 1
+                else:
+                    latency["buckets"][3] += 1
+            latency["total"] = len(call_rows)
+        except Exception:  # noqa: BLE001 —— 图表只是锦上添花，统计失败不能把总览打挂
+            latency = {"buckets": [0, 0, 0, 0], "total": 0}
         return render_template(
             "opc.html",
             title="开发者端",
+            latency=latency,
             preflight=checks,
             stats=stats,
             ledger=ledger,

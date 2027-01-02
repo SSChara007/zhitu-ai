@@ -123,7 +123,7 @@ graph TD
 | `services/interview.py` | 599 | 出题、评估、追问判定、深度训练回复、按需范文；面试相关 LLM 编排 |
 | `services/interview_flow.py` | 215 | 面试逐题状态机：首答 / 追问 / 跳过 / 推进 / 模式上限 |
 | `services/question_bank.py` | 507 | 题库加载、骨架选择、模型个性化改写、长度/黑名单校验、重试与骨架兜底、`{keywords}` 填充 |
-| `services/viz.py` | 827 | 纯函数生成内联 SVG：分数条、简历健康卡、追问时间线；不调模型 |
+| `services/viz.py` | 828 | 纯函数生成内联 SVG：分数条、简历健康卡、追问时间线；不调模型 |
 | `services/report_actions.py` | 266 | 从报告规则推导恰好 3 条“下一步”：最低分题、共性短板、提升方向 |
 | `services/trainer.py` | 229 | 训练场单题状态机，状态只写 `data["trainer"]` |
 | `services/diagnosis.py` | 83 | 简历诊断：评分 + 问题清单 |
@@ -165,21 +165,21 @@ graph TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `templates/base.html` | 655 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本；v3.1 起接入 tokens/motion/ux（`head_extra` 给页面级样式） |
-| `templates/index.html` | 305 | 首页：求职头条轮播、双入口、无 Key 引导；v3.1 加五步条与入场标记 |
+| `templates/base.html` | 671 | 页面骨架、步骤条、合规横幅、全局“打字机”轮询脚本；v3.1 起接入 tokens/motion/ux（`head_extra` 给页面级样式） |
+| `templates/index.html` | 312 | 首页：求职头条轮播、双入口、无 Key 引导；v3.1 加五步条与入场标记 |
 | `templates/upload.html` | 68 | 上传 / 粘贴简历 |
 | `templates/resume_view.html` | 115 | 结构化简历查看与手工修正 |
 | `templates/build.html` | 41 | 问卷式简历生成表单 |
 | `templates/build_result.html` | 24 | 问卷生成的简历结果 |
 | `templates/jd.html` | 105 | 选岗位方向：AI 推荐方向/岗位 + 典型要求草稿；也保留上传/粘贴 JD |
-| `templates/diagnosis.html` | 92 | 诊断结果 |
-| `templates/match_result.html` | 61 | 岗位匹配结果 |
-| `templates/interview.html` | 168 | 逐题面试：回答、追问、跳过、模式切换 |
-| `templates/report.html` | 360 | 评估报告：三动作、逐题点评、深度训练、保存到本机 |
+| `templates/diagnosis.html` | 95 | 诊断结果 |
+| `templates/match_result.html` | 74 | 岗位匹配结果 |
+| `templates/interview.html` | 172 | 逐题面试：回答、追问、跳过、模式切换 |
+| `templates/report.html` | 342 | 评估报告：三动作、逐题点评、深度训练、保存到本机 |
 | `templates/optimized.html` | 33 | 优化后的简历 |
 | `templates/train.html` | 245 | 训练场单题页 |
-| `templates/history.html` | 141 | 面试复盘 + 分数轨迹 + 删除入口 |
-| `templates/progress.html` | 66 | 五步进度时间线 |
+| `templates/history.html` | 162 | 面试复盘 + 分数轨迹 + 删除入口 |
+| `templates/progress.html` | 76 | 五步进度时间线 |
 | `templates/kb_admin.html` | 390 | 知识库可视化编辑 |
 | `templates/health.html` | 10 | 模型连通性自检 |
 | `templates/error.html` | 10 | 404 / 500 错误页 |
@@ -187,8 +187,8 @@ graph TD
 | `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
 | `static/css/tokens.css` | 342 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
 | `static/css/motion.css` | 259 | v3.1 动效与交互层：网格降噪、按压、入场（`.js-motion`）、View Transitions、Toast、reduced-motion 降级 |
-| `static/css/home.css` | 180 | 首页专用：五步条、能力卡抬升、hero 精修（从 index.html 内联 style 搬出） |
-| `static/js/ux.js` | 186 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |
+| `static/css/home.css` | 183 | 首页专用：五步条、能力卡抬升、hero 精修（从 index.html 内联 style 搬出） |
+| `static/js/ux.js` | 178 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |
 
 ### 4.6 开发者端：两条流水线（别混）
 
@@ -252,4 +252,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（115 个文件 / 1084 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（116 个文件 / 1094 条，全部离线）。

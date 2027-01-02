@@ -19,9 +19,11 @@
   {% if sc >= 85 %}{% set vcls = 'v-good' %}{% set vtxt = '优秀' %}
   {% elif sc >= 60 %}{% set vcls = 'v-mid' %}{% set vtxt = '良好' %}
   {% else %}{% set vcls = 'v-low' %}{% set vtxt = '待提升' %}{% endif %}
-  <div class="score-box">
+  <div class="score-box" data-live>
     <div class="report-score-wrap">
-      <div class="score-ring-big" style="--ring-deg: {{ ring }}deg">
+      {# 2027-01-03：大环改成 SVG（.zt-ring），进入视口 / 悬停重播时从 0 填到 {{ sc }} #}
+      <div class="zt-gauge zt-gauge-lg score-ring-big">
+        <svg class="zt-ring " viewBox="0 0 100 100" style="--zt-p: {{ sc }}" aria-hidden="true" focusable="false"><circle class="zt-ring-track" cx="50" cy="50" r="42" pathLength="100"></circle><circle class="zt-ring-fill" cx="50" cy="50" r="42" pathLength="100" stroke="url(#zt-grad)"></circle></svg>
         <div class="ring-core">
           <span class="ring-num">{{ sc }}</span>
           <span class="ring-total">/ 100</span>
@@ -29,7 +31,7 @@
       </div>
       <div class="report-score-right">
         <div class="verdict-row"><h2>面试综合评分</h2><span class="verdict-badge {{ vcls }}">{{ vtxt }}</span></div>
-        <div class="report-score-bar"><i style="--sw: {{ sc }}%"></i></div>
+        <div class="report-score-bar zt-bar" data-live><i class="zt-fill" style="--w: {{ sc }}%"></i></div>
         <p class="report-summary">{{ report.summary }}</p>
       </div>
     </div>
@@ -67,8 +69,8 @@
     </form>
   </div>
 
-  {% if viz_strip %}<div class="viz-card">{{ viz_strip | safe }}</div>{% endif %}
-
+  {# 2027-01-03：逐题得分条（服务端 SVG）也挂上活数据：滚动出现 / 悬停时从 0 长出来 #}
+  {% if viz_strip %}<div class="viz-card" data-live>{{ viz_strip | safe }}</div>{% endif %}
 
 
   {# 细节默认收起：逐题点评、四段分析、追问时间线、保存与下载都放在这里。
@@ -90,10 +92,10 @@
     {% if scq is not none and scq >= 70 %}{% set qcls = 'good' %}
     {% elif scq is not none and scq >= 50 %}{% set qcls = 'mid' %}
     {% else %}{% set qcls = 'low' %}{% endif %}
-    <div class="qa-card" id="qa-{{ loop.index0 }}">
+    <div class="qa-card" id="qa-{{ loop.index0 }}" data-live title="悬停可重播这个分数">
       <div class="qa-card-qa">
         <div class="qa-card-q">{{ questions | selectattr('id','equalto',pid) | map(attribute='q') | first or '（题目未收录）' }}</div>
-        <div class="qa-card-score {{ qcls }}">{{ '—' if scq is none else scq }}</div>
+        <div class="qa-card-score {{ qcls }}"{% if scq is not none %} data-live-count="{{ scq }}"{% endif %}>{{ '—' if scq is none else scq }}</div>
       </div>
       <div class="qa-card-comment">
         <div class="qa-card-cmt">{{ p.comment or '&nbsp;' }}</div>
@@ -302,26 +304,6 @@
 })();
 </script>
 
-<script>
-/* 分数环数字滚动 0 → 实际分：报告页最抓眼的就是这个数字，
-   直接蹦出来像截图，滚上去像刚算完。减弱动效时保持静止。 */
-(function () {
-  var el = document.querySelector('.ring-num');
-  if (!el) return;
-  var target = parseInt((el.textContent || '').trim(), 10);
-  if (!target || target <= 0) return;
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) return;
-  var started = Date.now(), DUR = 700;
-  el.textContent = '0';
-  var tick = setInterval(function () {
-    var p = Math.min(1, (Date.now() - started) / DUR);
-    var eased = 1 - Math.pow(1 - p, 3);          // easeOutCubic
-    el.textContent = String(Math.round(target * eased));
-    if (p >= 1) { el.textContent = String(target); clearInterval(tick); }
-  }, 40);
-})();
-</script>
 
 <script>
 /* 动作卡跳到折叠区里的锚点：原生 <details> 不会因为目标被隐藏就自动展开，

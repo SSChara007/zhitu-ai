@@ -36,6 +36,10 @@
        但以前页面上没有入口：答到第 3 题想走，唯一的出口是答完全部或关掉页面。 #}
     <div class="q-progress" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       <span>第 {{ idx + 1 }} / {{ total }} 题{% if total - idx > 1 %} · 还剩 {{ total - idx - 1 }} 题{% endif %}</span>
+      {# 本题进度条（2027-01-03，活数据）：切题重新填充 #}
+      <div class="zt-bar q-progress-bar" data-live style="flex:1 1 140px;max-width:280px;height:6px">
+        <i class="zt-fill" style="--w: {{ ((idx + 1) * 100 / total) | round | int }}%"></i>
+      </div>
       {% if answered_count and answered_count > 0 %}
       <form action="{{ url_for('interview_submit') }}" method="post" style="margin:0">
         <button type="submit" class="btn-link" data-loading="AI 正在评估已答的题目（约 10 秒）…">

@@ -84,13 +84,17 @@
 .preview-panel .tag { font-size: 11px; border: 1px solid rgba(52, 211, 153, .35); color: #34d399; padding: 2px 8px; border-radius: 999px; }
 .preview-panel .score { display: flex; gap: 18px; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 14px; }
 .preview-panel .ring {
+  /* 2027-01-03：改成 SVG 环（.zt-ring），可随活数据层从 0 填涂；背景不再画死 */
   width: 84px; height: 84px; border-radius: 50%; flex: none;
-  background: conic-gradient(#7dd3fc 0 65%, #818cf8 65% 82%, rgba(255, 255, 255, .08) 82% 100%);
-  display: grid; place-items: center; position: relative;
+  background: none; display: grid; place-items: center; position: relative;
 }
-.preview-panel .ring::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #101219; }
-.preview-panel .ring b { position: relative; z-index: 1; font-size: 24px; font-weight: 750; }
-.preview-panel .ring b small { font-size: 10px; color: var(--text-muted); font-weight: 500; }
+.preview-panel .ring::after { display: none; }
+.preview-panel .ring > .zt-ring { position: absolute; inset: 0; }
+.preview-panel .ring .ring-num {
+  position: relative; z-index: 1; display: inline-flex; align-items: baseline; gap: 1px;
+  font-size: 24px; font-weight: 750;
+}
+.preview-panel .ring .ring-num small { font-size: 10px; color: var(--text-muted); font-weight: 500; }
 .preview-panel .sc-t { font-size: 13px; color: var(--text-muted); }
 .preview-panel .sc-t b { display: block; color: var(--text); font-size: 15px; margin-bottom: 3px; font-weight: 650; }
 .preview-panel .prow { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 8px 0; color: var(--text-muted); }
@@ -98,8 +102,7 @@
 .preview-panel .prow.warn em { color: #fbbf24; }
 .preview-panel .prow.fix em { color: #a5b4fc; }
 .preview-panel .pbar { display: flex; gap: 8px; margin-top: 14px; }
-.preview-panel .pbar i { flex: 1; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); overflow: hidden; position: relative; }
-.preview-panel .pbar i::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--w, 60%); background: var(--title-grad); }
+.preview-panel .pbar .zt-bar { flex: 1; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); overflow: hidden; position: relative; }
 
 /* —— 主流程五步条（M1 横向条）—— */
 .hero-steps {

@@ -15,6 +15,16 @@
     面试报告可以在报告页勾选「保存到本机」长期保留。
   </p>
 
+  {% set done_n = step_states | selectattr('done') | list | length %}
+  {# 完成度环（2027-01-03，活数据）：当前走到第几步一眼看到 #}
+  <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:6px 0 0">
+    <span class="hint" style="margin:0">已完成 {{ done_n }} / 5 步</span>
+    <div class="zt-gauge zt-gauge-sm" data-live title="已完成 {{ done_n }} / 5 步">
+      <svg class="zt-ring " viewBox="0 0 100 100" style="--zt-p: {{ (done_n * 100 / 5) | round | int }}" aria-hidden="true" focusable="false"><circle class="zt-ring-track" cx="50" cy="50" r="42" pathLength="100"></circle><circle class="zt-ring-fill" cx="50" cy="50" r="42" pathLength="100" stroke="url(#zt-grad)"></circle></svg>
+      <div class="zt-gauge-num"><span data-live-count="{{ done_n }}">{{ done_n }}</span><small>/ 5</small></div>
+    </div>
+  </div>
+
   <div class="progress-timeline">
     {% for s in step_states %}
     {% set g = guides[s.num] %}

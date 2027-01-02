@@ -178,7 +178,8 @@ def score_strip(report: dict, questions: list[dict]) -> str:
         )
         if fill_w > 0:
             parts.append(
-                f'<rect x="{SCORE_BAR_X}" y="{top + 26}" width="{fill_w:.1f}" '
+                f'<rect class="zt-viz-bar" style="--i:{number - 1}" '
+                f'x="{SCORE_BAR_X}" y="{top + 26}" width="{fill_w:.1f}" '
                 f'height="{SCORE_BAR_H}" rx="{SCORE_BAR_H / 2}" fill="{color}"/>'
             )
         parts.append(

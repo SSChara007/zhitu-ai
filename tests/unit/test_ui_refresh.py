@@ -134,7 +134,9 @@ class DesignSystemContractTest(unittest.TestCase):
         self.assertIn('<div class="report-actions" data-reveal>', report)
         self.assertIn('<div class="qa-grid" data-reveal>', report)
         # 分数自动滚动：读现有文本当目标，非数字跳过
-        self.assertIn("querySelectorAll('.score-ring, .ring-num')", ux)
+        live = (ROOT / "static" / "js" / "data-live.js").read_text(encoding="utf-8")
+        self.assertIn("'.score-ring, .ring-num, [data-live-count]'", live)
+        self.assertIn("if (reduce) return;", live)
         self.assertIn("if (reduce) return;", ux)
         self.assertIn("width: 100%", tokens)
 

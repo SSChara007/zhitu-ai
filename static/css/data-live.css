@@ -1,0 +1,131 @@
+/* ==========================================================================
+   职途 AI · 活数据层（2027-01-03，作者提议：让所有能显示数据的地方都“活起来”）
+   规则：
+   - 环（.zt-ring 内联 SVG）：从 0 顺着弧填到 --zt-p；中间数字 0 → 目标
+   - 条（.zt-bar > .zt-fill，宽度 --w）：从 0 长到目标，逐条错峰
+   - 触发：进入视口（每次滚回来重播，与滚动渐显同节奏）；鼠标悬停 / 键盘聚焦 /
+     手机点一下重播；移出保持终值不回退。
+   - 没有 JS 或开启“减少动态效果”时，CSS 基础态就是最终值（不归零、不隐藏）——
+     数据先保证看得到，才有资格谈动画。
+   ========================================================================== */
+:root {
+  --zt-data-time: 900ms;
+  --zt-data-stagger: 70ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --zt-data-time: 0ms; --zt-data-stagger: 0ms; }
+}
+
+/* —— 环（内联 SVG，pathLength=100）—— */
+.zt-ring { display: block; width: 100%; height: 100%; overflow: visible; }
+.zt-ring-track { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 8; }
+.zt-ring-fill {
+  fill: none; stroke-width: 8; stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--zt-p, 0));
+  transform: rotate(-90deg); transform-origin: 50% 50%;
+  transition: stroke-dashoffset var(--zt-data-time) var(--zt-ease);
+}
+/* 已“上膛”（还没播）：归零且不要过渡，否则会从终值往回倒着播 */
+.is-armed .zt-ring .zt-ring-fill,
+.zt-ring.is-armed .zt-ring-fill { stroke-dashoffset: 100; transition: none; }
+
+/* 环 + 中间数字的通用容器 */
+.zt-gauge { position: relative; width: 88px; height: 88px; flex: none; display: grid; place-items: center; }
+.zt-gauge .zt-ring { position: absolute; inset: 0; }
+.zt-gauge > .zt-gauge-num,
+.zt-gauge > .score-ring,
+.zt-gauge > .ring-core { position: relative; z-index: 1; }
+.zt-gauge-sm { width: 64px; height: 64px; }
+.zt-gauge-md { width: 88px; height: 88px; }
+.zt-gauge-lg { width: 128px; height: 128px; }
+.zt-gauge-lg .zt-ring-track, .zt-gauge-lg .zt-ring-fill { stroke-width: 7; }
+.zt-gauge .score-ring {
+  width: auto; height: auto; background: none; box-shadow: none;
+  color: var(--text); font-size: 24px; font-weight: 750;
+  display: inline-flex; align-items: baseline; gap: 1px;
+}
+.zt-gauge-num {
+  display: inline-flex; align-items: baseline; gap: 2px;
+  font-size: 24px; font-weight: 750; color: var(--text); line-height: 1;
+}
+.zt-gauge-num small { font-size: 10px; font-weight: 500; color: var(--text-muted); }
+.zt-gauge-sm .zt-gauge-num { font-size: 20px; }
+.zt-gauge-sm .zt-gauge-num small { font-size: 9px; }
+
+/* —— 条（.zt-bar 轨道 + .zt-fill 填充；宽度由 --w 决定）—— */
+.zt-bar { position: relative; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.zt-bar > .zt-fill {
+  display: block; height: 100%; width: var(--w, 0%); border-radius: inherit;
+  background: var(--title-grad); animation: none;
+}
+.is-armed .zt-bar > .zt-fill,
+.zt-bar.is-armed > .zt-fill { width: 0; animation: none; }
+.is-live .zt-bar > .zt-fill,
+.zt-bar.is-live > .zt-fill {
+  animation: ztBarGrow var(--zt-data-time) var(--zt-ease) both;
+  animation-delay: calc(var(--i, 0) * var(--zt-data-stagger));
+}
+@keyframes ztBarGrow { from { width: 0; } to { width: var(--w, 0%); } }
+.zt-bar > .zt-fill.ok { background: linear-gradient(90deg, #34d399, #7dd3fc); }
+.zt-bar > .zt-fill.fail { background: linear-gradient(90deg, #fbbf24, #f87171); }
+.zt-bar > .zt-fill.warn { background: linear-gradient(90deg, #fbbf24, #fb923c); }
+.zt-bar > .zt-fill.soft { background: linear-gradient(90deg, rgba(125, 211, 252, .75), rgba(129, 140, 248, .75)); }
+
+/* —— 数据图表的通用外壳（开发者端 / 报告逐题分布用）—— */
+.zt-chart {
+  margin: 14px 0 4px; padding: 14px 16px; border-radius: 14px;
+  background: var(--card-solid); border: 1px solid var(--border);
+  transition: border-color var(--zt-hover) var(--zt-ease), background-color var(--zt-hover) var(--zt-ease);
+}
+.zt-chart:hover { border-color: rgba(129, 140, 248, .38); background: #111420; }
+.zt-chart-title { font-size: 12.5px; font-weight: 650; color: var(--zt-ink-2); margin-bottom: 10px; letter-spacing: .02em; }
+.zt-chart-note { font-size: 12px; color: var(--zt-ink-3); margin-top: 8px; }
+.zt-legend-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 12.5px; color: var(--text-muted); }
+.zt-legend-row > span { flex: 0 0 62px; color: var(--zt-ink-2); }
+.zt-legend-row > .zt-bar { flex: 1 1 auto; min-width: 60px; }
+.zt-legend-row > b { flex: 0 0 auto; min-width: 34px; text-align: right; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* 逐题得分：一行一题（左标签 / 中条 / 右分） */
+.zt-score-rows { display: flex; flex-direction: column; gap: 7px; }
+.zt-score-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-muted); }
+.zt-score-row > .zt-score-label { flex: 0 0 76px; color: var(--zt-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zt-score-row > .zt-bar { flex: 1 1 auto; }
+.zt-score-row > .zt-score-val { flex: 0 0 30px; text-align: right; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* 已命中 / 缺失关键词对比：两行条（只有出现关键词时才有数据） */
+.zt-kw-compare { margin: 12px 0 6px; }
+
+/* 悬停重播时不要滚出页面：命中容器不改变尺寸（只改宽度/描边/文本） */
+[data-live] { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zt-ring-fill { transition: none !important; }
+  .zt-bar > .zt-fill, .is-live .zt-bar > .zt-fill, .zt-bar.is-live > .zt-fill { animation: none !important; }
+}
+
+/* 按天趋势（开发者端行业动态 7 天）：一天一行，两根条（抓到 / 选中） */
+.zt-day-rows { display: flex; flex-direction: column; gap: 5px; }
+.zt-day-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.zt-day-row > .zt-day-date { flex: 0 0 42px; font-variant-numeric: tabular-nums; color: var(--zt-ink-3); }
+.zt-day-row > .zt-bar { flex: 1 1 auto; height: 6px; }
+.zt-day-row > .zt-day-val { flex: 0 0 26px; text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.zt-day-legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--zt-ink-3); margin: 2px 0 8px; }
+.zt-day-legend i { display: inline-block; width: 10px; height: 6px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+.zt-day-legend .ok { background: linear-gradient(90deg, #34d399, #7dd3fc); }
+.zt-day-legend .soft { background: linear-gradient(90deg, rgba(125, 211, 252, .75), rgba(129, 140, 248, .75)); }
+
+/* 逐题得分条（服务端 SVG：services/viz.py 给填充 rect 加 .zt-viz-bar）——从 0 长出来 */
+.zt-viz-bar { transform-box: fill-box; transform-origin: left center; }
+.is-armed .zt-viz-bar { transform: scaleX(0); }
+.is-live .zt-viz-bar {
+  animation: ztVizGrow var(--zt-data-time) var(--zt-ease) both;
+  animation-delay: calc(var(--i, 0) * var(--zt-data-stagger));
+}
+@keyframes ztVizGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .zt-viz-bar { transform: none !important; animation: none !important; }
+}
+
+/* 报告大环复用 .score-ring-big 作为旧测试/语义标记，但外观完全交给 SVG 环（不要 conic 背景） */
+.zt-gauge.score-ring-big { background: none; box-shadow: none; }

@@ -22,14 +22,17 @@
 {% endwith %}
 
 <div class="card" data-reveal>
-  <div class="score-box">
-    <div class="score-ring">{{ diagnosis.score | score_text }}</div>
+  <div class="score-box" data-live>
+    <div class="zt-gauge">
+      <svg class="zt-ring " viewBox="0 0 100 100" style="--zt-p: {{ diagnosis.score | score_pct }}" aria-hidden="true" focusable="false"><circle class="zt-ring-track" cx="50" cy="50" r="42" pathLength="100"></circle><circle class="zt-ring-fill" cx="50" cy="50" r="42" pathLength="100" stroke="url(#zt-grad)"></circle></svg>
+      <div class="score-ring">{{ diagnosis.score | score_text }}</div>
+    </div>
     <div>
       <h2>简历综合评分</h2>
       <p>{{ diagnosis.summary }}</p>
     </div>
   </div>
-  <div class="score-bar"><i style="--sw: {{ diagnosis.score | score_pct }}%"></i></div>
+  <div class="score-bar zt-bar" data-live><i class="zt-fill" style="--w: {{ diagnosis.score | score_pct }}%"></i></div>
 
   {# 下一步放在分数下面：问题清单可能有十几条，把唯一的出口压在最底下，
      用户看完分数和第一条就容易以为流程结束了。 #}

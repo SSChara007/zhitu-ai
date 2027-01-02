@@ -136,6 +136,28 @@
       {% endif %}
       {% if weekly_file %}已写到 opc_reports/{{ weekly_file }}。{% endif %}
     </p>
+    {# 7 天趋势图（2027-01-03，活数据）：只画 weekly.days 的真实数字；抓到为空的天不画条 #}
+    {% set ns = namespace(m=1) %}
+    {% for d in weekly.days %}
+      {% if d.raw_count and d.raw_count > ns.m %}{% set ns.m = d.raw_count %}{% endif %}
+      {% if d.selected and d.selected > ns.m %}{% set ns.m = d.selected %}{% endif %}
+    {% endfor %}
+    <div class="zt-chart" data-live style="margin:10px 0 12px">
+      <div class="zt-chart-title">最近 7 天：抓到 / 选中（条）</div>
+      <div class="zt-day-legend"><span><i class="soft"></i>抓到</span><span><i class="ok"></i>选中</span></div>
+      <div class="zt-day-rows">
+        {% for d in weekly.days %}
+        <div class="zt-day-row">
+          <span class="zt-day-date">{{ (d.date or '')[-5:] or '—' }}</span>
+          <div class="zt-bar"><i class="zt-fill soft" style="--w: {{ (((d.raw_count or 0) * 100) / ns.m) | round | int }}%; --i: {{ loop.index0 }}"></i></div>
+          <b class="zt-day-val">{{ '—' if d.raw_count is none else d.raw_count }}</b>
+          <div class="zt-bar"><i class="zt-fill ok" style="--w: {{ (((d.selected or 0) * 100) / ns.m) | round | int }}%; --i: {{ loop.index0 }}"></i></div>
+          <b class="zt-day-val">{{ d.selected }}</b>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="zt-chart-note">源成功/总数见下表；没有快照的天抓取数显示 —。</div>
+    </div>
     <table class="opc-table" style="width:100%">
       <thead><tr><th>日期</th><th>抓到</th><th>选中</th><th>源成功/总数</th></tr></thead>
       <tbody>

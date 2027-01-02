@@ -10,6 +10,7 @@
   {# v3.1 前端刷新：设计 token 与动效层（都无外部依赖，离线可用） #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/data-live.css') }}">
   {% block head_extra %}{% endblock %}
 </head>
 <body data-scene="{% block scene_mode %}full{% endblock %}"{% if is_dev_page %} class="dev-page"{% endif %}>
@@ -651,5 +652,20 @@
   <script src="{{ url_for('static', filename='js/scene.js') }}" defer></script>
   {# 交互增强（入场/按压/数字滚动/轻提示）——失败也不影响表单与 SSE #}
   <script src="{{ url_for('static', filename='js/ux.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/data-live.js') }}" defer></script>
+  {# 活数据的环共用这套描边渐变（SVG 引用不依赖所在位置；不影响布局/读屏） #}
+  <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">
+    <defs>
+      <linearGradient id="zt-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#818cf8"/>
+      </linearGradient>
+      <linearGradient id="zt-grad-ok" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#7dd3fc"/>
+      </linearGradient>
+      <linearGradient id="zt-grad-warn" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f87171"/>
+      </linearGradient>
+    </defs>
+  </svg>
 </body>
 </html>

@@ -47,6 +47,27 @@
   {% if not records %}
   <p class="hint" style="margin:18px 0">还没有复盘记录。完成一次模拟面试后，在评估报告页勾选『保存到本机』即可。</p>
   {% else %}
+  {# 历次综合分趋势（2027-01-03，活数据）：只用记录里真实存在的 overall_score #}
+  {% set score_pairs = [] %}
+  {% for rec in records %}
+    {% if rec.report and rec.report.overall_score is not none %}
+      {% set _ = score_pairs.append({'label': (rec.created_at or '')[:10] or ('第 ' ~ loop.index ~ ' 次'), 'score': rec.report.overall_score | int}) %}
+    {% endif %}
+  {% endfor %}
+  {% if score_pairs | length > 1 %}
+  <div class="zt-chart" data-live>
+    <div class="zt-chart-title">历次面试综合分（共 {{ score_pairs | length }} 次）</div>
+    <div class="zt-score-rows">
+      {% for sp in score_pairs %}
+      <div class="zt-score-row">
+        <span class="zt-score-label">{{ sp.label }}</span>
+        <div class="zt-bar"><i class="zt-fill" style="--w: {{ sp.score }}%; --i: {{ loop.index0 }}"></i></div>
+        <span class="zt-score-val">{{ sp.score }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
   {% for rec in records|reverse %}
   {% set rep = rec.report or {} %}
   {% set pqs = rep.per_question or [] %}

@@ -216,23 +216,68 @@
   </div>
   {% endif %}
   <div class="opc-stats">
-    <div class="opc-stat">
+    <div class="opc-stat" data-live>
       <div class="opc-stat-label">今天调了几次模型</div>
-      <div class="opc-stat-value">{{ stats.calls }}</div>
+      <div class="opc-stat-value"><span data-live-count="{{ stats.calls }}">{{ stats.calls }}</span></div>
       <div class="opc-stat-sub">成功 {{ stats.success }} 次 · 失败 {{ stats.failed }} 次</div>
     </div>
-    <div class="opc-stat">
+    <div class="opc-stat" data-live>
       <div class="opc-stat-label">多少是直接复用的旧结果</div>
-      <div class="opc-stat-value">{{ stats.hit_rate }}%</div>
+      <div class="opc-stat-value"><span data-live-count="{{ stats.hit_rate }}">{{ stats.hit_rate }}</span>%</div>
       <div class="opc-stat-sub">{{ stats.events }} 次里有 {{ stats.hits }} 次没调模型</div>
     </div>
-    <div class="opc-stat">
+    <div class="opc-stat" data-live>
       <div class="opc-stat-label">一次要等多久</div>
       {# 毫秒数字在投屏上读不出量级；超过 1 秒改用「秒」，与其它地方的口径一致。 #}
       <div class="opc-stat-value">{% if stats.calls %}{{ (stats.avg_ms / 1000)|round(1) }}<span style="font-size:15px;font-weight:600"> 秒</span>{% else %}—{% endif %}</div>
       <div class="opc-stat-sub">平均 {% if stats.calls %}{{ stats.avg_ms }} ms{% else %}—{% endif %} · 最慢 {% if stats.calls %}{{ stats.max_ms }} ms{% else %}—{% endif %}</div>
     </div>
   </div>
+
+  {# 活数据图表（2027-01-03）：结果分布 / 耗时桶 / 复用率。全部来自今日真实 runlog 汇总；
+     0 调用时显示空态（不画假条）。悬停或重新进入视口会从 0 重播。 #}
+  <div class="opc-charts">
+    <div class="zt-chart" data-live>
+      <div class="zt-chart-title">今日模型调用：成功 / 失败（共 {{ stats.calls }} 次）</div>
+      {% if stats.calls %}
+      <div class="zt-legend-row"><span>成功</span><div class="zt-bar"><i class="zt-fill ok" style="--w: {{ (stats.success * 100 / stats.calls) | round | int }}%"></i></div><b>{{ stats.success }}</b></div>
+      <div class="zt-legend-row"><span>失败</span><div class="zt-bar"><i class="zt-fill fail" style="--w: {{ (stats.failed * 100 / stats.calls) | round | int }}%"></i></div><b>{{ stats.failed }}</b></div>
+      <div class="zt-chart-note">平均耗时 {% if stats.calls %}{{ stats.avg_ms }} ms · 最慢 {{ stats.max_ms }} ms{% else %}—{% endif %}</div>
+      {% else %}
+      <div class="hint" style="margin:0">今天还没调过模型（或账本里还没有今天的记录）。</div>
+      {% endif %}
+    </div>
+    <div class="zt-chart" data-live>
+      <div class="zt-chart-title">今日调用耗时分布（秒）</div>
+      {% if latency.total %}
+      <div class="zt-legend-row"><span>&lt; 2 秒</span><div class="zt-bar"><i class="zt-fill soft" style="--w: {{ (latency.buckets[0] * 100 / latency.total) | round | int }}%"></i></div><b>{{ latency.buckets[0] }}</b></div>
+      <div class="zt-legend-row"><span>2–5 秒</span><div class="zt-bar"><i class="zt-fill soft" style="--w: {{ (latency.buckets[1] * 100 / latency.total) | round | int }}%"></i></div><b>{{ latency.buckets[1] }}</b></div>
+      <div class="zt-legend-row"><span>5–10 秒</span><div class="zt-bar"><i class="zt-fill warn" style="--w: {{ (latency.buckets[2] * 100 / latency.total) | round | int }}%"></i></div><b>{{ latency.buckets[2] }}</b></div>
+      <div class="zt-legend-row"><span>≥ 10 秒</span><div class="zt-bar"><i class="zt-fill fail" style="--w: {{ (latency.buckets[3] * 100 / latency.total) | round | int }}%"></i></div><b>{{ latency.buckets[3] }}</b></div>
+      <div class="zt-chart-note">只统计今天没走缓存的 {{ latency.total }} 次调用（账本只保留最近记录）。</div>
+      {% else %}
+      <div class="hint" style="margin:0">今天还没有可统计的调用耗时。</div>
+      {% endif %}
+    </div>
+    <div class="zt-chart" data-live>
+      <div class="zt-chart-title">结果复用率</div>
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        <div class="zt-gauge zt-gauge-sm" title="悬停可重播">
+          <svg class="zt-ring" viewBox="0 0 100 100" style="--zt-p: {{ stats.hit_rate }}" aria-hidden="true" focusable="false">
+            <circle class="zt-ring-track" cx="50" cy="50" r="42" pathLength="100"></circle>
+            <circle class="zt-ring-fill" cx="50" cy="50" r="42" pathLength="100" stroke="url(#zt-grad)"></circle>
+          </svg>
+          <div class="zt-gauge-num"><span data-live-count="{{ stats.hit_rate }}">{{ stats.hit_rate }}</span><small>%</small></div>
+        </div>
+        <div class="hint" style="margin:0;flex:1 1 160px">{{ stats.events }} 次事件里 {{ stats.hits }} 次直接复用旧结果（没调模型）。</div>
+      </div>
+    </div>
+  </div>
+  <style>
+    .opc-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 6px; }
+    @media (max-width: 980px) { .opc-charts { grid-template-columns: 1fr; } }
+    .opc-charts .zt-chart { margin: 0; }
+  </style>
 
   {# 2. 演示预检条：六个状态点。放在数字之后、入口之前：
      它回答「现在能不能演示」，是入口的附注，不该抢在 KPI 前面。 #}
