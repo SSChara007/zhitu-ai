@@ -97,6 +97,20 @@ class ScrollRevealReplayTest(unittest.TestCase):
         self.assertIn("entry.target.classList.remove('is-in')", self.ux, "离开视口要移除，回来才能再播一次")
         self.assertNotIn("io.unobserve", self.ux, "一次性取消观察 = 只播一次（作者已否掉）")
 
+    def test_auto_reveal_covers_content_blocks(self):
+        ux = (ROOT / "static" / "js" / "ux.js").read_text(encoding="utf-8")
+        motion = (ROOT / "static" / "css" / "motion.css").read_text(encoding="utf-8")
+        tokens = (ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
+        for needle in ("AUTO_REVEAL", "'.card'", "'.qa-card'", "'.score-box'", "'.kb-row'",
+                       "querySelectorAll(AUTO_REVEAL)", "counters",
+                       "parentElement.closest('details:not([open])')"):
+            self.assertIn(needle, ux, needle)
+        # 渐显要慢、要明显：780ms keyframes；hover 500ms
+        self.assertIn("--zt-reveal: 780ms", tokens)
+        self.assertIn("@keyframes zt-reveal-fade", motion)
+        self.assertIn("var(--zt-reveal, 780ms)", motion)
+        self.assertIn("animation-delay: calc(var(--i, 0) * 60ms)", motion)
+
     def test_pages_have_reveal_markers(self):
         for name in ("upload.html", "resume_view.html", "diagnosis.html", "match_result.html",
                      "interview.html", "optimized.html", "jd.html", "train.html", "history.html",
@@ -114,17 +128,19 @@ class HoverTransitionTest(unittest.TestCase):
         self.home = (ROOT / "static" / "css" / "home.css").read_text(encoding="utf-8")
 
     def test_hover_token_and_slow_feature_cards(self):
-        self.assertIn("--zt-hover: 320ms", self.tokens)
+        self.assertIn("--zt-hover: 500ms", self.tokens)
         self.assertIn("--zt-hover: 0ms", self.tokens, "减少动态效果时 hover 时长也要归零")
         self.assertIn("transform: translateY(-4px)", self.motion)
-        self.assertIn("var(--zt-hover, 320ms)", self.home)
+        self.assertIn("var(--zt-hover, 500ms)", self.home)
         tail = self.motion[self.motion.index("hover 渐显"):]
         self.assertIn("transform: translateY(-4px)", tail,
                       "首页六张卡的上浮在 motion.css 的 hover 层（home.css 只补过渡/边框/底色）")
 
     def test_more_hover_targets_and_reduced_motion_guard(self):
         for needle in (".report-action:hover", ".daily-news-item:hover", ".custom-chip:hover",
-                       ".topbar-link:hover", ".kb-tab:hover", ".btn.secondary:hover"):
+                       ".topbar-link:hover", ".kb-tab:hover", ".btn.secondary:hover",
+                       ".preview-panel:hover", ".viz-card:hover", ".hero-steps li:hover",
+                       ".trust span:hover", ".kb-row:hover"):
             self.assertIn(needle, self.motion, needle)
         tail = self.motion[self.motion.index("hover 渐显"):]
         self.assertIn("transition: none !important", tail)

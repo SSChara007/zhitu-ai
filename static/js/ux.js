@@ -27,6 +27,28 @@
   function initReveal() {
     if (reduce) return;
     if (!('IntersectionObserver' in window)) return;
+    // 2027-01-03 二次反馈：所有能显示的东西都要滚动渐显。
+    // 模板里只标了部分元素；这里把常见的静态内容块自动补上 data-reveal
+    // （跳过已标 / 已在会入场的父块里的，避免父子叠两次；同一父级内按顺序错峰）。
+    var AUTO_REVEAL = [
+      '.card', '.feature-item', '.hero-steps', '.daily-news-banner', '.steps',
+      '.report-action', '.qa-card', '.report-block', '.reco-dir', '.reco-choice',
+      '.viz-card', '.train-box', '.answer-demo', '.score-box', '.resume-text',
+      '.progress-timeline', '.pt-node', '.kb-row', '.custom-panel',
+      '.opc-card', '.opc-action'
+    ].join(', ');
+    var counters = new Map();
+    Array.prototype.forEach.call(document.querySelectorAll(AUTO_REVEAL), function (el) {
+      if (el.hasAttribute('data-reveal')) return;
+      var p = el.parentNode;
+      if (p && p.closest && p.closest('[data-reveal]')) return;      // 父块会一起入场
+      if (el.parentElement && el.parentElement.closest('details:not([open])')) return; // 折叠内容等展开
+      el.setAttribute('data-reveal', '');
+      var n = counters.get(p) || 0;
+      counters.set(p, n + 1);
+      el.style.setProperty('--i', String(n % 6));
+    });
+
     var els = Array.prototype.slice.call(document.querySelectorAll('[data-reveal]'));
     if (!els.length) return;
     html.classList.add('js-motion'); // 只有走到这里才隐藏待入场元素

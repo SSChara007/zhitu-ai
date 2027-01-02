@@ -202,7 +202,7 @@ python app.py
 
 单元测试在 `tests/unit/`，使用 Python 内置 `unittest`，所有模型调用都 mock，不需要 API Key。
 
-**当前基线：115 个文件 / 1083 条用例。**
+**当前基线：115 个文件 / 1084 条用例。**
 
 ```bash
 # 全量（Windows：python -m unittest discover -s tests\unit -t .）
@@ -237,7 +237,7 @@ pip install pyinstaller
 python -m PyInstaller --noconfirm 职途AI.spec
 ```
 
-产物：`dist/职途AI.exe`，当前实测 **82,132,286 字节（约 78 MB）**（v3.1.0 候选构建；已发布的 v3.0.0 附件仍是 82,098,331 字节），构建于 2027-01-02，带图标，`templates/ static/ examples/ knowledge_base/` 已打进包内。打包产物不入库，建议放在源码目录之外。
+产物：`dist/职途AI.exe`，当前实测 **82,135,330 字节（约 78 MB）**（v3.1.0 候选构建；已发布的 v3.0.0 附件仍是 82,098,331 字节），构建于 2027-01-02，带图标，`templates/ static/ examples/ knowledge_base/` 已打进包内。打包产物不入库，建议放在源码目录之外。
 
 - exe 以 `--windowed` 运行；启动失败时用 `console=True` 重打看日志。
 - 首次打包约 3–8 分钟。
@@ -321,7 +321,7 @@ llm.py                # OpenAI 兼容客户端：超时 / 重试 / 错误归一�
 thinking.py           # 异步任务状态机 + 看门狗
 resume_parser.py      # PDF / DOCX / TXT → 文本 → 清洗（内存解析）
 kb.py                 # 知识库注入提示词
-tests/unit/           # 115 个测试文件 / 1083 条用例（不调真实模型、不访问真实外网）
+tests/unit/           # 115 个测试文件 / 1084 条用例（不调真实模型、不访问真实外网）
 examples/             # 五套简历 + JD 样例 + test_upload.pdf
 knowledge_base/       # 三份 JSON 语料（打包进 exe）
 docs/                 # ARCHITECTURE.md / HANDOFF.md / RELEASE.md / screenshots/

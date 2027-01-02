@@ -46,20 +46,16 @@
 }
 
 /* 4) 入场：只有 JS 可用且未开启“减少动态效果”时才隐藏待入场元素
-      （html.js-motion 由 ux.js 添加）；无 JS 或降级时内容始终可见。 */
-.js-motion [data-reveal] {
-  opacity: 0;
-  transform: translateY(8px);
-}
-[data-reveal] {
-  transition: opacity var(--zt-slow) var(--zt-ease),
-              transform var(--zt-slow) var(--zt-ease);
-  transition-delay: calc(var(--i, 0) * 45ms);
-}
+      （html.js-motion 由 ux.js 添加）；无 JS 或降级时内容始终可见。
+      2027-01-03 二次反馈：渐显要更慢、更明显 → 专门用 keyframes 做 opacity 渐显（780ms + 60ms 错峰）。
+      不用 transform（否则 .is-in 的 transform:none 会以更高优先级压住 .feature-item:hover 的抬升）。 */
+.js-motion [data-reveal] { opacity: 0; }
 .js-motion [data-reveal].is-in {
   opacity: 1;
-  transform: none;
+  animation: zt-reveal-fade var(--zt-reveal, 780ms) var(--zt-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
 }
+@keyframes zt-reveal-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 5) 同源页面切换淡入（Chromium/Edge 的 View Transitions，渐进增强；不支持的浏览器照常跳转） */
 @view-transition { navigation: auto; }
@@ -103,10 +99,12 @@
 
 /* 7) 减少动态效果：关掉入场/切页/过渡/动画（三档时长在 tokens.css 里已归零，这里再加显式兜底） */
 @media (prefers-reduced-motion: reduce) {
-  .js-motion [data-reveal] {
+  .js-motion [data-reveal],
+  .js-motion [data-reveal].is-in {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
+    animation: none !important;
   }
   ::view-transition-old(root),
   ::view-transition-new(root),
@@ -139,9 +137,10 @@
 
 /* ==========================================================================
    hover 渐显（2027-01-03 作者反馈：悬浮动效太急、希望更柔和；顺带补更多元素）
-   都走 --zt-hover（320ms）+ ease-out，移入移出都是渐变的；减少动态效果时全部关闭。
+   都走 --zt-hover（500ms）+ ease-out，移入移出都是渐变的；减少动态效果时全部关闭。
+   2027-01-03 二次反馈：320ms 仍像“瞬间亮” → 500ms；并把 hover 假交互扩散到更多静态内容块。
    ========================================================================== */
-a { transition: color 260ms var(--zt-ease), opacity 260ms var(--zt-ease), border-color 260ms var(--zt-ease), background-color 260ms var(--zt-ease); }
+a { transition: color var(--zt-hover) var(--zt-ease), opacity var(--zt-hover) var(--zt-ease), border-color var(--zt-hover) var(--zt-ease), background-color var(--zt-hover) var(--zt-ease); }
 
 .card, .qa-card, .report-block, .reco-dir, .step, .st, .feature-item, .feature-item .f-icon, .feature-item h4 {
   transition: border-color var(--zt-hover) var(--zt-ease),
@@ -209,6 +208,52 @@ a.step.done:hover { background: rgba(255, 255, 255, .06); }
   .card:hover, .qa-card:hover, .report-block:hover, .step:hover, .feature-item:hover, .btn:hover,
   .cta-primary:hover, .cta-secondary:hover, .report-action:hover, .daily-news-item:hover,
   .btn-group .btn:hover, .reco-pos-btn:hover {
+    transform: none !important;
+  }
+}
+
+/* —— 更多“悬浮假交互”（2027-01-03 二次反馈）：不是链接/按钮的内容块也给一点反应 —— */
+.preview-panel, .hero-steps li, .trust span, .viz-card, .score-box, .resume-text,
+.custom-panel, .reco-choice, .basis, .kb-row, .qa-turns > summary, .answer-demo > summary,
+.train-box > summary, .report-more > summary, .table-cards tbody tr td, .edit-fields tr td,
+.pt-node, .badge {
+  transition: border-color var(--zt-hover) var(--zt-ease),
+              background-color var(--zt-hover) var(--zt-ease),
+              color var(--zt-hover) var(--zt-ease),
+              box-shadow var(--zt-hover) var(--zt-ease),
+              transform var(--zt-hover) var(--zt-ease),
+              opacity var(--zt-hover) var(--zt-ease);
+}
+.preview-panel:hover {
+  transform: translateY(-3px);
+  border-color: rgba(129, 140, 248, .42);
+  box-shadow: 0 34px 80px -44px rgba(0, 0, 0, .95);
+}
+.hero-steps li:hover { background: rgba(255, 255, 255, .035); color: var(--text); }
+.trust span:hover { color: var(--zt-ink-1); }
+.viz-card:hover { transform: translateY(-2px); }
+.score-box:hover { border-color: rgba(129, 140, 248, .32); }
+.resume-text:hover { border-color: rgba(129, 140, 248, .35); }
+.custom-panel:hover, .basis:hover { border-color: rgba(129, 140, 248, .38); }
+.reco-choice:hover { border-color: rgba(125, 211, 252, .55); background: rgba(125, 211, 252, .10); }
+.kb-row:hover { border-color: rgba(129, 140, 248, .42); background: #111420; transform: translateY(-2px); }
+.qa-turns > summary:hover, .answer-demo > summary:hover, .train-box > summary:hover,
+.report-more > summary:hover { color: var(--text); padding-left: 3px; }
+.table-cards tbody tr:hover td, .edit-fields tr:hover td { background: rgba(255, 255, 255, .04); }
+.pt-node:hover { background: rgba(255, 255, 255, .04); }
+.badge:hover { transform: translateY(-1px); filter: brightness(1.12); }
+.step:hover { transform: translateY(-2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-panel, .hero-steps li, .trust span, .viz-card, .score-box, .resume-text,
+  .custom-panel, .reco-choice, .basis, .kb-row, .qa-turns > summary, .answer-demo > summary,
+  .train-box > summary, .report-more > summary, .table-cards tbody tr td, .edit-fields tr td,
+  .pt-node, .badge {
+    transition: none !important;
+  }
+  .preview-panel:hover, .hero-steps li:hover, .trust span:hover, .viz-card:hover,
+  .score-box:hover, .resume-text:hover, .custom-panel:hover, .basis:hover,
+  .reco-choice:hover, .kb-row:hover, .badge:hover, .step:hover {
     transform: none !important;
   }
 }

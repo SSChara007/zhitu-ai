@@ -34,7 +34,8 @@
   --zt-fast: 120ms;
   --zt-base: 200ms;
   --zt-slow: 320ms;
-  --zt-hover: 320ms;   /* 鼠标悬浮/移出的“渐显”时长（2027-01-03 作者反馈：别太快） */
+  --zt-hover: 500ms;   /* 鼠标悬浮/移出的“渐显”时长（2027-01-03 作者二次反馈：320 还是像瞬间亮） */
+  --zt-reveal: 780ms;  /* 滚动渐显时长；比 hover 再慢一点，渐显更明显 */
   --zt-ease: cubic-bezier(.22, .61, .36, 1);
   --zt-ease-exit: cubic-bezier(.4, 0, 1, 1);
 
@@ -61,6 +62,7 @@
     --zt-base: 0ms;
     --zt-slow: 0ms;
     --zt-hover: 0ms;
+    --zt-reveal: 0ms;
   }
 }
 

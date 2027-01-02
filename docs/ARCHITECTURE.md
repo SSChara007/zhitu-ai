@@ -185,10 +185,10 @@ graph TD
 | `templates/error.html` | 10 | 404 / 500 错误页 |
 | `static/css/style.css` | 2123 | 深空主题、响应式布局、`prefers-reduced-motion` 降级 |
 | `static/js/scene.js` | 209 | 首页背景互动层；无第三方依赖 |
-| `static/css/tokens.css` | 340 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
-| `static/css/motion.css` | 214 | v3.1 动效与交互层：网格降噪、按压、入场（`.js-motion`）、View Transitions、Toast、reduced-motion 降级 |
+| `static/css/tokens.css` | 342 | v3.1 设计 token：间距/圆角/表面/文字层级/三档动效时长；减少动态效果时归零 |
+| `static/css/motion.css` | 259 | v3.1 动效与交互层：网格降噪、按压、入场（`.js-motion`）、View Transitions、Toast、reduced-motion 降级 |
 | `static/css/home.css` | 180 | 首页专用：五步条、能力卡抬升、hero 精修（从 index.html 内联 style 搬出） |
-| `static/js/ux.js` | 164 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |
+| `static/js/ux.js` | 186 | v3.1 交互增强：入场/按压/数字滚动/轻提示，全部有 no-JS 降级；零外部请求 |
 
 ### 4.6 开发者端：两条流水线（别混）
 
@@ -252,4 +252,4 @@ graph TD
 2. 再按业务顺序读 `web/home.py` → `web/resume.py` → `web/flow.py` → `web/interview.py / web/feedback.py` → `web/report.py`；训练场独立，读 `web/trainer.py`。
 3. 面试的“真正规则”在 `services/interview_flow.py`，模型判定在 `services/interview.py` 的 `decide_followup()`。
 4. 落盘规则在 `store/paths.py` + `store/history.py` + `store/trail.py`，先看字段白名单再看读写。
-5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（115 个文件 / 1083 条，全部离线）。
+5. 改任何状态迁移前，先跑一遍 `python -m unittest discover -s tests/unit -t .`（115 个文件 / 1084 条，全部离线）。

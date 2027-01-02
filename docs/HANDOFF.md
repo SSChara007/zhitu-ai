@@ -20,10 +20,10 @@
 |---|---|
 | 代码 | `D:\我的项目\zhitu-ai`；工作区干净，最近提交见 `git log --oneline -10` |
 | 版本 | `3.1.0`（**开发候选，未发布**；唯一来源 `config.APP_VERSION`，页脚展示）。已发布：`v3.0.0`（tag `b26953a`，GitHub Release https://github.com/SSChara007/zhitu-ai/releases/tag/v3.0.0 ，附件 `zhitu-ai-v3.0.0.exe` / `zhitu-ai-v3.0.0-windows.zip` / `THIRD_PARTY_LICENSES-v3.0.0.zip`） |
-| 测试 | **115 个 unit 文件 / 1083 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
+| 测试 | **115 个 unit 文件 / 1084 条用例全过**（约 3–4 分钟，全部 mock，不需要 API Key） |
 | 模型 | 当前机器实测走 **DeepSeek 官网**（`deepseek-flash`，Key 在机器环境变量 `DEEPSEEK_API_KEY`）；内置可选：硅基流动 / DeepSeek 官网 / 智谱 GLM / Kimi / 通义千问（`config.PROVIDER_DEFAULTS`），任意 OpenAI 兼容端点走 custom |
 | 应用 | `python app.py` 可启动；`/`、`/resume`、`/kb`、`/progress`、`/train` 均为 200 |
-| 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（**82,132,286 字节**，v3.1.0 候选构建，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.1.0.zip`（**81,675,896 字节**，含 exe + 使用说明 + 示例文件 + `LICENSE` / `THIRD_PARTY_NOTICES.md` / `licenses/`）。v3.0.0 发布附件不变（exe 82,098,331 字节） |
+| 打包产物 | `D:\builds\zhitu-ai\dist\职途AI.exe`（**82,135,330 字节**，v3.1.0 候选构建，PyInstaller onefile；桌面那份被占用时先关掉再覆盖）与桌面 `职途AI-用户版-v3.1.0.zip`（**81,679,158 字节**，含 exe + 使用说明 + 示例文件 + `LICENSE` / `THIRD_PARTY_NOTICES.md` / `licenses/`）。v3.0.0 发布附件不变（exe 82,098,331 字节） |
 | 仓库体量 | 产品代码 69 个 .py / 16410 行；模板 36 个；路由 105 条 |
 | 代码分层 | `web/` 11 个文件；`services/` 40 个（含 `intel_history` / `autorun` / `iteration_log` / `intel_suggest` / `balance`）；`store/` 6 个；`tools/checkers/` 8 个（都含 `__init__.py`） |
 | 每日工单 | `python tools\workplan.py` → `opc_reports\workplan_YYYYMMDD.md`（仓库驱动，零网络零模型）；开发者端可再点「交给 AI」生成 `agent_task_*.md` 任务书 |
@@ -709,9 +709,9 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 71. **v3.1.0 候选构建（2027-01-02 晚，分支 `feat/ui-refresh`）：M1 全量前端刷新 + 版本号。**
     - 版本：`config.APP_VERSION` 3.0.0 → **3.1.0**；README 两版 version 徽章同步 3.1.0；
       **未打 tag、未发 Release**（v3.0.0 的 tag/Release/附件保持原样，等作者统一测试后决定）。
-    - exe 重打：`82,132,286` 字节（2027-01-02 21:09 重建）；桌面 `职途AI.exe` 已替换为 v3.1.0 并带
+    - exe 重打：`82,135,330` 字节（2027-01-02 21:20 重建）；桌面 `职途AI.exe` 已替换为 v3.1.0 并带
       `--dev` 运行在 5000（首页 200、/health 200、页脚 3.1.0、hero-steps 在）；新用户包
-      `职途AI-用户版-v3.1.0.zip`（81,675,896 字节，含新 exe + 使用说明 v3.1.0 + 许可），旧 v3.0.0 zip 保留。
+      `职途AI-用户版-v3.1.0.zip`（81,679,158 字节，含新 exe + 使用说明 v3.1.0 + 许可），旧 v3.0.0 zip 保留。
     - 本分支汇总（feat/ui-refresh 相对 main）：M1 tokens/组件层（首页两栏 hero + 样例卡 + 五步条、
       全部主流程页平面化、报告环、按钮层级）、motion.css/ux.js（入场/按压/数字滚动/轻提示/切页过渡）、
       开发者端壳层对齐、作者走查三处修复（顶栏吸底底色、已选岗位结果条、双按钮进度定位）、
@@ -735,9 +735,28 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
       改 320ms 渐显 + 上浮 4px + 边框/底色/图标/标题颜色一起渐变（home.css 同步去旧快规则）。
     - 测试：`test_ui_feedback_fixes.py` +3 类 6 条（全屏+圆角+内层、移动内层、重播、页面标记、
       hover token/目标/降级）；全量 1083 条 OK；重拍首页 `D:\builds\zhitu-ai\ui_r5\home.png`。
-    - 同时重新打了 v3.1.0 候选 exe 并覆盖桌面 exe（作者测试用）：82,132,286 字节（21:09 构建），
-      桌面 `职途AI-用户版-v3.1.0.zip` → 81,675,896 字节；新 exe 已带 `--dev` 在 5000 运行
+    - 同时重新打了 v3.1.0 候选 exe 并覆盖桌面 exe（作者测试用）：82,135,330 字节（21:09 构建），
+      桌面 `职途AI-用户版-v3.1.0.zip` → 81,679,158 字节；新 exe 已带 `--dev` 在 5000 运行
       （topbar-inner / hero-steps / motion.css 的 hover 层均确认在）。
+
+73. **作者三次走查：hover 再放慢、渐显再放慢、所有内容块滚动渐显、更多悬浮假交互（2027-01-02 晚）。**
+    - 时长：`--zt-hover` 320ms → **500ms**（链接也从 260ms 改走 --zt-hover）；新增 `--zt-reveal: 780ms`；
+      减少动态效果时两者归零。
+    - 渐显：入场从 transition 改为 **keyframes 只做 opacity 渐显**（780ms + `--i*60ms` 错峰），
+      不再动 transform —— 之前 `.js-motion [data-reveal].is-in { transform:none }` 优先级高于
+      `.feature-item:hover`，会压掉六张卡的 hover 抬升；现在 hover 抬升能真正生效。
+    - 全量渐显：`ux.js` 的 `initReveal` 自动给常见内容块补 `data-reveal`（`.card / .feature-item /
+      .hero-steps / .steps / .daily-news-banner / .report-action / .qa-card / .report-block / .reco-dir /
+      .reco-choice / .viz-card / .train-box / .answer-demo / .score-box / .resume-text /
+      .progress-timeline / .pt-node / .kb-row / .custom-panel / .opc-card / .opc-action`），
+      跳过已标 / 父块已会入场的，同父级按顺序错峰；折叠里（details 未展开）的不标。
+    - 更多悬浮假交互（不是按钮/链接也给反应）：hero 样例卡（上浮 3px + 边框/阴影）、五步条每格、
+      信任项、viz 图、score-box、简历正文、custom-panel/basis、已选条、KB 行（上浮 2px + 边框）、
+      所有 summary（缩进 3px + 变亮）、表格行、时间线节点、badge（上浮 1px + 提亮）、step 页签。
+    - 测试：`test_ui_feedback_fixes` +1（共 13 条，全量 1084 条 / 115 文件）；docs_stale 0。
+    - 同步重打 exe：82,135,330 字节（21:20 构建）；桌面 `职途AI-用户版-v3.1.0.zip` → 81,679,158 字节；
+      桌面 exe 已替换并在 5000 带 `--dev` 运行（motion.css 的 reveal/预览卡 hover、ux.js 的
+      AUTO_REVEAL 均确认由 exe 提供）。
 
 ### 4.5 反馈闭环（这一周新增的一条完整回路）
 
@@ -796,7 +815,7 @@ python tools\shot.py D:\tmp\shots\png D:\tmp\shots\*.html   # 快照 → PNG 截
 
 ## 八、发布怎么发（详细清单见 `docs/RELEASE.md`）
 
-1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**115 个文件 / 1083 条必须全过**）
+1. 改 `config.APP_VERSION` → 跑 `python -m unittest discover -s tests\unit -t .`（**115 个文件 / 1084 条必须全过**）
 2. 重新打包，产物直接放 `D:\builds\zhitu-ai\dist\`
 3. 走一遍 `docs/RELEASE.md` 的清单（架构图 / README / 截图 / 隐私表述 / 许可证 / 第三方声明 / 试点数据 / 演示视频）
 4. `git tag v3.0.0` + GitHub Release 上传 exe（tag 仍未打，保持未勾）
@@ -821,7 +840,7 @@ D:\我的项目\zhitu-ai\
   tests/real_e2e.py  真实全流程验收脚本（会花 token；带 --snapshots 出快照）
   templates/         Jinja2 页面（base.html 里有步骤条与合规横幅）
   docs/              ARCHITECTURE.md（分层与逐文件职责）、HANDOFF.md（本文）、RELEASE.md、screenshots/
-  tests/unit/        115 个测试文件 / 1083 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
+  tests/unit/        115 个测试文件 / 1084 条用例（以 `python -m unittest discover -s tests/unit -t .` 输出为准）
 ```
 
 ## 十、怎么继续
